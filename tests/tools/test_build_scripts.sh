@@ -12,6 +12,8 @@
 #   S8  pack_core.sh: a relative --bit is passed to the container as an absolute path; --app-only without --bit reaches the container too
 #   T321 S4  pack_core.sh: the app's objects are reused with the same SDK and built from scratch when VERSION's commit or base archive moved
 #   T321 S9  ci/bits.py stage: the published log and reports keep Vivado's "# Running On", "# Current directory" and "| Host" labels, not their values
+#   I6  pack_core.sh: cor_pack.py gets --files only when core.toml names install_dir (the folder) or install_stage (build/<id>/files, which the
+#       script fills from the repository's root after the folder was emptied); a script that fails or writes nothing stops the pack
 set -uo pipefail
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT
@@ -118,6 +120,39 @@ sed -i.bak "s/^base_archive_sha256 .*/base_archive_sha256 $(printf '%064d' 2)/" 
 : > "$t/s4.log"; s4 && s4; rc=$?
 [ "$rc" = 0 ] && [ "$(tr '\n' ' ' < "$t/s4.log")" = "fresh reused " ]
 check $? "T321 S4 pack_core.sh: another base archive builds from scratch once, then reuses (exit $rc, $(tr '\n' ' ' < "$t/s4.log"))"
+# I6: the fake SDK of T321 S4 with a fake cor_pack.py that writes its pack-large arguments to $FAKE_COR, and a bitstream that is not empty
+cat > "$sdk/tools/cor_pack.py" <<'FAKE'
+import os, sys
+if sys.argv[1] == "pack-large":
+    open(os.environ["FAKE_COR"], "w").write(" ".join(sys.argv[1:]) + " \n")
+    open(sys.argv[sys.argv.index("-o") + 1], "wb").write(b"cor")
+FAKE
+printf 'bit' > "$w/build/example/out/example.bit"
+p6() { (cd "$w" && PATH="$t/bin:$PATH" FAKE_LOG="$t/p6.log" FAKE_COR="$t/p6.args" tools/pack_core.sh "$1" --bit "$w/build/example/out/example.bit" > "$t/p6.out" 2>&1); }
+p6 example; rc=$?
+[ "$rc" = 0 ] && grep -q "^pack-large -o $w/build/example/example.cor --id example " "$t/p6.args" && ! grep -q -- "--files" "$t/p6.args"
+check $? "I6 pack_core.sh: a core without install keys packs without --files (exit $rc)"
+mkdir -p "$w/cores/ik/inst" "$w/cores/ik/gen"; cp -r "$w/cores/example/." "$w/cores/ik/"; echo n > "$w/cores/ik/inst/NOTICE"
+sed -e 's/^id .*/id = "ik"/' "$w/cores/example/core.toml" > "$w/cores/ik/core.toml"; echo 'install_dir = "inst"' >> "$w/cores/ik/core.toml"
+p6 ik; rc=$?
+[ "$rc" = 0 ] && grep -q -- " --files $w/cores/ik/inst " "$t/p6.args"
+check $? "I6 pack_core.sh: install_dir goes to --files as the committed folder (exit $rc)"
+printf 'import os, sys\nopen(os.path.join(sys.argv[2], "NOTICE"), "w").write(" ".join(sys.argv[1:] + [os.getcwd()]))\n' > "$w/cores/ik/gen/make.py"
+sed -i.bak 's#^install_dir = .*#install_stage = "gen/make.py"#' "$w/cores/ik/core.toml"
+mkdir -p "$w/build/ik/files"; echo old > "$w/build/ik/files/stale"
+p6 ik; rc=$?
+[ "$rc" = 0 ] && grep -q -- " --files $w/build/ik/files " "$t/p6.args" && [ ! -e "$w/build/ik/files/stale" ] \
+  && [ "$(cat "$w/build/ik/files/NOTICE" 2>/dev/null)" = "ik build/ik/files $(cd "$w" && pwd -P)" ]
+check $? "I6 pack_core.sh: install_stage fills the emptied build/<id>/files from the root, which goes to --files (exit $rc)"
+printf 'import sys\n' > "$w/cores/ik/gen/make.py"
+p6 ik; rc=$?
+[ "$rc" = 1 ] && grep -q "wrote no file into build/ik/files" "$t/p6.out"
+check $? "I6 pack_core.sh: an install_stage that writes no file stops the pack (exit $rc)"
+printf 'import sys\nsys.exit(3)\n' > "$w/cores/ik/gen/make.py"
+p6 ik; rc=$?
+[ "$rc" = 1 ] && grep -q "install_stage cores/ik/gen/make.py failed" "$t/p6.out"
+check $? "I6 pack_core.sh: an install_stage that fails stops the pack (exit $rc)"
+rm -rf "$w/cores/ik" "$w/build/ik"
 # T321 S9 (review): what a green build publishes names neither the machine nor the folder Vivado ran in
 b9="$t/s9/out"; mkdir -p "$b9"
 printf 'bit' > "$b9/example.bit"
