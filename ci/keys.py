@@ -10,8 +10,9 @@ out) of every tracked file its gateware reads, as the git index of a commit hold
     --data DIR (any form): the tree whose trx64.toml, core.toml files, tools/sync_manifest.toml and git index are hashed is DIR, not
     this one; DIR is only read, and only this tree's code runs (ci/keys.sh --data, the key run of the maintainer's builder, D17)
 
-The files: blocks/<b> for each block of core.toml `blocks`; cores/<id> without app/, sim/, logo/ and core.toml (overrides are in); the build
-scripts tools/build_core.sh and tools/build_core.tcl. The text beside them: the part, trx64.toml vivado.image, core.toml's blocks, features,
+The files: blocks/<b> for each block of core.toml `blocks`; cores/<id> without app/, sim/, logo/, core.toml and the install paths (core.toml
+install_dir, install_stage: record 8 of the .cor, packaging, not gateware; tools/trx64cfg.py keeps every gateware input out of them; overrides
+are in); the build scripts tools/build_core.sh and tools/build_core.tcl. The text beside them: the part, trx64.toml vivado.image, core.toml's blocks, features,
 defs, rtl, layer2_extra, vhdl2008, include_dirs and data_files (a new version or name moves no key), and the stage path of each of the core's blocks (tools/sync_manifest.toml
 [stage]; the rest of that file is the sync's and moves no key). The same content gives the same key in every
 fork, so upstream's published entry of the example serves a fork that has not changed it. Needs the pinned code-hash libraries
@@ -20,6 +21,7 @@ fork, so upstream's published entry of the example serves a fork that has not ch
 import hashlib
 import json
 import os
+import posixpath
 import subprocess
 import sys
 import tempfile
@@ -37,8 +39,20 @@ CORE_KEYS = ["blocks", "features", "defs", "rtl", "layer2_extra", "vhdl2008", "i
 
 def specs(cid, core):
     s = ["blocks/%s" % b for b in core["blocks"]] + ["cores/%s" % cid] + BUILD_FILES
-    s += [":(exclude)cores/%s/%s" % (cid, x) for x in ("app/**", "sim/**", "logo/**", "core.toml")]
+    s += [":(exclude)cores/%s/%s" % (cid, x) for x in ("app/**", "sim/**", "logo/**", "core.toml") + install_paths(core)]
     return s
+
+
+def install_paths(core):
+    """The sources of record 8 that stay out of the key: core.toml install_dir (its files) and install_stage (the script). A core without them gives
+    () and the same pathspecs as before the keys. A value tools/trx64cfg.py would refuse (the core folder, a path that leaves it) stays in the key."""
+    out = []
+    for k, tail in (("install_dir", "/**"), ("install_stage", "")):
+        v = core.get(k)
+        p = posixpath.normpath(v) if isinstance(v, str) and v else "."
+        if p != "." and not p.startswith("/") and p.split("/")[0] != "..":
+            out.append(p + tail)
+    return tuple(out)
 
 
 def run(args, **kw):

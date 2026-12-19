@@ -41,7 +41,7 @@ and the result.
 `ci/keys.py <id>` hashes the normalised content (`ci/code_hash.py`: comments and documentation drop out) of:
 
 - `blocks/<b>` for each block in `core.toml` `blocks`;
-- `cores/<id>/` without `app/`, `sim/`, `logo/` and `core.toml`, overrides included;
+- `cores/<id>/` without `app/`, `sim/`, `logo/`, `core.toml` and the install folder or script (`core.toml` `install_dir`, `install_stage`: record 8 of the `.cor`), overrides included;
 - `tools/build_core.sh`, `tools/build_core.tcl`;
 - the part, `[vivado] image`, `core.toml`'s `blocks`, `features`, `defs`, `rtl`, `layer2_extra`, `vhdl2008`, `include_dirs`, `data_files`, and the stage path of each block.
 

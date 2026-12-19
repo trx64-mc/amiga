@@ -200,7 +200,7 @@ def load(strict=False):
 
 
 def core(cid):
-    """cores/<id>/core.toml, checked for the keys the build reads."""
+    """cores/<id>/core.toml, checked for the keys the build and the pack read."""
     p = os.path.join(ROOT, "cores", cid, "core.toml")
     if not os.path.exists(p):
         raise SystemExit("no %s" % os.path.relpath(p, ROOT))
@@ -211,7 +211,28 @@ def core(cid):
     if c["id"] != cid:
         raise SystemExit("%s: id %r is not the folder's name %r" % (os.path.relpath(p, ROOT), c["id"], cid))
     _build_keys(c, cid, os.path.relpath(p, ROOT))
+    _install_keys(c, cid, os.path.relpath(p, ROOT))
     return c
+
+
+def _core_path(where, key, x, cid, base, kind, why):
+    """One path x of core.toml key `key`, relative to cores/<id>/ (base: its real path): only A-Z a-z 0-9 . _ + / -, no leading / and no ..,
+    inside cores/<id>/ with links resolved, not under app/, sim/, override/ or logo/ (`why` says why not), an existing `kind` (directory or file).
+    Returns its real path; a wrong path stops with the file and the key."""
+    if not re.match(r"^[A-Za-z0-9._+/-]+$", x):
+        raise SystemExit("%s: %s %r: only A-Z a-z 0-9 . _ + / - are allowed in a path" % (where, key, x))
+    if x.startswith("/") or ".." in x.split("/"):
+        raise SystemExit("%s: %s %r must be a path inside cores/%s/ (no leading / and no ..)" % (where, key, x, cid))
+    f = os.path.realpath(os.path.join(base, x))
+    rel = os.path.relpath(f, base)
+    if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
+        raise SystemExit("%s: %s %r leaves cores/%s/" % (where, key, x, cid))
+    top = rel.split(os.sep)[0]
+    if top in ("app", "sim", "override", "logo"):
+        raise SystemExit("%s: %s %r lies in %s/, %s" % (where, key, x, top, why))
+    if not (os.path.isdir(f) if kind == "directory" else os.path.isfile(f)):
+        raise SystemExit("%s: %s %r is not an existing %s of cores/%s/" % (where, key, x, kind, cid))
+    return f
 
 
 def _build_keys(c, cid, where):
@@ -221,31 +242,50 @@ def _build_keys(c, cid, where):
     if "vhdl2008" in c and not isinstance(c["vhdl2008"], bool):
         raise SystemExit("%s: vhdl2008 %r is not true or false" % (where, c["vhdl2008"]))
     base = os.path.realpath(os.path.join(ROOT, "cores", cid))
-    for key, isdir in (("include_dirs", True), ("data_files", False)):
+    for key, kind in (("include_dirs", "directory"), ("data_files", "file")):
         if key not in c:
             continue
         v = c[key]
         if not isinstance(v, list) or not all(isinstance(x, str) and x for x in v):
             raise SystemExit("%s: %s %r is not a list of paths" % (where, key, v))
         for x in v:
-            if not re.match(r"^[A-Za-z0-9._+/-]+$", x):
-                raise SystemExit("%s: %s %r: only A-Z a-z 0-9 . _ + / - are allowed in a path" % (where, key, x))
-            if x.startswith("/") or ".." in x.split("/"):
-                raise SystemExit("%s: %s %r must be a path inside cores/%s/ (no leading / and no ..)" % (where, key, x, cid))
-            f = os.path.realpath(os.path.join(base, x))
-            rel = os.path.relpath(f, base)
-            if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
-                raise SystemExit("%s: %s %r leaves cores/%s/" % (where, key, x, cid))
-            top = rel.split(os.sep)[0]
-            if top in ("app", "sim", "override", "logo"):
-                raise SystemExit("%s: %s %r lies in %s/, which is not staged or moves no key" % (where, key, x, top))
-            if not (os.path.isdir(f) if isdir else os.path.isfile(f)):
-                raise SystemExit("%s: %s %r is not an existing %s of cores/%s/" % (where, key, x, "directory" if isdir else "file", cid))
+            _core_path(where, key, x, cid, base, kind, "which is not staged or moves no key")
         if key == "data_files":
             names = [os.path.basename(x) for x in v]
             for n in set(names):
                 if names.count(n) > 1:
                     raise SystemExit("%s: data_files has two files named %r (they land in one folder)" % (where, n))
+
+
+def _install_keys(c, cid, where):
+    """The two optional install keys: record 8 of the .cor, the files the core writes into its folder on the stick (tools/pack_core.sh gives them
+    to the SDK's cor_pack.py pack-large --files). install_dir is a committed folder, packed as it is (MultiCore's key of that name); install_stage
+    is a script, run from the repository's root as `python3 -I <script> <id> build/<id>/files`, that writes the files into that folder. Both are
+    relative to cores/<id>/ and checked like the build keys' paths. They exclude each other: cor_pack.py packs one folder, and the script owns the
+    folder it writes (a script that ships committed files too copies them). Record 8 is packaging, not gateware: ci/keys.py leaves both out of
+    the bitstream key, so install_dir is not the core folder itself and neither holds a path of rtl, include_dirs or data_files."""
+    have = [k for k in ("install_dir", "install_stage") if k in c]
+    if len(have) == 2:
+        raise SystemExit("%s: install_dir and install_stage exclude each other (one folder goes into the .cor; a script that ships committed files "
+                         "too copies them)" % where)
+    if not have:
+        return
+    key = have[0]
+    x = c[key]
+    if not isinstance(x, str) or not x:
+        raise SystemExit("%s: %s %r is not a path" % (where, key, x))
+    base = os.path.realpath(os.path.join(ROOT, "cores", cid))
+    f = _core_path(where, key, x, cid, base, "directory" if key == "install_dir" else "file",
+                   "which holds the core's app, bench, overrides or icon")
+    if f == base:
+        raise SystemExit("%s: install_dir %r is the core folder itself: its gateware would leave the bitstream key" % (where, x))
+    for k in ("rtl", "include_dirs", "data_files"):
+        v = c.get(k) or []
+        for g in v if isinstance(v, list) else [v]:
+            if isinstance(g, str) and g:
+                gf = os.path.realpath(os.path.join(base, g))
+                if gf == f or gf.startswith(f + os.sep):
+                    raise SystemExit("%s: %s %r holds %s %r, which the gateware reads: record 8 moves no bitstream key" % (where, key, x, k, g))
 
 
 def template_hash(cid):
