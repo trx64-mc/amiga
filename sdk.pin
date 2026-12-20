@@ -1,13 +1,13 @@
-# The TRX64 SDK this repository builds against (T279.1 D7). Written by tools/sdk_pin.py sdk-0.6.8; not edited by hand.
+# The TRX64 SDK this repository builds against (T279.1 D7). Written by tools/sdk_pin.py sdk-0.7.0; not edited by hand.
 # tools/sdk_pin.py --fetch downloads the tarball, checks its SHA-256 and unpacks it into .sdk/ (not in git); the build checks
 # the unpacked VERSION against every value below. An upstream release moves this file; a fork does not touch it.
-sdk_version=0.6.8
-sdk_release=sdk-0.6.8
-sdk_repository=Jondalar/trx64mc-builds
-sdk_tarball=trx64-sdk-0.6.8.tar.gz
-sdk_tarball_sha256=f8aa93bac19c952616507388b47874174668e4b9ed0820a2efd9010adc4d4640
-source_commit=4efa895a
-base_api=4.4
+sdk_version=0.7.0
+sdk_release=sdk-0.7.0
+sdk_repository=trx64-mc/sdk-foundation
+sdk_tarball=trx64-sdk-0.7.0.tar.gz
+sdk_tarball_sha256=dd0d2c1c3254c20186f7b1a78b7e673f418b81fa52b5d542d5f9c6b386b3fe3d
+source_commit=e626fd47
+base_api=4.5
 abi_major=4
-api_headers_sha256=ad1b8db602275a89c11f6bbf4c97615123316bd3f62828c66b7e96e483165b13
-base_archive_sha256=a0e41dba95fcf081e78fca8e0c329b3134508d9ca4b6b4f605e261ddf79809b4
+api_headers_sha256=b06c3e04388750757aded47aac3501f5d76aee67d854bd65317487944b888e7b
+base_archive_sha256=2eb11d83e8c1053b1a473fd725f4801fb31ce3f39f0a6adb6d987d5ca896286d

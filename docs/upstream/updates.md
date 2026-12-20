@@ -77,14 +77,14 @@ the two keys move no bitstream key. A fork that changed its copy of `tools/pack_
 
 ## The SDK pin (D7)
 
-The SDK of TRX64U MultiCore (headers, base archives, `descrec.py`, `cor_pack.py`, `app_build.py`, the menu simulator) is not in git.
-`sdk.pin` names one SDK release of MultiCore's builds repository with every hash:
+The TRX64 SDK (headers, base archives, `descrec.py`, `cor_pack.py`, `app_build.py`, the menu simulator) is not in git.
+`sdk.pin` names one SDK release of [trx64-mc/sdk-foundation](https://github.com/trx64-mc/sdk-foundation) with every hash:
 
 | Key | What it is |
 |---|---|
 | `sdk_version`, `sdk_release`, `sdk_repository` | the release |
 | `sdk_tarball`, `sdk_tarball_sha256` | the file and its SHA-256 |
-| `source_commit` | the MultiCore commit it was built from |
+| `source_commit` | the commit of the SDK's repository it was built from |
 | `base_api`, `abi_major` | the API of the base the app links against |
 | `api_headers_sha256`, `base_archive_sha256` | the headers and the base archive |
 
@@ -95,7 +95,7 @@ The SDK of TRX64U MultiCore (headers, base archives, `descrec.py`, `cor_pack.py`
 - To try a newer SDK before upstream moves the pin, set `[sdk] release = "<release>"` in `trx64.toml`. The tarball is then checked
   against that release's `SHA256SUMS` only, and the run says so. Remove the key when the merge brings the pin. `deliver.json` and the
   pre-release's `manifest.json` name the SDK that was built (`.sdk/BUILT.json`, written by `--fetch`), so a trial names the trial.
-- Upstream moves `sdk.pin` at each MultiCore release that changes the SDK (D19), in one change with the sync from the same MultiCore
-  commit ([upkeep.md](upkeep.md)).
+- Upstream moves `sdk.pin` at each SDK release: the release's run in trx64-mc/sdk-foundation commits the new pin to upstream's `main`
+  ([upkeep.md](upkeep.md)).
 
 An `abi_major` bump means the libraries of the app are linked again; the pipeline does that at every run anyway.
