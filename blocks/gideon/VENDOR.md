@@ -38,3 +38,5 @@ software/, tools/*.c and Makefile, target/, roms/: what host-app/ and coreapp/ c
 Changed after copying (tools/patches/gideon-app, applied by the script): software/io/wifi/{wifi,wifi_cmd}.{cc,h}, software/io/network/network_esp32.{cc,h},
 software/u64ctrl/main/rpc_calls.h, and the new software/io/wifi/{wifi_reply,wifi_scan_result,wifi_connection_feedback}.h - T184 D4, the driver fixes of
 https://github.com/omnicron-c64/ultimate-community-edition at f7f665ab (GPL-3.0, like this tree); each changed file says so in its first line.
+Ours, also in tools/patches/gideon-app: software/application/update_u2p/update_trx.cc (T239.4.2 D9, the first installer writes registry.u2a to /Flash/trx)
+and software/io/network/network_interface.{cc,h} (T328 S13, dhcp_start_if_stopped: turning DHCP back on starts the stopped client again).

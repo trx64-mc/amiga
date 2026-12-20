@@ -80,7 +80,10 @@ has no record 8, as before. MultiCore's `install_old` (earlier shipped versions 
 ## Blocks
 
 `blocks/<name>/` is a copy of MultiCore files at one commit. `FROM` names the commit, the files and the edits. `tools/sync_from_multicore.py`
-writes both ([upkeep.md](upkeep.md)). Nobody edits a block file by hand. A core's `rtl` list in `core.toml` names the core's own RTL files (paths
+writes both ([upkeep.md](upkeep.md)). `blocks/host/` and `blocks/contract/` are the exception since MultiCore's T284 (#443): MultiCore's
+`host/` is its menu host alone and has no `contract/`, and its large cores build from copies of their own, so these two blocks stay as of
+MultiCore commit 2fa7d7f0 (the large-core host of 0.3.5, SDK 0.6.7) and the sync does not touch them; the `gideon` block follows the list in
+`blocks/host/gideon_vhdl.tcl`. Nobody edits a block file by hand. A core's `rtl` list in `core.toml` names the core's own RTL files (paths
 relative to `cores/<id>/`), read after `layer2_<id>.v`; a core's `sim/` is not staged and moves no key.
 
 | Block | Stage path | What it is |

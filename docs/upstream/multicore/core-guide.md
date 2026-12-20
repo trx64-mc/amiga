@@ -2,8 +2,8 @@
 
 # Building your own core
 
-**Every core is a large core from 0.4.x** ([ADR-0065](../adr/0065-large-cores-only-from-0-4.md), discussion #233, T284). Of the 0.3.x partial cores,
-`atari800`, `apple2` and `ddt_novic` move to large cores (T284, #317-#319); `coleco`, `defender` and `ti99` go back to their author (T315, #372).
+**Every core is a large core from 0.4.x** ([ADR-0065](../adr/0065-large-cores-only-from-0-4.md), discussion #233, T284). The 0.3.x partial cores
+`atari800`, `apple2` and `ddt_novic` became large cores (T284, #317-#319) and left this tree; they come through the registry. `coleco`, `defender` and `ti99` went back to their author (T315, #372).
 
 **New cores do not go into this repository** ([CONTRIBUTING.md, New cores](../../CONTRIBUTING.md#new-cores)). A new core lives in a fork of
 [trx64-mc/core-example](https://github.com/trx64-mc/core-example). It is built and released there. It reaches the boards through the
@@ -14,7 +14,7 @@ says. `python3 tools/new_core.py <id> --name "<name>"` copies `cores/example` to
 [docs/upstream/registry.md](https://github.com/trx64-mc/core-example/blob/main/docs/upstream/registry.md) says. The example carries its own copy of this
 guide (`docs/upstream/multicore/core-guide.md`).
 
-This guide describes the large cores of this tree: what a large core is, its files, the contract, what the host files bring, the build, what can be
+This guide describes the large cores of this tree: what a large core is, its files, its ports, what the host files bring, the build, what can be
 taken over, the way back to the host, CI and release. It is read off the code of `integration` (2026-12-15). Where a comment and the code disagree,
 the code is followed and the difference is named in section 11.
 
@@ -25,7 +25,7 @@ The core application (menu, settings, ROM search, pads) is described in [Writing
 ## 1. What a large core is
 
 A large core is one full bitstream of the XC7A50T. It holds the host's top and the machine, built flat in one design. The host files come from the
-core's own copy (`cores/<id>/mono/host/`, section 5). The machine is the module `layer2` with the contract's ports (section 3). The host application
+core's own copy (`cores/<id>/mono/host/`, section 5). The machine is the module `layer2` with the ports its copy of `top.v` connects (section 3). The host application
 starts the bitstream by IPROG (section 5). The core application returns to the host by IPROG (section 7).
 
 ```mermaid
@@ -46,7 +46,7 @@ flowchart LR
 
 ```
 cores/<id>/
-  layer2_<id>.v          the machine's module with the contract's ports (section 3)
+  layer2_<id>.v          the machine's module with the ports its copy of top.v connects (section 3)
   rtl/  trx/  sim/  gen/ the machine, our glue (register block, frame writer), the benches, generated trees
   rtl/NOTICE             where vendored code came from (section 6)
   logo/icon.rgb565       32 x 32 RGB565 icon of the boot menu
@@ -68,7 +68,6 @@ cores/<id>/
 | `id` | yes | the core's id; equal to the folder name |
 | `name` | yes | the name in the `.cor` manifest, at most 30 characters. `[core] name` in `app/desc.toml` must be the same; `tools/cor_pack.py` refuses a difference |
 | `version` | yes | `x.y.z` |
-| `contract` | yes | equal to `contract/VERSION` (2) |
 | `app` | yes | `"blueprint"` (the core application) or `"none"` (section 8) |
 | `order` | yes | required by the schema. No large-core stage reads it, and it is not checked for uniqueness. The stages take the large cores sorted by folder name |
 | `experimental` | yes | see below |
@@ -76,14 +75,14 @@ cores/<id>/
 | `delivery` | yes | `"cfw"`. The word means "a flat build"; the package ships a large `.cor` (section 9). It needs `mono/build_mono.tcl` |
 | `short` | no | 1 to 4 characters of `A-Z`, `a-z`, `0-9`, `+`, `/`, `.` (the manifest's `short`) |
 | `mono_env` | no | the environment of the flat build, entries `NAME=value` (`TRX_FEATURES=jtag`, `TRX_DEFS=NO_NET ...`) |
-| `layer2_extra` | no | ports beyond the contract (section 3) |
+| `layer2_extra` | no | ports beyond that list (section 3) |
 | `roms` | no | ROM names only, never files |
 | `install_dir`, `install_old` | no | files the core installs on the SD card (record 8, section 9) |
 | `heap` | no | the application's heap; 0 = the region behind the image (`ci/lane.sh` packs `--heap ${h:-0}`) |
 | `pipeline` | no | `false`: the code stays; no stage builds, packs or benches the gateware (T92 D-17e) |
 
 The schema's other fields (`ooc`, `features`, `top`, `place`, `route`, `flash_filler`, `build_only`) belong to the partition build. No large-core stage
-reads them. `top` is read only from `cores/<id>/core.toml` (`tools/contract_ports.py`), never from `mono/core.toml`.
+reads them. `top` is read only from `cores/<id>/core.toml`, never from `mono/core.toml`.
 
 **`experimental = true`** keeps the core out of the claim "works". The core is built, benched and reported like any other. A failed flat build of an
 experimental core turns the run red (T100 D9.6). A failed bench owned by an experimental core is reported and is not fatal (`ci/sims.sh`).
@@ -102,7 +101,7 @@ experimental core turns the run red (T100 D9.6). A failed bench owned by an expe
 | `cores/<id>/logo/icon.rgb565` | `cores/example/logo/icon.rgb565`, made by `make_icon.py` |
 | `cores/<id>/sim/` | `cores/example/sim/l2/`: `l2.sh`, `tb_l2.cpp`, `unisim.v` |
 | `cores/<id>/mono/host/` with `FROM` | `blocks/host/` with `FROM` |
-| `cores/common/`, `contract/`, `vendor/gideon/`, `vendor/icepi/`, `tools/` | `blocks/common/`, `blocks/contract/`, `blocks/gideon/`, `blocks/icepi/`, `blocks/tools/`, each with `FROM` (written by `tools/sync_from_multicore.py`) |
+| `cores/common/`, `vendor/gideon/`, `vendor/icepi/`, `tools/` | `blocks/common/`, `blocks/gideon/`, `blocks/icepi/`, `blocks/tools/`, each with `FROM` (written by `tools/sync_from_multicore.py`) |
 | an edit in the host copy, named in its `FROM` | `cores/<id>/override/<block>/<path>` |
 | `cores/<id>/mono/build.sh`, `build_mono.tcl` | `tools/build_core.sh`, `tools/build_core.tcl` (section 5) |
 | `tools/pack_large_cor.sh` | `tools/pack_core.sh` (section 5) |
@@ -112,15 +111,14 @@ The example's own guides are in `docs/upstream/`: `layout.md`, `build-local.md`,
 
 ## 3. The layer2 module and its ports
 
-The machine is the module in `cores/<id>/layer2_<id>.v`. Its port list is the **contract**: `contract/layer2_ports.txt` (247 ports). Its version is in
-`contract/VERSION` (2). `build_mono.tcl` renames the module to `layer2` (section 5), so the host's `top.v` instantiates it unchanged. The lint stage
-runs `tools/contract_ports.py --check` on every `cores/<id>/layer2_<id>.v`, the large cores included (output, for example, `cpc matches (247 ports, 1
-extra)`). A core that drifts fails. `amiga1200`, `diag` and `ddt_mandel` have no `cores/<id>/layer2_<id>.v`; the check does not see them. A core that
+The machine is the module in `cores/<id>/layer2_<id>.v`. Its port list is the list of the `layer2 l2` instance in the core's own copy of the host's `top.v`
+(`cores/<id>/mono/host/top.v`). `build_mono.tcl` renames the module to `layer2` (section 5), so that `top.v` instantiates it unchanged. There is no
+`contract/` and no port checker any more (T284): the host's `top.v` has no layer 2, and a core's copy is the only place that says which ports exist.
+Vivado is the check: a missing or extra port stops the flat build. `amiga1200`, `diag` and `ddt_mandel` have no `cores/<id>/layer2_<id>.v`. A core that
 does not use a port leaves it unused and ties its outputs to the idle value.
 
-**Extra ports.** A port beyond the contract is named in `layer2_extra` of `mono/core.toml`. `tools/contract_ports.py` accepts exactly these extras. An
-extra port needs a top that connects it. The CPC edits the `top.v` of its copy (`av_v60`, named in `cores/cpc/mono/host/FROM`, T259 D30). The C128
-has a top of its own (`IEC_SRQ_I`, `IEC_SRQ_O`).
+**Extra ports.** A port beyond that list is named in `layer2_extra` of `mono/core.toml` and needs a top that connects it. The CPC edits the `top.v` of its copy
+(`av_v60`, named in `cores/cpc/mono/host/FROM`, T259 D30). The C128 has a top of its own (`IEC_SRQ_I`, `IEC_SRQ_O`).
 
 The port groups that matter to a new core:
 
@@ -137,14 +135,14 @@ The port groups that matter to a new core:
 | cartridge port, IEC, tape | `SLOT_*`, `slot_*`, `IEC_*`, `c2n_*` | raw pins with `i`, `o`, `oe`; the host owns the buffers |
 | drive windows | `drv_io_*`, `gcr_io_*` | the built-in 1541 (section 6) |
 | packet port | `pp_*` | a core's UDP/Ethernet frames; the host keeps the MAC (section 4) |
-| LEDs, caps | `c64_leds`, `drive_leds_n[2:0]`, `host_caps` | `drive_leds_n`: bit 0 floppy, bit 1 hard disk (contract README) |
+| LEDs, caps | `c64_leds`, `drive_leds_n[2:0]`, `host_caps` | `drive_leds_n`: bit 0 floppy, bit 1 hard disk  |
 
 `tools/check_layer2_pins.py` checks the pins of a non-C64 core: every `SLOT_*`, `slot_*` and `IEC_*` output tied to a constant, none of the slot or IEC
 inputs used, no C64 part instantiated. A large core runs it against its copy (`cores/cpc/sim/run_pins.sh` with `HOSTDIR=cores/cpc/mono/host`).
 
 ## 4. What the host files bring
 
-A core does not see the board. It sees the contract. The host files of the core's copy (`cores/<id>/mono/host/`) do the rest:
+A core does not see the board. It sees the ports. The host files of the core's copy (`cores/<id>/mono/host/`) do the rest:
 
 - **HDMI.** Nine modes (`hdmi_modes.vh`, generated by `tools/hdmi_modes.py`): 576p/480p, 720p and 1080p at 50 and 60 Hz, and 800x600, 1024x768 and
   1280x1024 at 60 Hz. The core never makes a sync or a TMDS word.
@@ -164,7 +162,7 @@ A core does not see the board. It sees the contract. The host files of the core'
 - **Input.** The host scans the keyboard and joysticks and offers `c64_keys[63:0]`, `c64_joy1/2` and `c64_restore`. The application handles USB keyboards
   and gamepads. They reach the core as registers: the pad words ([Writing a core application](core-app-guide.md), section 7) and raw key events
   (`rawkeys`).
-- **Storage.** The contract has no SD or USB port. The application reads the files (FatFS on SD and USB) and gives the core the data: ROMs through the
+- **Storage.** The layer2 ports have no SD or USB port. The application reads the files (FatFS on SD and USB) and gives the core the data: ROMs through the
   32 KB aperture, RAM through the RAM window, images through the DDR2 window (`window_media`: floppies in the window with a dirty-track log;
   `sector_media`: a hard disk served sector by sector through a mailbox, `sectors.h`), the 1541 through its windows. A core never opens a file.
 - **DDR2.** `c_*` and `e_*` are general 128-bit client ports of the host's arbiter (`mig_arb` in `ddr2_port.v`). `drv_*` is the drive's port; `reu_*` and
@@ -312,7 +310,7 @@ survive being stopped at any moment by an IPROG.
 - **Targets** (`ci/targets.txt`): `large:<id>` is derived from the `sources` of `mono/core.toml`. The time limit is `limit large 120` (minutes).
   `large:*` expands to `package:cfw:*`. A new core needs no line.
 - **Layer check**: the core's folder goes into the `ignore:` section of `host/layers.txt`. `ci/layers_check.sh` requires every tracked file under
-  `host/` and `cores/` in exactly one section. The other sections list only the partition descriptors.
+  `host/` and `cores/` in exactly one section. The section `host:` lists the files of the host's own build.
 - **Lanes**: `tools/core_toml.py lanes` prints `<id> large` for a core whose `cores/<id>/app/sdk.toml` `[app]` names `desc`. `ci/dispatch.py` builds
   the matrix. `ci/lane.sh core:<id>` runs the steps `unit`, `changed`, `compare`, `needs`, `build`, `fits`, `service`, `ui`, `api`, `package`,
   `deliver`. `bits:<id>` runs `key`, `fetch`, `report`: the builder builds a missing key, and `ci/fetch_bits.sh` restores the bitstream. The stage
@@ -321,7 +319,7 @@ survive being stopped at any moment by an IPROG.
   `ci/version.sh with`. Step `deliver` copies `cores/<id>/rtl/NOTICE` as `docs/NOTICE-<id>` and the SD folder that `[app] sd` names.
 - **A core without an application of its own** (`ddt_mandel`): `ci/package.sh` packs it, with the shared image or, for `app = "none"`, a 128-byte
   placeholder application record. On a feature branch a `cor` leg runs `ci/cor.sh large:<id>`.
-- **Lint** (`ci/lint.sh`): `tools/core_toml.py --check`, `tools/contract_ports.py --check`, `tools/check_large_copies.py` (and its self test),
+- **Lint** (`ci/lint.sh`): `tools/core_toml.py --check`, `tools/check_large_copies.py` (and its self test),
   `ci/layers_check.sh`, `tools/check_core_id.py` (its `PAIRS` list pairs the register file with `app/lib/<id>.cc`; a new core adds a pair),
   `tools/toml_a_gen.py check --all`, `tools/check_d24.py`, `ci/orchestrate.py check`, `ci/test_large_flow.sh`.
 
@@ -346,7 +344,7 @@ Patterns: `vc20_pixw`, `pet_boot`. Negative controls (mutants) belong only to fl
     over a file. `install_old` names earlier shipped texts (`<name>.v<N>.<ext>`); an unedited copy of one is replaced. The layout is in the docstring of
     `tools/cor_pack.py`; the reader is `coreapp/src/instfiles.cc`.
 
-  A large `.cor` carries no contract and no host key; `parse_large` refuses them.
+  A large `.cor` carries no contract and no host key; `parse_large` refuses them. A partial `.cor` is refused by the host (`COR_ERR_PARTIAL`, `coreapp/src/cor.cc`).
 - **Packing in the CI**: the lane's step `package` (section 8), or `ci/package.sh` for a core without an application lane. The package carries `.cor`
   files only, never a core folder (the folder is the user's).
 - **Release**: made by hand on GitHub, never by the CI (`tools/release_mc.sh`, `tools/make_release_mc.sh`). The host installer is built from the tested
@@ -355,17 +353,16 @@ Patterns: `vc20_pixw`, `pet_boot`. Negative controls (mutants) belong only to fl
 
 ## 10. Checklist for a large core in this tree
 
-A new core does not go into this tree (see the top of this guide); it starts from the example. This list is for the cores here and for the partial
-cores that move (T284).
+A new core does not go into this tree (see the top of this guide); it starts from the example. This list is for the cores here.
 
 1. `cores/<id>/mono/core.toml` with `delivery = "cfw"`, `app`, `sources` and `mono_env`.
 2. `cores/<id>/mono/host/` with `FROM`, copied from `host/`; `build_mono.tcl` with `set hd ../cores/<id>/mono/host`; `build.sh`. The VIC-20's files
    are the newest pattern.
-3. `layer2_<id>.v` with the contract's ports (and `layer2_extra`); a register block whose ID is four ASCII bytes; Freeze (`app_stop`, `c64_halt_req`,
+3. `layer2_<id>.v` with the ports of its copy's `top.v` (and `layer2_extra`); a register block whose ID is four ASCII bytes; Freeze (`app_stop`, `c64_halt_req`,
    `mc_halt_s`) and a status bit.
 4. Unused outputs tied to idle (`tools/check_layer2_pins.py` for a non-C64 core).
 5. The core's folder in the `ignore:` section of `host/layers.txt`.
-6. `tools/core_toml.py --check`, `tools/contract_ports.py --check`, `tools/check_large_copies.py`.
+6. `tools/core_toml.py --check`, `tools/check_large_copies.py`.
 7. The core application in `cores/<id>/app/` ([The TRX64 SDK, step by step](sdk-guide.md), [Writing a core application](core-app-guide.md));
    `[core] name` in `app/desc.toml` equal to `name`; a `PAIRS` entry in `tools/check_core_id.py`.
 8. Benches: their lines in `ci/sims.txt`, `ci/sims.deps`, `ci/sims.lane`; `ci/orchestrate.py check`.
@@ -380,5 +377,3 @@ cores that move (T284).
   `.cor` for it, as for every large core.
 - `ci/lint.sh`, before "large-core host copies (T164)", says the descriptor's `sources` cover the copy. `tools/check_large_copies.py` does not check
   that.
-- `tools/contract_ports.py` (`core_files()`) and `tools/core_toml.py` (`SCHEMA`, `top`) say `amiga1200` names its top so the contract check sees it.
-  `amiga1200` has only `mono/core.toml`. `top` is read only from `cores/<id>/core.toml`. The check skips `amiga1200`.

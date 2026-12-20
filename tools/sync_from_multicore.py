@@ -10,7 +10,8 @@ is the block source's <source> copied as <name> (the core's boot ROM, host/bootr
 `git show <commit>:<path>` from --multicore (a checkout of MultiCore, any branch: the commit must be in it), else from a fresh clone of
 the manifest's url. Edits of the manifest are applied in their order; an `old` that is not there exactly once, or a `line_has` that is
 not on exactly one line (that line is replaced by `new`), stops the sync.
-A file of a block folder that the manifest no longer names is deleted. Prints one line per file: new, changed or same.
+A file of a block folder that the manifest names is deleted when the manifest no longer lists it; a folder the manifest does not name
+(blocks/host/, blocks/contract/ since T284) is not touched. Prints one line per file: new, changed or same.
 --check writes nothing and exits 1 when any file would change (the files equal that commit's plus the edits).
 Never copies a file whose path names Gideon's UltiSID, Copper, low-pass filter or sampler (clean room of MultiCore's CLAUDE.md).
 
@@ -99,7 +100,9 @@ def main(argv):
         for name, b in man["block"].items():
             files = list(b["files"])
             if "tcl_list" in b:
-                files += tcl_list(src.read(b["tcl_list"]).decode(), b["tcl_var"], b["tcl_prefix"])
+                # tcl_local: the list is this repository's own file (blocks/host/gideon_vhdl.tcl, kept since T284), not MultiCore's at the commit
+                text = open(os.path.join(ROOT, b["tcl_list"])).read() if b.get("tcl_local") else src.read(b["tcl_list"]).decode()
+                files += tcl_list(text, b["tcl_var"], b["tcl_prefix"])
             folder = "blocks/" + name
             names = []
             for f in files:

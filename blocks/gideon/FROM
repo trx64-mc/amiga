@@ -1,7 +1,7 @@
 # FROM (T279.1 P-4, P-8): where the files of this folder come from. Written by tools/sync_from_multicore.py; not edited by hand.
 # A core that needs another version of one of them puts it in cores/<id>/override/<the same path under blocks/>.
 repository = "Jondalar/TRX64U-MultiCore"
-commit = "2fa7d7f08322ed428bc1f88fb678381a4316213a"
+commit = "5f0fa5ca386de10aed94258eeac7b98e288c6e04"
 source = "vendor/gideon"
 what = "Gideon Zweijtzer's 1541ultimate VHDL the host's system reads (GPL-3.0)"
 edits = []
