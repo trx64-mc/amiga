@@ -99,7 +99,7 @@ try:
     r = fetch()
     b = built() if r.returncode == 0 else {}
     check(r.returncode == 0 and b.get("sdk_release") == trial_rel and b.get("sdk_version") == "1.0.1" and b.get("source_commit") == "bbbbbbbb"
-          and b.get("sdk_tarball_sha256") == tsha and b.get("base_api") == "4.2" and b.get("sdk_repository") == "Jondalar/trx64mc-builds",
+          and b.get("sdk_tarball_sha256") == tsha and b.get("base_api") == "4.2" and b.get("sdk_repository") == "trx64-mc/sdk-foundation",
           "S2 trial: BUILT.json names the trial %s, not %s (exit %d)" % (trial_rel, pin_rel, r.returncode))
 
     # S4: --path follows the wanted release; a failed fetch leaves nothing usable

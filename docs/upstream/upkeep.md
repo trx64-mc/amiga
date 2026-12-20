@@ -20,33 +20,14 @@ python3 tools/sync_from_multicore.py <MultiCore commit> [--multicore <checkout>]
 copies the files at that commit, applies the edits and writes each folder's `FROM` (commit, files, edits). An edit whose text is not
 there exactly once stops the sync: the source moved, renew the edit. `--check` writes nothing and exits 1 when a file would change.
 
-Then `python3 tools/sdk_pin.py <the release's SDK>` moves `sdk.pin` (scenario S11).
+The sync runs by hand (T334 D1 of MultiCore: until the gateware kit of trx64-mc/sdk-foundation exists, the blocks come from MultiCore).
 
-## The flow at a MultiCore release (D13, D15)
+## The SDK pin
 
-The sync runs by hand today (`tools/sync_from_multicore.py`, `tools/sdk_pin.py` above). The job that does it at a release is **not built
-yet**: it is a job of MultiCore's release pipeline, planned, and this is what it needs.
-
-| What | Value |
-|---|---|
-| Trigger | a MultiCore release tag (the tag Alex creates; D28 of T239.1) |
-| Where it runs | MultiCore's pipeline, after the release's SDK is published (it reads the release's SDK version) |
-| Step 1 | check out `trx64-mc/core-example` `main` on a branch `sync/<MultiCore tag>` |
-| Step 2 | `python3 tools/sync_from_multicore.py <the tag's commit> --multicore <MultiCore checkout>` |
-| Step 3 | `python3 tools/sdk_pin.py <the release's SDK release>` |
-| Step 4 | push the branch, open the pull request (title and body name the tag, the MultiCore commit and the SDK release) |
-| Credential | a token, or a GitHub App installation, with `contents: write` and `pull-requests: write` on `trx64-mc/core-example` only |
-| Secret | stored in MultiCore (repository or the environment of the release job) as `EXAMPLE_SYNC_TOKEN`; the default `GITHUB_TOKEN` of MultiCore's run cannot write to another repository |
-
-A pull request made with `GITHUB_TOKEN` does not start workflows, so the credential must be a personal or App token, or the pull request's
-pipeline run never starts.
-
-After the pull request exists:
-
-1. This repository's pipeline runs on it: lint, the example's `.cor` with the new SDK, the emulator round. A red pull request shows a
-   broken SDK before any fork takes it (D15).
-2. The maintainer merges it. When the sync moved the example's key, the first run on `main` needs Vivado or a published entry.
-3. The maintainer tags `v<x.y.z>`. Forks merge that tag ([updates.md](updates.md)).
+The SDK comes from [trx64-mc/sdk-foundation](https://github.com/trx64-mc/sdk-foundation). A tag `sdk-<version>` there publishes the release,
+and its job `pin-push` commits `python3 tools/sdk_pin.py sdk-<version> --repository trx64-mc/sdk-foundation` to this repository's `main`
+(the organization's GitHub App, `ci/sdk_pin_push.py` there; scenario S11). Without the App's key that job warns, and a maintainer runs the
+same command and opens the pull request. Forks take the pin with their next merge of upstream.
 
 ## What is not synced
 
