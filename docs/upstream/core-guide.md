@@ -14,7 +14,7 @@ starts it; the way back to the menu is a reconfiguration from flash (below). The
 
 ## What is the host's and what is the example's
 
-| The host's contract (never edited here; a change goes to MultiCore) | The example's own (copy, rename, change; `new_core.py` copies it for you) |
+| The host's contract (never edited here; `blocks/host/` and `blocks/contract/` are kept as of MultiCore 2fa7d7f0, the others come from MultiCore) | The example's own (copy, rename, change; `new_core.py` copies it for you) |
 |---|---|
 | `blocks/host/`, `blocks/common/`, `blocks/gideon/`, `blocks/icepi/`, `blocks/tools/` | `layer2_example.v` (except its port list) |
 | the 247 ports of `layer2` (`blocks/contract/layer2_ports.txt`) | `rtl/example_regs.v`: the register block |
