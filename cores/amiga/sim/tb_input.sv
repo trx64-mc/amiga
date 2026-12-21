@@ -11,8 +11,9 @@ module tb_input;
     reg [63:0] keys = 0; reg restore = 0; reg [4:0] joy1 = 0, joy2 = 0; reg jswap = 0;
     reg [7:0] mdx = 0, mdy = 0; reg [2:0] mbtn = 0; reg mtgl = 0;
     wire kml; wire [1:0] kmt; wire [7:0] kmd; wire [2:0] mb; wire [10:0] j0; wire [7:0] j1; wire cd32; wire rk;
-    amiga_input dut (.sys_clk(sys_clk), .sys_rst(sys_rst), .ce28(ce28), .keys(keys), .restore(restore), .joy1(joy1), .joy2(joy2), .joy_swap(jswap), .pad_word(11'd0), .pad_mode(2'd0),
-        .mouse_dx(mdx), .mouse_dy(mdy), .mouse_btn(mbtn), .mouse_tgl(mtgl),
+    // RST_TICKS: 3.5 ms in place of half a second
+    amiga_input #(.RST_TICKS(24'd100_000)) dut (.sys_clk(sys_clk), .sys_rst(sys_rst), .ce28(ce28), .keys(keys), .restore(restore), .joy1(joy1), .joy2(joy2), .joy_swap(jswap), .pad_word(11'd0), .pad_mode(2'd0),
+        .mouse_dx(mdx), .mouse_dy(mdy), .mouse_btn(mbtn), .mouse_tgl(mtgl), .rk_data(8'd0), .rk_tgl(1'b0), .rk_room(),
         .kbd_mouse_level(kml), .kbd_mouse_type(kmt), .kbd_mouse_data(kmd), .mouse_buttons(mb), .joystick0(j0), .cd32pad2_en(cd32), .joystick1(j1),
         .reset_kbd(rk));
     reg [1:0] ev_t [0:63]; reg [7:0] ev_d [0:63]; integer nev = 0;
@@ -45,8 +46,12 @@ module tb_input;
         n0 = nev; restore = 1; #1500000; restore = 0; #1500000;
         check(ev_d[n0] == 8'h67 && ev_d[n0 + 1] == 8'hE7, "RESTORE is the right Amiga key");
         // the reset combination: CTRL (58) + C= (61) + RESTORE
+        // a tap that opens the menu (#425): the menu takes the matrix away before the time is up, RESTORE itself may stay down
         keys[58] = 1; #1500000; keys[61] = 1; #1500000; restore = 1; #1500000;
-        check(rk_seen == 1, "CTRL + C= + RESTORE pulses the Amiga reset once");
+        keys = 0; #6000000; restore = 0; #1500000;
+        check(rk_seen == 0, "CTRL + C= + RESTORE tapped (the menu's hotkey): no reset");
+        keys[58] = 1; #1500000; keys[61] = 1; #1500000; restore = 1; #9000000;
+        check(rk_seen == 1, "CTRL + C= + RESTORE held pulses the Amiga reset once");
         keys[58] = 0; keys[61] = 0; restore = 0; #6000000;
         // mouse
         n0 = nev; mdx = 8'h05; mdy = 8'hFB; mtgl = ~mtgl; #1000000;

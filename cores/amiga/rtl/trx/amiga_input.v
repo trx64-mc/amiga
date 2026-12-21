@@ -9,9 +9,12 @@
 // Joystick ports: the C64's port 2 is the Amiga's joystick port (port 2), the C64's port 1 the mouse port.
 // T141 (the A500's file; the A1200 has its own copy): rk_data / rk_tgl / rk_room, a queue of 16 raw key events
 // ({release, code}) that the application fills (a USB keyboard); an event leaves when nothing else is due, with the same spacing as a matrix key.
-// Ctrl + Commodore + RESTORE (= Ctrl + left Amiga + right Amiga) pulses reset_kbd, the Amiga's reset.
+// Ctrl + Commodore + RESTORE (= Ctrl + left Amiga + right Amiga) held for RST_TICKS (about half a second) pulses reset_kbd, the Amiga's reset. A tap does
+// not: the same keys can be the menu's hotkey (its modifier preset "C= + CTRL"), and the menu takes the keys away and stops ce28 long before that.
 `timescale 1ns / 1ps
-module amiga_input (
+module amiga_input #(
+    parameter [23:0] RST_TICKS = 24'd14_000_000     // ce28 ticks (28.4 MHz) the reset combination is held
+) (
     input  wire        sys_clk,
     input  wire        sys_rst,
     input  wire        ce28,
@@ -93,7 +96,8 @@ module amiga_input (
     wire [6:0]  code_s = shifted(kk);
     wire [2:0]  vi = kk[2:0] - 3'd2;
 
-    reg ctrl_d = 1'b0, lami_d = 1'b0, rami_d = 1'b0, combo_d = 1'b0;
+    reg ctrl_d = 1'b0, lami_d = 1'b0, rami_d = 1'b0;
+    reg [23:0] combo_cnt = 24'd0;                   // stands at RST_TICKS until a key of the combination is up: one reset per press
 
     // mouse events: x then y
     (* ASYNC_REG = "TRUE" *) reg [2:0] mt_s = 3'b000;
@@ -170,9 +174,12 @@ module amiga_input (
             end
             // the reset combination
             ctrl_d <= kin[58]; lami_d <= kin[61]; rami_d <= kin[64];
-            combo_d <= ctrl_d & lami_d & rami_d;
-            if ((ctrl_d & lami_d & rami_d) && !combo_d) reset_kbd <= 1'b1;
+            if (!(ctrl_d & lami_d & rami_d)) combo_cnt <= 24'd0;
+            else if (combo_cnt != RST_TICKS) begin
+                combo_cnt <= combo_cnt + 24'd1;
+                if (combo_cnt == RST_TICKS - 24'd1) reset_kbd <= 1'b1;
+            end
         end
-        if (sys_rst) begin prev <= 65'd0; ev_pending <= 1'b0; m_state <= 2'd0; rk_wp <= 4'd0; rk_rp <= 4'd0; rk_cnt <= 5'd0; end
+        if (sys_rst) begin combo_cnt <= 24'd0; prev <= 65'd0; ev_pending <= 1'b0; m_state <= 2'd0; rk_wp <= 4'd0; rk_rp <= 4'd0; rk_cnt <= 5'd0; end
     end
 endmodule
