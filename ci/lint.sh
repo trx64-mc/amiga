@@ -108,11 +108,14 @@ PY
 import os, sys
 sys.path.insert(0, os.path.join(sys.argv[1], "tools"))
 import trx64cfg
+import blocks_pin
 c = trx64cfg.core(sys.argv[2])
+# a file of rtl may be one the core's lock stages from the foundation (cores/<id>/<path> in blocks.lock), not a file of this tree (T334 D6)
+locked = set(r[1] for r in blocks_pin.read_lock(sys.argv[2])) if os.path.exists(blocks_pin.lock_path(sys.argv[2])) else set()
 for k in ("rtl", "icon"):
     for f in (c.get(k) or []) if isinstance(c.get(k), list) else [c.get(k)] if c.get(k) else []:
-        if not os.path.exists(os.path.join(sys.argv[1], "cores", sys.argv[2], f)):
-            sys.exit("core.toml %s names %s, which is not there" % (k, f))
+        if not os.path.exists(os.path.join(sys.argv[1], "cores", sys.argv[2], f)) and not (k == "rtl" and "cores/%s/%s" % (sys.argv[2], os.path.normpath(f)) in locked):
+            sys.exit("core.toml %s names %s, which is not there (nor a line of its blocks.lock)" % (k, f))
 print("core %s: %s %s" % (c["id"], c["name"], c["version"]))
 PY
     # the two marks of a core that is still the example (T321 S8, GameBoy fork audit A30, A35): warnings, so a fresh fork's first run stays green
