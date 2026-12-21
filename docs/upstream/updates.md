@@ -29,6 +29,12 @@ it. Add it to your file when you want another value.
 
 ## Upgrade notes
 
+**The foundation's test harness (MultiCore T341).** `tools/harness.py` and a lint step: a core with `cores/<id>/app/tests/units.sh` runs its app
+tests through the foundation's harness at `sdk.pin`'s `source_commit` ([core-guide.md](core-guide.md), "App tests"); a core without keeps
+`app/tests/test_*.cc`, and now also has its library checked with the board's C++ flags. `tools/check_no_copies.py` also refuses a tracked byte copy
+of a file of the harness or the base (`tests/coreapp/`, `coreapp/`, `uicore/`, `host/app/lib/` of the foundation). Nothing to do for a core
+without `units.sh`.
+
 **The blocks pin (T334 D6): `blocks/` is gone.** The merge deletes `blocks/` and brings `blocks.pin`, `tools/blocks_pin.py`, `tools/check_no_copies.py`
 and `cores/example/blocks.lock`; the build stages the foundation's files by the core's lock. A fork core needs its own `cores/<id>/blocks.lock`, made **before**
 the merge while its `blocks/` is still there: take `blocks.pin`, `tools/blocks_pin.py` and `tools/trx64cfg.py` from upstream's main into your tree, run

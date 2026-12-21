@@ -5,14 +5,15 @@
 #   tree        trx64.toml (tools/trx64cfg.py check), path ownership (tools/check_ownership.py: upstream red for a changed fork path; a fork
 #               lists the upstream paths it changed since the merge-base with upstream's main, and the overrides whose upstream file moved;
 #               tests/tools/test_check_ownership.py, tests/tools/test_trx64cfg.py; the build and install keys of core.toml: tests/tools/test_build_keys.py,
-#               tests/tools/test_install_keys.py; the blocks pin: tests/tools/test_blocks_pin.py; no tracked file that is a byte copy of a block of the pinned foundation: tools/check_no_copies.py), no @NAME@ left in the seeds, the workflow
+#               tests/tools/test_install_keys.py; the blocks pin: tests/tools/test_blocks_pin.py; the harness: tests/tools/test_harness.py; no tracked file that is a byte copy of a block, the test harness or the base of the pinned foundation: tools/check_no_copies.py), no @NAME@ left in the seeds, the workflow
 #               rules (ci/check_workflows.py), every FROM names files that exist, tools/new_core.py makes a core that owns its copies of the
 #               example's RTL and bench (tests/tools/test_new_core.py), the local build scripts with fake vivado and docker
 #               (tests/tools/test_build_scripts.sh), the SDK that deliver.json names (tests/tools/test_sdk_built.py), the deliver folders ci/release.py finds (tests/tools/test_release_dirs.py), the registration at the registry (tests/tools/test_registry_register.py), the PLLE2_BASE model of the example's unisim.v where verilator and iverilog are installed
 #               (tests/sim/pll_model.sh), the syntax of every Python and shell file (shellcheck and actionlint too where they are installed)
 #   core:<id>   core.toml, the ports of layer2_<id> against the contract, the stage of tools/build_core.sh (the files of cores/<id>/blocks.lock from the pinned foundation), and the app against the pinned SDK:
-#               the menu record (descrec.py compile) and the TOML A and B (app_build.py build --dry-run), the app's host tests
-#               (cores/<id>/app/tests/test_*.cc, where a host C++ compiler is installed), the layer2 bench of the core (cores/<id>/sim/l2/l2.sh:
+#               the menu record (descrec.py compile) and the TOML A and B (app_build.py build --dry-run), the library with the board's C++ flags, the app's host tests
+#               (cores/<id>/app/tests/test_*.cc, where a host C++ compiler is installed; a core with app/tests/units.sh: its units and render build
+#               through the foundation's harness, tools/harness.py, T341), the layer2 bench of the core (cores/<id>/sim/l2/l2.sh:
 #               layer2_<id>.v against the host's side, with its controls) where verilator is installed; and two warnings: the icon is the
 #               example's, the core is the example's content unchanged under a new name (core.toml `template`, tools/new_core.py)
 set -euo pipefail
@@ -58,7 +59,9 @@ case "$group" in
     python3 -I tests/tools/test_install_keys.py || bad "tests/tools/test_install_keys.py"
     step "the blocks pin: the lock, the move and the stage (made-up foundation trees)"
     python3 -I tests/tools/test_blocks_pin.py || bad "tests/tools/test_blocks_pin.py"
-    step "no tracked file is a copy of a foundation block (tools/check_no_copies.py; fetches the pinned commit)"
+    step "the foundation's test harness in a core's repository (made-up foundation and repository, T341)"
+    python3 -I tests/tools/test_harness.py || bad "tests/tools/test_harness.py"
+    step "no tracked file is a copy of a foundation block, the harness or the base (tools/check_no_copies.py; fetches the pinned commits)"
     python3 -I tools/check_no_copies.py || bad "a tracked copy of a foundation block"
     step "the seeds carry no placeholder"
     for s in README.md BUILD.md CONTRIBUTING.md PROVENANCE.md LICENSING.md; do
@@ -145,12 +148,15 @@ PY
       python3 -I "$SDK_TOOLS/descrec.py" compile "$A/desc.toml" "$T/desc.bin" "${maps[@]}" --sizes "$A/sdk.toml" > /dev/null || bad "desc.toml"
       [ ! -s "$T/desc.bin" ] || python3 -I "$SDK_TOOLS/app_build.py" build --sdk "$SDK" --toml-b "$A/sdk.toml" --out "$T/app" --src "$A/lib" \
         --record "$T/desc.bin" --dry-run || bad "the TOML A and B against the SDK"
-      # the app's host tests (app/tests/test_*.cc): the core's library compiled natively against the SDK's include/ and the driver table of its TOML A
-      tests=(); for f in "$A"/tests/test_*.cc; do [ ! -f "$f" ] || tests+=("$f"); done
+      # the app's host tests (app/tests/test_*.cc): the core's library compiled natively against the SDK's include/ and the driver table of its TOML A.
+      # A core with app/tests/units.sh runs them through the foundation's harness instead (T341: tools/harness.py, the SDK pin's source commit)
+      harness=0; ! python3 -I tools/harness.py has "$id" || harness=1
+      tests=(); if [ "$harness" = 0 ]; then for f in "$A"/tests/test_*.cc; do [ ! -f "$f" ] || tests+=("$f"); done; fi
       cxx="${CXX_HOST:-$(command -v c++ || command -v g++ || true)}"
-      if [ "${#tests[@]}" -gt 0 ] && [ -z "$cxx" ]; then echo "(no host C++ compiler here: the app's host tests of $id did not run)"
-      elif [ "${#tests[@]}" -gt 0 ]; then
-        step "the app's host tests of $id ($A/tests)"
+      if [ "${#tests[@]}" -gt 0 ] || [ "$harness" = 1 ]; then
+       if [ -z "$cxx" ]; then echo "(no host C++ compiler here: the app's host tests of $id did not run)"
+       else
+        step "the app's library of $id with the board's flags$([ "$harness" = 1 ] || echo ", its host tests ($A/tests)")"
         mkdir -p "$T/drv"
         if python3 -I "$SDK_TOOLS/descrec.py" drivers "$A/gateware.toml" "$T/drv" "${maps[@]}" > /dev/null; then
           # the board build's C++ flags, read from the pinned SDK (mk/appflags.mk CPPOPT: gnu++11, no exceptions, no RTTI): the library is checked with
@@ -161,7 +167,7 @@ PY
           # shellcheck disable=SC2086
           "$cxx" $tgt -fsyntax-only -I"$SDK/include" -I"$T/drv" -I"$A/lib" "$A"/lib/*.cc > "$T/lib-target.log" 2>&1 \
             || { tail -20 "$T/lib-target.log"; bad "$A/lib does not build with the board's flags ($tgt)"; }
-          for f in "${tests[@]}"; do
+          for f in ${tests[@]+"${tests[@]}"}; do
             n="$(basename "$f" .cc)"
             # a test builds with the board's standard; one that includes <filesystem> (test code only) with gnu++17
             tstd="$std"; ! grep -q '#include <filesystem>' "$f" || tstd=-std=gnu++17
@@ -170,6 +176,11 @@ PY
             else tail -20 "$T/$n.log"; bad "$f does not build"; fi
           done
         else bad "the driver table of $A/gateware.toml (descrec.py drivers)"; fi
+       fi
+      fi
+      if [ "$harness" = 1 ]; then
+        step "the app's tests of $id through the foundation's harness (cores/$id/app/tests/units.sh, tools/harness.py)"
+        python3 -I tools/harness.py run "$id" || bad "the app's tests of $id (tools/harness.py run $id)"
       fi
     else bad "no SDK (tools/sdk_pin.py --fetch)"; fi
     if [ -x "cores/$id/sim/l2/l2.sh" ]; then
