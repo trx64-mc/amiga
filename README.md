@@ -49,8 +49,8 @@ MultiCore host menu. `manifest.json` and `SHA256SUMS` beside them give their SHA
 
 ## Based on
 
-Made from [trx64-mc/core-example](https://github.com/trx64-mc/core-example). Its guides are in [docs/upstream/](docs/upstream/); this
-repository takes its updates by merging its release tags ([docs/upstream/updates.md](docs/upstream/updates.md)). The files of the cores come
+Made from [trx64-mc/core-example](https://github.com/trx64-mc/core-example). Its guides for the pipeline are in [docs/upstream/](docs/upstream/).
+Everything the bitstreams are built from is in this repository. The files of the cores come
 from TRX64U MultiCore ([PROVENANCE.md](PROVENANCE.md)).
 
 ## Licence

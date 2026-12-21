@@ -13,8 +13,7 @@
     python3 ci/bits.py publish --dir DIR [--sha C]           every DIR/<entry>/ as its release: its key file must be this tree's entry, the
                                                              bitstream there, WNS not negative
 
-The releases are searched in [releases] repository (empty: this repository) with [releases] tag_prefix, then in upstream (ci/upstream.toml,
-no prefix), so a fork that has not changed the example's gateware fetches upstream's entry. publish writes to [releases] repository only.
+The releases are searched in [releases] repository (empty: this repository) with [releases] tag_prefix. publish writes to [releases] repository only.
 """
 import gzip
 import json
@@ -68,8 +67,7 @@ def places():
     """[(repository, tag prefix)] in search order; the first is where publish writes."""
     cfg = trx64cfg.load(strict=True)[0]["releases"]
     mine = (cfg["repository"] or own_repo(), cfg["tag_prefix"])
-    up = trx64cfg.toml_load(os.path.join(ROOT, "ci", "upstream.toml"))["upstream"]["repository"]
-    return [mine] + ([(up, "")] if up != mine[0] else [])
+    return [mine]
 
 
 def where(entry):

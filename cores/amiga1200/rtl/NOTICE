@@ -12,7 +12,7 @@ TG68K - the 68020 of the Amiga 1200 core
   Taken      TG68K_Pack.vhd, TG68K_ALU.vhd and TG68KdotC_Kernel.vhd, unchanged except that the kernel's entity is renamed
              TG68KdotC_Kernel -> TG68KdotC_Kernel_core (three lines): tg68k_020.v (ours) takes the old name because cpu_wrapper.v
              instantiates it, and ties the kernel's CPU input to 11 (68020). The files are the foundation's block cpus/cpu-68020-tg68k
-             (cores/amiga1200/blocks.lock; staged at rtl/tg68k/ and rtl/tg68k_020.v).
+             (copied to rtl/tg68k/ and rtl/tg68k_020.v).
              sim/tg68k/TG68KdotC_Kernel.v (in this folder): NanoMig's sim/TG68KdotC_Kernel.v byte for byte, the tool-generated Verilog translation
              of the same kernel that Verilator needs (no VHDL there). A derivative of the LGPL VHDL, so LGPL. Simulation only.
   Not taken  TG68K.vhd (the 68000 bus top, nothing instantiates it), src/tg68k/verilog/ (an unfinished AI translation that upstream
@@ -21,7 +21,7 @@ TG68K - the 68020 of the Amiga 1200 core
              so a user can replace it.
 
 The Minimig-AGA files of this core that differ from the Amiga 500's (cpu_wrapper.v, minimig.v, nanomig.v, paula_floppy.v, paula_floppy_fifo.v, trx_afifo_rr.v)
-are the A1200 variants of the foundation's block chipsets/chipset-amiga-minimig (variants/amiga1200/), staged from cores/amiga1200/blocks.lock: Minimig-AGA,
+are the A1200 variants of the foundation's block chipsets/chipset-amiga-minimig (variants/amiga1200/), copied here: Minimig-AGA,
 GPL v3 or later, see cores/amiga/rtl/NOTICE. The A1200's forks of the old MultiCore tree were kept as a file plus a .diff against the shared file (cpu_wrapper.diff);
 the forks are plain files of their own now. The files of this folder (amiga_core.v, amiga_fb.v, amiga_mem.v, amiga_regs.v, amiga_sdc.v, amiga_eport.v,
 amiga_input.v, trx/) are ours; userio.v is the shared Minimig file of the block.

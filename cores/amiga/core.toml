@@ -1,12 +1,12 @@
 # The Amiga 500 core: Minimig-AGA (OCS/ECS) behind NanoMig's wrapper, Jorge Cwik's fx68k 68000, our glue (rtl/trx/) and layer2_amiga.v. Moved from
-# TRX64U-MultiCore (PROVENANCE.md). Minimig, NanoMig and fx68k come from the foundation's blocks by blocks.lock, not as files of this folder.
+# TRX64U-MultiCore (PROVENANCE.md). Minimig, NanoMig and fx68k are copies of the foundation's blocks (trx64.sources.toml).
 # One flat table, read by tools/trx64cfg.py core(): the build (tools/build_core.sh), the key (ci/keys.py), the pack (tools/pack_core.sh).
 id           = "amiga"
 name         = "Amiga (OCS/ECS, 68000)"                 # the .cor manifest's name; app/desc.toml [core] name is the same text
 short        = "AMIG"
 version      = "0.6.0"
 experimental = false
-# the foundation files the gateware reads are the lines of blocks.lock (tools/blocks_pin.py; the commit is in ../../blocks.pin), not a key of this file.
+# the host files the gateware reads are the rows of stage.toml, not a key of this file.
 # the host's build switches (MultiCore's mono_env TRX_FEATURES=jtag): TRX_FEATURES = the host blocks besides the core (uci, jtag, streams),
 # TRX_DEFS = Verilog defines for the whole design. The network stays in (no NO_NET). INFER_DPRAM: block RAM by inference in the Minimig sources.
 features     = "jtag"
@@ -14,8 +14,8 @@ defs         = "INFER_DPRAM"
 # every Verilog file of the Amiga, layer2_amiga.v too, is read as SystemVerilog (MultiCore read them all with read_verilog -sv)
 sv           = true
 # the files of rtl in the order MultiCore's build read them: Minimig-AGA (without the floppy buffer and fifo of rtl/a500), a500/, NanoMig, our glue, fx68k.
-# Most are staged from blocks.lock (cores/amiga/rtl/src/..., rtl/a500/), the glue (rtl/trx/) is in this folder. fx68k reads its microcode with
-# $readmemb("microrom.mem"): blocks.lock stages microrom.mem and nanorom.mem into host/, Vivado's working directory.
+# Most are copies of blocks (cores/amiga/rtl/src/..., rtl/a500/), the glue (rtl/trx/) is in this folder. fx68k reads its microcode with
+# $readmemb("microrom.mem"): stage.toml puts microrom.mem and nanorom.mem into host/, Vivado's working directory.
 rtl          = [
   "rtl/src/minimig-aga/agnus.v",
   "rtl/src/minimig-aga/agnus_audiodma.v",

@@ -1,13 +1,12 @@
 # The Amiga 1200 core: Minimig-AGA (AGA) behind NanoMig's wrapper, Tobias Gubener's TG68K as a 68020, our glue (rtl/, rtl/trx/) and layer2_amiga1200.v.
-# Moved from TRX64U-MultiCore (PROVENANCE.md). Minimig, NanoMig, the A1200's forks of them and TG68K come from the foundation's blocks by blocks.lock,
-# not as files of this folder. Its SD interface has IOB flops at 25 MHz: sd/sd_spi.vhd, sd_timing.xdc and override/host/ultimate_sys.vhd.
+# Moved from TRX64U-MultiCore (PROVENANCE.md). Minimig, NanoMig, the A1200's forks of them and TG68K are copies of the foundation's blocks (trx64.sources.toml). Its SD interface has IOB flops at 25 MHz: sd/sd_spi.vhd, sd_timing.xdc and host/ultimate_sys.vhd.
 # One flat table, read by tools/trx64cfg.py core(): the build (tools/build_core.sh), the key (ci/keys.py), the pack (tools/pack_core.sh).
 id           = "amiga1200"
 name         = "Amiga 1200 (AGA, 68020)"                 # the .cor manifest's name; app/desc.toml [core] name is the same text
 short        = "A120"
 version      = "0.7.0"
 experimental = false
-# the foundation files the gateware reads are the lines of blocks.lock (tools/blocks_pin.py; the commit is in ../../blocks.pin), not a key of this file.
+# the host files the gateware reads are the rows of stage.toml, not a key of this file.
 # the host's build switches (MultiCore's mono_env): TRX_FEATURES = jtag; TRX_DEFS = NO_C64VIDEO (no VIC path, no C64 text in hdmi_out; the Ethernet stays in),
 # plus the Amiga's own defines: INFER_DPRAM (block RAM by inference), ENABLE_TG68K (cpu_wrapper.v builds the TG68K, not the fx68k).
 features     = "jtag"
@@ -15,7 +14,7 @@ defs         = "INFER_DPRAM ENABLE_TG68K NO_C64VIDEO"
 # every Verilog file of the Amiga, layer2_amiga1200.v too, is read as SystemVerilog (MultiCore read them all with read_verilog -sv)
 sv           = true
 # the files of rtl in the order MultiCore's build read them: Minimig-AGA without the A1200's own forks, the forks (nanomig, minimig, userio), the glue shared
-# with the Amiga 500 (rtl/trx/), the A1200's own sources, then the TG68K VHDL (its package first) and the SD block. Staged from blocks.lock except rtl/trx/,
+# with the Amiga 500 (rtl/trx/), the A1200's own sources, then the TG68K VHDL (its package first) and the SD block. Copies of blocks except rtl/trx/,
 # rtl/amiga_*.v and sd/sd_spi.vhd, which are in this folder.
 rtl          = [
   "rtl/src/minimig-aga/agnus.v",

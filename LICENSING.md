@@ -7,12 +7,12 @@ Files copied from elsewhere keep their own notices:
 
 | Files | Licence |
 |---|---|
-| `vendor/gideon/` of the stage (foundation blocks, `blocks.pin`, `cores/<id>/blocks.lock`) | Gideon Zweijtzer's 1541ultimate: GPL-3.0 |
+| `vendor/gideon/` | Gideon Zweijtzer's 1541ultimate: GPL-3.0 |
 | `host/hdmi_enc/`, `vendor/icepi/` of the stage | hdl-util/hdmi: MIT or Apache-2.0 (the licence files beside them) |
-| the other foundation files of the stage (each block of [trx64-mc/sdk-foundation](https://github.com/trx64-mc/sdk-foundation) names its licence in its `block.toml`), `ci/`, `tools/`, `tests/` | TRX64U MultiCore and [trx64-mc/core-example](https://github.com/trx64-mc/core-example): GPL-3.0 |
+| the other files `trx64.sources.toml` lists (each block of [trx64-mc/sdk-foundation](https://github.com/trx64-mc/sdk-foundation) names its licence in its `block.toml`), `ci/`, `tools/`, `tests/` | TRX64U MultiCore and [trx64-mc/core-example](https://github.com/trx64-mc/core-example): GPL-3.0 |
 | `cores/amiga/`, `cores/amiga1200/` | GPL-3.0 unless a file says otherwise |
 
-Third-party gateware of the Amiga cores. It is staged from the foundation's blocks, not stored in the tree, except where a path says so
+Third-party gateware of the Amiga cores. It is stored in the tree, copied from the foundation's blocks
 (details: [PROVENANCE.md](PROVENANCE.md), `cores/amiga/rtl/NOTICE`, `cores/amiga1200/rtl/NOTICE`; NanoMig's repository has no LICENSE file, the headers decide):
 
 | Files | Licence |

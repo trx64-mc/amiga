@@ -50,7 +50,7 @@ runs the registry's own checks, signs the entries with `REGISTRY_SSH_KEY`, forks
 when needed and opens the pull request. The release carries no `registry-entry.json` any more. The call passes the secrets by name
 (`REGISTRY_APP_KEY`, `REGISTRY_TOKEN`, `REGISTRY_SSH_KEY`) and the variable `REGISTRY_APP_ID` as an input: `secrets: inherit` does not
 reach a workflow of another owner. Its inputs and the registry's own rules are in the registry's README, "Publish from your release
-workflow". The commit in the `uses:` line is upstream's: upstream moves it, and your fork takes it by merging a release tag ([updates.md](updates.md)).
+workflow". The commit in the `uses:` line is upstream's: upstream moves it, and your fork takes it by merging a release tag ([updates.md](https://github.com/trx64-mc/core-example/blob/main/docs/upstream/updates.md)).
 The registration (`tools/register.py`) reads `[registry] repository`; the publish call always goes to `trx64-mc/registry`.
 
 ## What lands in the registry, and the two ways

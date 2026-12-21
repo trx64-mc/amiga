@@ -10,7 +10,7 @@
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(sh "$here/../stage.sh" amiga1200)
 rtl=$root/cores/amiga1200/rtl
-shared=$(python3 -I "$here/../../../../tools/blocks_pin.py" fetch)/blocks/chipsets/chipset-amiga-minimig/paula_floppy.v   # the unmodified Minimig file, not staged by any lock
+shared=${FOUNDATION:?a checkout of https://github.com/trx64-mc/sdk-foundation}/blocks/chipsets/chipset-amiga-minimig/paula_floppy.v   # the unmodified Minimig file
 o=$PWD
 
 synth_one() {   # synth_one <name> <paula_floppy.v>

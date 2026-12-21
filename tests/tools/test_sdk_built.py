@@ -116,8 +116,8 @@ try:
     r = fetch()
 
     # S3: deliver with a fake entry and a fake package, the trial set
-    cid = "example"
-    e = os.path.join(t, "bits", "example-0123456789abcdef")
+    cid = sorted(d for d in os.listdir(os.path.join(w, "cores")) if os.path.isfile(os.path.join(w, "cores", d, "core.toml")))[0]
+    e = os.path.join(t, "bits", cid + "-0123456789abcdef")
     os.makedirs(e)
     open(os.path.join(e, "DONE"), "w").write("fake\n")
     open(os.path.join(e, cid + ".bit"), "wb").write(b"bit")

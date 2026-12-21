@@ -33,13 +33,12 @@ So on a Mac you can write the core, check it with the lint, fetch a published bi
 tools/build_local.sh mycore
 ```
 
-1. `tools/build_core.sh mycore` runs in your `vivado-env` image. It stages the foundation files of `cores/mycore/blocks.lock` (fetched once from the commit of `blocks.pin` into `build/foundation/`: the first build of a commit
-   needs the network) and the core (overrides on top) in
-   `build/mycore/stage` and runs Vivado there. Output: `build/mycore/out/` (`mycore.bit`, `timing.rpt`, `utilization.rpt`,
+1. `tools/build_core.sh mycore` runs in your `vivado-env` image. It stages this repository's files
+   (`cores/mycore/stage.toml`, the core's own files) in `build/mycore/stage` and runs Vivado there. Output: `build/mycore/out/` (`mycore.bit`, `timing.rpt`, `utilization.rpt`,
    `route_status.rpt`, `vivado.log`, `wns.txt`). Negative WNS stops the build.
 2. `ci/bits.py stage` puts the bitstream under its key: `build/mycore/entry/mycore-<key>/`.
 3. `tools/pack_core.sh mycore` links the app from the pinned SDK and packs `build/mycore/mycore.cor`, with the files of `core.toml`
-   `install_dir` or `install_stage` when it names one ([layout.md](layout.md#coretoml)). `cor_pack.py check` checks it.
+   `install_dir` or `install_stage` when it names one ([layout.md](https://github.com/trx64-mc/core-example/blob/main/docs/upstream/layout.md#coretoml)). `cor_pack.py check` checks it.
 
 The last lines are the WNS, the `.cor`'s path, its size and its SHA-256.
 
@@ -81,4 +80,4 @@ that changes only comments, the app or `core.toml`'s version needs no new bitstr
 ## Load the `.cor`
 
 Copy `mycore.cor` to the `cores/` folder of the USB stick or the SD card of the C64 Ultimate or the Ultimate 64 Elite II and start it
-from the MultiCore host menu. See [core-guide.md](core-guide.md) for the way back to the host menu.
+from the MultiCore host menu. See [core-guide.md](https://github.com/trx64-mc/core-example/blob/main/docs/upstream/core-guide.md) for the way back to the host menu.

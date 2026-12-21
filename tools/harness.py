@@ -10,7 +10,7 @@ The harness is the foundation's tests/coreapp/run.sh at the commit the pinned SD
 test compiles the base the board app links (coreapp/, uicore/, host/app/lib, the fakes, the unit cache tests/ctlcache.sh). The tree comes as
 https://codeload.github.com/<repository>/tar.gz/<source_commit>, checked against the commit the archive names (its pax header), unpacked with
 tarfile's "data" filter into ${TRX_FOUNDATION_CACHE:-<repository>/build/foundation}/harness-<source_commit>/ without the foundation's blocks/,
-.github/ and cores/ (the blocks come through blocks.pin, the cores are this repository's).
+.github/ and cores/ (the gateware and the cores are this repository's).
 
 `run` copies that tree to build/harness/<id>/, lays this repository's cores/ over it (each core.toml also as mono/core.toml of the copy) (every core: one core's tests may read another's library, as
 amiga1200 reads amiga's), and runs there, as MultiCore's lane does:

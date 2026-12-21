@@ -4,8 +4,9 @@
 - A pull request runs lint, the app, the `.cor` (with a bitstream this repository has published) and the emulator round on GitHub's
   runners. It never reaches this repository's Vivado machines; a change of the gateware gets its bitstream after the merge.
 - Change files of the two cores (`cores/amiga/`, `cores/amiga1200/`) and this repository's documents. Each core's files are its own: a fix
-  that applies to both is made in both folders. Files that came from [trx64-mc/core-example](https://github.com/trx64-mc/core-example)
-  (`ci/upstream.toml` names them) are changed there where the change belongs to every core: send the pull request upstream.
+  that applies to both is made in both folders. A fix of the pipeline (`ci/`, `tools/`,
+  `.github/`) or of a shared host file that helps every core is welcome in [core-example](https://github.com/trx64-mc/core-example)
+  or [sdk-foundation](https://github.com/trx64-mc/sdk-foundation) too.
 - Never commit a ROM, a Kickstart, a disk image, firmware or any file you may not distribute. A file from elsewhere keeps its notice and goes
   into [PROVENANCE.md](PROVENANCE.md).
 - Commits in English, small, one change each.

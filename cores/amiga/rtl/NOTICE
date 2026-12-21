@@ -13,8 +13,8 @@ The repository has no LICENSE file. The files' own headers decide; they are kept
   FX68K                68000 core, Jorge Cwik; src/fx68k/LICENSE (in this folder): GPL v3.
   nanomig.v            Wrapper of NanoMig (Till Harbaum et al.), no licence text in the header.
 
-Where the files are: not in this folder. cores/amiga/blocks.lock names every one of them with its sha256, in the blocks of
-https://github.com/trx64-mc/sdk-foundation at the commit of blocks.pin, and tools/build_core.sh stages them at these paths of the stage:
+Where the files are: in this folder, copied from the blocks of https://github.com/trx64-mc/sdk-foundation that
+cores/amiga/trx64.sources.toml names, each with its original's sha256:
   rtl/src/minimig-aga/*.v, rtl/src/nanomig.v   block chipsets/chipset-amiga-minimig
   rtl/a500/paula_floppy*.v                     the same block, variants/amiga (the A500's floppy buffer and fifo); rtl/a500/trx_afifo_rr.v: the block's own file
   rtl/src/fx68k/*.sv, host/microrom.mem, host/nanorom.mem   block cpus/cpu-68000-fx68k

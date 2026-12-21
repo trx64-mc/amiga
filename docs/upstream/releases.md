@@ -21,7 +21,7 @@ Its files:
 | `manifest.json` | `version` (the `.cor`'s own, see below), `core`, `name`, `commit`, `ref`, `source`, `tag`, `files` (SHA-256 and size of each), `bitstream` (entry, its release, the bitstream's SHA-256), `sdk` (the SDK that was built: the pin's, or the trial's of `[sdk] release`, from `.sdk/BUILT.json`) |
 | `SHA256SUMS` | every other file |
 
-The form is that of MultiCore's hand-over contract §1-2 ([multicore/handover-contract.md](multicore/handover-contract.md)): MultiCore
+The form is that of MultiCore's hand-over contract §1-2 ([multicore/handover-contract.md](https://github.com/trx64-mc/core-example/blob/main/docs/upstream/multicore/handover-contract.md)): MultiCore
 takes a core by the SHA-256 of its file.
 
 A release is made as a draft, filled one file at a time, each upload's digest compared with `SHA256SUMS`, and published only then

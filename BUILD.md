@@ -22,7 +22,7 @@ needs a RISC-V GCC with newlib or docker, Vivado needs Linux x86-64 ([docs/upstr
 Every push runs lint, the app, the `.cor` and the emulator round ([docs/upstream/pipeline.md](docs/upstream/pipeline.md)). Where
 Vivado runs is `trx64.toml` `[vivado] host`: `none`, `local`, `ephemeral`, or `builder` (the maintainer's builder, for a repository it has a row for).
 
-The pipeline runs on GitHub only ([docs/upstream/fork.md](docs/upstream/fork.md)).
+The pipeline runs on GitHub only ([docs/upstream/fork.md](https://github.com/trx64-mc/core-example/blob/main/docs/upstream/fork.md)).
 
 ## Without Vivado
 
@@ -32,7 +32,7 @@ the pinned SDK and runs the app's test units with the foundation's harness (`too
 ## Gateware notes
 
 Every Verilog file of both cores is read as SystemVerilog (`sv = true` in `core.toml`). The files of `rtl` are listed in `core.toml` in the order MultiCore
-read them; the third-party ones are staged from the foundation by `blocks.lock`, the glue (`rtl/trx/`, `layer2_<id>.v`) is in the core's folder.
+read them; `cores/<id>/stage.toml` maps the shared host files to their place in the stage; the glue (`rtl/trx/`, `layer2_<id>.v`) is in the core's folder.
 `tools/build_core.sh <id> --stage-only` writes the stage `build/<id>/stage` (MultiCore's tree shape) without Vivado.
 
 ## Benches
