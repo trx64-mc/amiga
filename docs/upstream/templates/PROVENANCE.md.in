@@ -5,7 +5,8 @@ Where the files of [@REPO@](https://github.com/@REPO@) come from.
 | Path | Source |
 |---|---|
 | `cores/@CORE_ID@/` | this repository, started from `cores/example/` of [@UPSTREAM@](https://github.com/@UPSTREAM@) by `tools/new_core.py` |
-| everything `ci/upstream.toml` gives to upstream | [@UPSTREAM@](https://github.com/@UPSTREAM@); each folder's `FROM` names its own source, commit and edits |
+| everything `ci/upstream.toml` gives to upstream | [@UPSTREAM@](https://github.com/@UPSTREAM@); a folder with a `FROM` names its own source, commit and edits |
+| the gateware blocks the build stages | not in git: `blocks.pin` names the commit of [trx64-mc/sdk-foundation](https://github.com/trx64-mc/sdk-foundation), `cores/@CORE_ID@/blocks.lock` the file and SHA-256 of every staged file (`python3 -I tools/blocks_pin.py move <commit>` moves the pin) |
 | the SDK | not in git: `sdk.pin` names the release of TRX64U MultiCore and its SHA-256 |
 | the build, simulation and emulator images | not in git: `ci/images.env` names them by digest |
 

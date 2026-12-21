@@ -6,8 +6,7 @@ This page is for the maintainers of `trx64-mc/core-example` itself. A fork does 
 
 `tools/sync_manifest.toml` names every file upstream takes from `Jondalar/TRX64U-MultiCore`:
 
-- the blocks (`blocks/<name>/`) and the stage path of each;
-- the copies outside `blocks/`: the code normaliser of the keys and the emulator scripts (`ci/`), `tools/ue2emu_core.py`, the emulator
+- the copies: the code normaliser of the keys and the emulator scripts (`ci/`), `tools/ue2emu_core.py`, the emulator
   round (`tests/coreapp/emu/`), MultiCore's guides (`docs/upstream/multicore/`), the C64U gateware skill;
 - the edits those copies get, each with the exact text it replaces.
 
@@ -20,7 +19,20 @@ python3 tools/sync_from_multicore.py <MultiCore commit> [--multicore <checkout>]
 copies the files at that commit, applies the edits and writes each folder's `FROM` (commit, files, edits). An edit whose text is not
 there exactly once stops the sync: the source moved, renew the edit. `--check` writes nothing and exits 1 when a file would change.
 
-The sync runs by hand (T334 D1 of MultiCore: until the gateware kit of trx64-mc/sdk-foundation exists, the blocks come from MultiCore).
+The sync runs by hand. It copies no gateware: the blocks come from the foundation by `blocks.pin` and the per-core locks (below).
+
+## The blocks pin
+
+`blocks.pin` names the foundation commit; `cores/<id>/blocks.lock` names, per staged file, the foundation file and its sha256 ([layout.md](layout.md), "Blocks").
+To follow the foundation:
+
+```
+python3 -I tools/blocks_pin.py move <foundation commit>
+```
+
+It downloads that commit's `blocks/` (cached by commit), rewrites the sha256 values of every core's lock and the commit of `blocks.pin`, and prints each changed
+line; a lock line whose file is gone at that commit stops it and writes nothing. Commit the pin and the locks together; the pipeline then builds a new bitstream only
+for a core whose locked file changed (its key hashes the lock). `tools/check_no_copies.py` (lint) refuses a tracked file that is a byte copy of a pinned block.
 
 ## The SDK pin
 

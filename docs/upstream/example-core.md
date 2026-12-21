@@ -13,8 +13,8 @@ the calls an app can make in the SDK's `api.md` ([core-guide.md](core-guide.md))
 
 | File | What it is |
 |---|---|
-| `core.toml` | id, name, version, the blocks it reads, the host's build switches (`features`, `defs`), its RTL, its icon |
-| `layer2_example.v` | the module with exactly the 247 ports of the contract (`blocks/contract/layer2_ports.txt`); the build renames it to `layer2` |
+| `core.toml` | id, name, version, the host's build switches (`features`, `defs`), its RTL, its icon |
+| `layer2_example.v` | the module with exactly the 247 ports of the contract (`contract/layer2_ports.txt` of the pinned foundation, a line of the lock); the build renames it to `layer2` |
 | `rtl/example_regs.v` | the register block at 0x101A0000 (ID, build, IRQ, DDR2 calibration, geometry, CTRL, VMODE, PICTURE, STATUS, INFO, the frame-buffer registers) |
 | `rtl/example_pixw.v` | the frame writer: RGB565 rows of COLS pixels into four buffers of the DDR2 through the host's `e_*` port |
 | `rtl/example_dots.v` | the raster of the machine (400 x 312 pixels of two `mclk`) |
@@ -35,7 +35,7 @@ the calls an app can make in the SDK's `api.md` ([core-guide.md](core-guide.md))
 
 Everything in this folder is the example's own, not the host's: the register block, the frame writer, the raster and the picture are one way to
 do it, written for a 352 x 200 RGB565 picture, and a core of your own copies and changes them (`tools/new_core.py` gives it renamed copies).
-The host's side is `blocks/` and the contract of [core-guide.md](core-guide.md) (the ports, the register window, the halt rule, "The frame
+The host's side is the foundation's blocks (`blocks.pin`, `cores/example/blocks.lock`: [layout.md](layout.md), "Blocks") and the contract of [core-guide.md](core-guide.md) (the ports, the register window, the halt rule, "The frame
 buffer the host reads"). Every file here starts with the line that says so; the RTL files, `layer2_example.v`, `app/desc.toml` and `app/lib/example.cc` state the example's
 fixed assumptions again in their first lines:
 
@@ -77,7 +77,7 @@ or 52 Hz (PAL-60) (core-example #8, measured on the board with a Vectrex and an 
 ## The layer2 bench
 
 `cores/example/sim/l2/l2.sh` (Verilator 5, a C++ compiler; `nice -n 15`, a minute) builds `layer2_example.v` and its `rtl` as
-`tools/build_core.sh --stage-only` stages them for Vivado and runs it with the host's side of its ports as `blocks/host/top.v` gives it:
+`tools/build_core.sh --stage-only` stages them for Vivado and runs it with the host's side of its ports as the staged `host/top.v` gives it:
 `app_pause = gate_frz & !machine_ctl[4]` and `c64_halt_req` (top.v:1289, 1293), the register window `cw_*` through the host's two register
 stages (one on the request, one on the ack and the data: top.v `cw_*_r`, `cw_ack_q`, `cw_rdata_q`), the debug master of JTAG with the host's
 selection of the core's window (`dbg_trx_sel`, `trx_j_rvalid`), the DDR2 ports `c_*` and
@@ -90,7 +90,7 @@ JTAG reads the window as the app does (alone and while the app reads it), Freeze
 a frame writer whose `COLS` is not the descriptor's `w`, and a `COLS` the writer cannot lay out. A bench of the machine under a top of your own never
 runs `layer2_<id>.v` and passes with both faults (the GameBoy fork of this repository showed black and then noise on the board).
 The bench's model runs with `build/<id>/stage/host` as its working directory, as Vivado does, so a relative `$readmemh` path means the
-same in both. The bench compiles `layer2_<id>.v`, the files of the core's `rtl` list and `unisim.v`, nothing of `blocks/`: a core whose RTL
+same in both. The bench compiles `layer2_<id>.v`, the files of the core's `rtl` list and `unisim.v`, nothing of the foundation's files: a core whose RTL
 instantiates a module of a block or another file names it in `L2_EXTRA_SRC` (`L2_EXTRA_SRC="build/<id>/stage/host/x.v" cores/<id>/sim/l2/l2.sh`). The picture's
 width, the buffers and the controls come from your `app/desc.toml` and `app/gateware.toml`, and the bench fails when the register block's reset
 values for `FB_BASE` and `FB_STRIDE` are not the descriptor's. `ci/lint.sh core:<id>` runs the bench where `verilator` is installed. The pipeline's
@@ -101,8 +101,8 @@ name the example's picture when yours differs.
 ## How the picture reaches the screens
 
 `example_video.v` makes RGB565 pixels from the position, the pattern and the frame count. The frame writer `example_pixw.v` writes them
-into the DDR2. The host's pixel layer reads that frame buffer and shows it on HDMI (`blocks/host/pix_layer.v`, `hdmi_out.v`); the host's
-A/V port scans it out at 15 kHz (`av_rgb.v` with `PORT = 1`, `blocks/common/av_port.v`). The app's menu is an overlay over it.
+into the DDR2. The host's pixel layer reads that frame buffer and shows it on HDMI (`host/pix_layer.v`, `hdmi_out.v`); the host's
+A/V port scans it out at 15 kHz (`av_rgb.v` with `PORT = 1`, `cores/common/av_port.v`). The app's menu is an overlay over it.
 
 ## Picture timing: what the host needs and what it does not
 
@@ -133,7 +133,7 @@ writes no code for it.
 
 1. `rtl/` and `layer2_<id>.v`: your machine (the copies `new_core.py` made: `rtl/<id>_*.v`). Keep the ports; `python3 tools/layer2_ports.py check <id>` checks them.
    Change the picture's size in every place of the table above; `sim/l2/l2.sh` reads `[video]` of your `app/desc.toml`.
-2. `core.toml` `blocks` (only the blocks your gateware reads: fewer blocks, fewer key moves) and `rtl` (every file of `rtl/` your gateware reads).
+2. `rtl` in `core.toml` (every file of `rtl/` your gateware reads).
 3. `app/gateware.toml`: your register blocks. `app/desc.toml`: your menu. `app/lib/`: your code.
 4. `logo/`: your icon. `ci/lint.sh core:<id>` warns while it is the example's.
 

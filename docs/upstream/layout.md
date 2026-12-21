@@ -1,4 +1,4 @@
-# Layout, path ownership, blocks and overrides
+# Layout, path ownership, the blocks pin and overrides
 
 ## The tree
 
@@ -7,15 +7,15 @@
 | `.github/workflows/` | upstream | `pipeline.yml`, `matrix.yml`, `vivado-sweep.yml` ([pipeline.md](pipeline.md)) |
 | `ci/` | upstream | the lane scripts, the dispatcher, the keys, the releases, `ci/ephemeral/` |
 | `runners/local/`, `vivado/` | upstream | the self-hosted runner and the recipe of the `vivado-env` image |
-| `blocks/` | upstream | the MultiCore files a core is built from (the host's side, never the example's), each folder with `FROM` |
+| `blocks.pin` | upstream | the foundation commit the cores' locks name their files from, and the override folder names ([Blocks](#blocks)) |
 | `sdk.pin` | upstream | the SDK release, with every hash ([updates.md](updates.md)) |
-| `tools/` | upstream | `new_core.py`, the build, `sdk_pin.py`, `register.py`, `check_ownership.py`, the sync |
+| `tools/` | upstream | `new_core.py`, the build, `blocks_pin.py`, `check_no_copies.py`, `sdk_pin.py`, `register.py`, `check_ownership.py`, the sync |
 | `tests/` | upstream | the emulator round of a core lane |
 | `cores/example/` | upstream | the example core with its own RTL (`rtl/`) and layer2 bench (`sim/l2/`): the files a new core copies ([example-core.md](example-core.md)) |
 | `docs/upstream/` | upstream | these guides and the templates of the five documents |
 | `.claude/skills/` | upstream | the MultiCore framework skill and the C64U gateware skill |
 | `trx64.toml` | fork | the one configuration file |
-| `cores/<id>/` | fork | your core: `core.toml`, `layer2_<id>.v`, `rtl/` (your copies of the example's RTL), `sim/l2/`, `app/`, `override/` |
+| `cores/<id>/` | fork | your core: `core.toml`, `blocks.lock`, `layer2_<id>.v`, `rtl/` (your copies of the example's RTL), `sim/l2/`, `app/`, `override/` |
 | `README.md`, `BUILD.md`, `CONTRIBUTING.md`, `PROVENANCE.md`, `LICENSING.md`, `docs/` outside `upstream/` | fork | your documents |
 
 `ci/upstream.toml` is the table. The first pattern that matches a path decides; a path that no pattern matches is the fork's.
@@ -47,9 +47,10 @@ wrong type.
 
 ## `core.toml`
 
-One flat table per core: `id`, `name`, `short` (1 to 4 letters, digits, `+`, `/` or `.`: the `.cor`'s short name), `version`, `experimental`, `blocks`, `features`, `defs`, `rtl`, `icon`, and
-`layer2_extra` when an override of the host top adds ports. `blocks` names the folders of `blocks/` the gateware reads. A change in
-another block does not move the core's bitstream key.
+One flat table per core: `id`, `name`, `short` (1 to 4 letters, digits, `+`, `/` or `.`: the `.cor`'s short name), `version`, `experimental`, `features`, `defs`, `rtl`, `icon`, and
+`layer2_extra` when an override of the host top adds ports. The foundation files the gateware reads are not a key of this file: they are the lines of the
+core's `blocks.lock` (below). A change in a foundation file the lock does not name does not move the core's bitstream key. An older `core.toml` may still
+hold `blocks`; nothing reads it any more.
 
 Three optional build keys, for a core that was built in MultiCore with these switches. All three are part of the bitstream key.
 
@@ -79,41 +80,53 @@ has no record 8, as before. MultiCore's `install_old` (earlier shipped versions 
 
 ## Blocks
 
-`blocks/<name>/` is a copy of MultiCore files at one commit. `FROM` names the commit, the files and the edits. `tools/sync_from_multicore.py`
-writes both ([upkeep.md](upkeep.md)). `blocks/host/` and `blocks/contract/` are the exception since MultiCore's T284 (#443): MultiCore's
-`host/` is its menu host alone and has no `contract/`, and its large cores build from copies of their own, so these two blocks stay as of
-MultiCore commit 2fa7d7f0 (the large-core host of 0.3.5, SDK 0.6.7) and the sync does not touch them; the `gideon` block follows the list in
-`blocks/host/gideon_vhdl.tcl`. Nobody edits a block file by hand. A core's `rtl` list in `core.toml` names the core's own RTL files (paths
-relative to `cores/<id>/`), read after `layer2_<id>.v`; a core's `sim/` is not staged and moves no key.
+The gateware building blocks are the foundation's ([trx64-mc/sdk-foundation](https://github.com/trx64-mc/sdk-foundation), `blocks/<group>/<block>/`), not
+copies in this repository (T334 D6). Two kinds of file name them:
 
-| Block | Stage path | What it is |
+- `blocks.pin` at the root: the foundation repository and the commit. `tools/blocks_pin.py fetch` downloads `blocks/` of that commit
+  (`codeload.github.com/<repository>/tar.gz/<commit>`) once into `build/foundation/<commit>/`, or into `$TRX_FOUNDATION_CACHE`; a build needs the
+  network the first time a commit is used, and not again.
+- `cores/<id>/blocks.lock`: one line per staged file, `<stage path>  <foundation file>  <sha256>`, sorted by stage path. The place of a file is the
+  core's, not the block's: the same foundation file lies at different paths in different cores. The sha256 is what the stage must hold: a fetched file
+  that differs stops the build (`tools/build_core.sh` calls `tools/blocks_pin.py stage`, exit 1 naming the line).
+
+The stage has MultiCore's tree shape, so the staged files keep their relative paths and need no edit (`host/`, `cores/common/`, `vendor/gideon/`,
+`vendor/icepi/`, `tools/`, and `contract/` with the 247 ports of `layer2` and their version, which `tools/layer2_ports.py` reads through the lock).
+A core's `rtl` list in `core.toml` names the core's own RTL files (paths relative to `cores/<id>/`), read after `layer2_<id>.v`; a core's `sim/` is not
+staged and moves no key.
+
+**Moving the pin.** `python3 -I tools/blocks_pin.py move <commit>` fetches that commit, re-hashes the file of every lock line of every core, rewrites
+the sha256 values and the commit of `blocks.pin`, and prints each changed line. A file missing at that commit stops it and writes nothing. A core's key
+hashes its lock, so it moves only for a core whose locked file changed. `tools/blocks_pin.py lock <id>` makes the first lock from a `blocks/` tree
+(matching files by sha256); a new core takes the example's lock with the rest of `cores/example/` (`tools/new_core.py`).
+
+**No copies.** `tools/check_no_copies.py` (in lint) is red for a tracked file that is a byte copy of a file of the pinned foundation's `blocks/`
+(files named `LICENSE*`, `COPYING*`, `NOTICE*`, files under 64 bytes and `build/` are skipped). A file that must differ is an override.
+
+The register block, the frame writer, the raster and the picture of the example are not blocks: they are the example's own files,
+`cores/example/rtl/`, and a core of your own owns its copies ([example-core.md](example-core.md), [core-guide.md](core-guide.md)). Until v0.1.2
+they were `blocks/ddt/`, and until the blocks pin all blocks were copies of MultiCore files in `blocks/` ([updates.md](updates.md)).
+
+The folder names an override uses, and the stage path of each, are `blocks.pin` `[override_alias]`:
+
+| Folder | Stage path | What it is |
 |---|---|---|
 | `host` | `host/` | the host top, HDMI, the A/V port, DDR2, the RISC-V system and its boot ROM (the core's), USB, network, buttons, the ICAP loader, the pins |
 | `common` | `cores/common/` | the TRX register files, the IEC bus, the drive the host's system instantiates, the A/V port encoder |
 | `gideon` | `vendor/gideon/` | the parts of Gideon's 1541ultimate tree the host reads |
 | `icepi` | `vendor/icepi/` | the third-party files the host reads |
 | `tools` | `tools/` | `vivado_lib.tcl` and the like |
-| `contract` | `contract/` | the 247 ports of `layer2` and their version |
 
-`blocks/` holds the host's side only: what the host and the host's system read. The register block, the frame writer, the raster and the picture of
-the example are not blocks: they are the example's own files, `cores/example/rtl/`, and a core of your own owns its copies
-([example-core.md](example-core.md), [core-guide.md](core-guide.md)). Until v0.1.2 they were `blocks/ddt/` ([updates.md](updates.md)).
-
-`tools/build_core.sh` builds the stage in MultiCore's shape, so the copied files keep their relative paths and need no edit.
-
-**The boot ROM.** `blocks/host/bootrom_pkg.vhd` is MultiCore's ROM for a large core, `host/bootrom_core_pkg.vhd` (T320), under the name the
-host's VHDL list reads (`bootrom_core_pkg.vhd=bootrom_pkg.vhd` in `tools/sync_manifest.toml`). MultiCore's `host/bootrom_pkg.vhd` is the host's ROM
-with the fast start. In a core it finds the marker that the host's fast start leaves in DDR2, clears the boot magic and waits for JTAG. The core
-then starts with `Core program` = `SD card` and stays black with `Flash` (MultiCore #392). A fork made before this sync has the host's ROM: merge the
-tag that has the sync ([updates.md](updates.md)). Until that merge, put the core's ROM in `cores/<id>/override/host/bootrom_pkg.vhd`, and delete the
-override after the merge. The two ROMs are described in [the MultiCore guide](multicore/core-guide.md), section 5.
+**The boot ROM.** `host/bootrom_pkg.vhd` is the file the lock line names: today the foundation's `variants/vc20/bootrom_pkg.vhd`, the host ROM of MultiCore
+0.3.5. A core that needs another ROM puts it in `cores/<id>/override/host/bootrom_pkg.vhd` (or has its lock line name another foundation file). The ROMs
+are described in [the MultiCore guide](multicore/core-guide.md), section 5.
 
 ## Overrides (D6)
 
-A core that must change a block file puts its version in `cores/<id>/override/<block>/<path>`. The build copies it over the block
-file and prints one line for it. The override is part of the core's bitstream key.
+A core that must change a staged foundation file puts its version in `cores/<id>/override/<folder>/<path>` (`<folder>` is one of the table above). The build copies it
+over the staged file and prints one line for it (a note when the lock has no file at that path: the override adds one). The override is part of the core's bitstream key.
 
-When upstream changes the file under your override, your version stays in the build. `tools/check_ownership.py` in your fork names the
-override and the `FROM` that moved. Compare the two and carry upstream's change into your override, or keep yours.
+When the foundation changes the file under your override (a `blocks_pin.py move` rewrites its lock line), your version stays in the build. `tools/check_ownership.py` in your fork names the
+override, the foundation file it shadows and the lock line whose sha256 moved since the override was written. Compare the two and carry the change into your override, or keep yours.
 
 An override of `host/top.v` that adds ports to `layer2` lists them in `core.toml` `layer2_extra`.
