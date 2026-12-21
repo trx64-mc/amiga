@@ -35,7 +35,9 @@ the merge while its `blocks/` is still there: take `blocks.pin`, `tools/blocks_p
 `python3 -I tools/blocks_pin.py lock <id>` (it matches every file of the blocks your `core.toml` `blocks` names by sha256 against the pinned foundation and
 stops, naming every file it cannot match; such a file is a change of yours: move it to `cores/<id>/override/<folder>/<path>`), commit the lock, then merge.
 The stage stays byte for byte as it was, except for the added `contract/` folder. `core.toml` `blocks` is not read any more and may stay or go. Your key moves
-once (the lock is in it).
+once (the lock is in it). The same release changed the seeds `README.md`, `CONTRIBUTING.md`, `PROVENANCE.md` and `LICENSING.md` (their
+`blocks/` lines): a fork that rewrote them gets a merge conflict there; keep your own text and fix its `blocks/` lines by hand
+(`docs/upstream/templates/*.in` show the new wording).
 
 **`blocks/ddt/` is gone (the release after v0.1.2).** (The `blocks/` folder itself is gone since the blocks pin: the foundation files come from `blocks.pin` and `cores/<id>/blocks.lock`, see the next note.) The register block, the frame writer, the raster and the clock load of the example are
 the example's own files now, `cores/example/rtl/example_{regs,pixw,dots,clk_load}.v`, and a core owns its copies. The merge deletes

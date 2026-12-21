@@ -14,6 +14,7 @@ upstream = [
   "ci/*",
   "runners/local/*",
   "vivado/*",
+  "blocks/*",       # deleted at T334 D6 (the blocks come by blocks.pin); upstream's still, so a merge deletes a fork's copy
   "blocks.pin",
   "sdk.pin",
   "tools/*",
