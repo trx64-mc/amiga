@@ -1,0 +1,395 @@
+schema = 1
+
+[[source]]
+id = "chipsets/chipset-amiga-minimig"
+release = "kit-0.1.0"
+repository = "trx64-mc/sdk-foundation"
+commit = "082106aa073d8b38099ebea94d0d2959673d7310"
+archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/variants/amiga/paula_floppy.v"
+to = "cores/amiga/rtl/a500/paula_floppy.v"
+sha256 = "611a465caccc3a974451767c5717b78bc4ce312b36af10d9f9141cf65f6a234a"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/variants/amiga/paula_floppy_fifo.v"
+to = "cores/amiga/rtl/a500/paula_floppy_fifo.v"
+sha256 = "8645e09ba148afbf522229e3d1afb5395f46b682702f9a8e6e3faeff13c5da24"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/trx_afifo_rr.v"
+to = "cores/amiga/rtl/a500/trx_afifo_rr.v"
+sha256 = "41b5700efad5ea5392e18eb985cdee5018a70a73f489a15b38aaa83251215ba2"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus.v"
+sha256 = "be7165d7f1a3c16615459dd994db057c7083251deb3924005cb9b421c9b0aef4"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus_audiodma.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus_audiodma.v"
+sha256 = "929bc9716f621f923556535a7cce5a1b8a6dc06a107f023c3eff4e278e0bc786"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus_beamcounter.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus_beamcounter.v"
+sha256 = "6306fd08ce9a419b9c5ae798961ed22722d135e22e44985e4c6407a18b2727f7"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus_bitplanedma.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus_bitplanedma.v"
+sha256 = "cba31465d614592feeec3179fbcbc86ca67866c0d28bb164a379cd7e665c1576"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus_blitter.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus_blitter.v"
+sha256 = "c3add27408d642a29a8347ce0470209f11d0cf7acbb1efa11857f67c9abd4286"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus_blitter_adrgen.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus_blitter_adrgen.v"
+sha256 = "5ebd6cd768b65bd4f46389d2d7244c0a38df3528e9e396fb8451c7823442d9da"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus_blitter_barrelshifter.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus_blitter_barrelshifter.v"
+sha256 = "643aaef9aa574d4476baa261ac3cef74294b352e92e74275a6c9065348f53e60"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus_blitter_fill.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus_blitter_fill.v"
+sha256 = "c360349591f63a7e31e26bc4c5dbda5ef497a3070d9d8986fbf941f837b9d135"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus_blitter_minterm.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus_blitter_minterm.v"
+sha256 = "476dcb16a5f8ba4838b0a1c19db81b24339c1870089d385bd753fdf2705e4039"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus_copper.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus_copper.v"
+sha256 = "8559ff42a3201b590fda225508105f45812c217516fc5297b16cea9f8f592c32"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus_diskdma.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus_diskdma.v"
+sha256 = "96e9e11b7d728be4748fe56b1032946ce15946402f6830ffe1d341bb3596903a"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus_refresh.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus_refresh.v"
+sha256 = "2ce33e78a551204b1c99f6df38a4a579ee55276080a71884896d520608eb66ec"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/agnus_spritedma.v"
+to = "cores/amiga/rtl/src/minimig-aga/agnus_spritedma.v"
+sha256 = "3fb8806643ad6ec596c1215cc8196365ad5084112cd2c1deefe18e75e57f517b"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/amiga_clk.v"
+to = "cores/amiga/rtl/src/minimig-aga/amiga_clk.v"
+sha256 = "075fb6d5a46bcfc11a512b6163f0529399c71cebaf42aba87297319a4f141f8d"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/cia_int.v"
+to = "cores/amiga/rtl/src/minimig-aga/cia_int.v"
+sha256 = "8f019493105d6950ae25e679d4d1570bad42383ce1f1bff9594431fcf2d9bb64"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/cia_timera.v"
+to = "cores/amiga/rtl/src/minimig-aga/cia_timera.v"
+sha256 = "8fd24cfda2bd62ceef751efbab0c3d42680256ad0ea2db504686a64d50693a52"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/cia_timerb.v"
+to = "cores/amiga/rtl/src/minimig-aga/cia_timerb.v"
+sha256 = "dd515865522494ce766182fb283fd9640a2c74c596a3d9bc6ada8f39947b13a5"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/cia_timerd.v"
+to = "cores/amiga/rtl/src/minimig-aga/cia_timerd.v"
+sha256 = "39b3660146a3b90d225ccab7d938d50c7cc4abca3de41fda7c0ce21e4c0368b9"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/ciaa.v"
+to = "cores/amiga/rtl/src/minimig-aga/ciaa.v"
+sha256 = "e352c979310476488ce6646a5df28d0c17e999181dd441c48b40db496753bee0"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/ciab.v"
+to = "cores/amiga/rtl/src/minimig-aga/ciab.v"
+sha256 = "00f7fdd5b309a61cdbf6af0b3d19c58c4ce587a246b24998c3d4b3b2a099fc0e"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/cpu_wrapper.v"
+to = "cores/amiga/rtl/src/minimig-aga/cpu_wrapper.v"
+sha256 = "18305e3e414a97ccbe03bddb12a62fcfc35cb12c93a82c6014308857b9b9a81a"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/denise.v"
+to = "cores/amiga/rtl/src/minimig-aga/denise.v"
+sha256 = "98ae3a6bf86633a506ed890fc8acbea8415dfc91cd9bfbe09aaa70087a78bb1f"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/denise_bitplane_shifter.v"
+to = "cores/amiga/rtl/src/minimig-aga/denise_bitplane_shifter.v"
+sha256 = "9fcdf3e482aca3f5ac2f3732b1c92351f89aa6bf5c67fbc8132797ad8d02e915"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/denise_bitplanes.v"
+to = "cores/amiga/rtl/src/minimig-aga/denise_bitplanes.v"
+sha256 = "3125d53122d0667ad709a486b2ab3176f43ea4265acca1fbff2d5e8e76d0877c"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/denise_collision.v"
+to = "cores/amiga/rtl/src/minimig-aga/denise_collision.v"
+sha256 = "a1c89093b6b9f0a6e9f1753f88c0eaa950afef59e99f4e898b281e689b3ba27c"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/denise_colortable.v"
+to = "cores/amiga/rtl/src/minimig-aga/denise_colortable.v"
+sha256 = "9685ed997cbecd44e9e8b0cba7294b9c62a7a457f090ce038ef59a8280b73eb3"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/denise_colortable_ram_mf.v"
+to = "cores/amiga/rtl/src/minimig-aga/denise_colortable_ram_mf.v"
+sha256 = "35ed7e28000de54aa998d3e2f1a6125ec81c6b78466074d809204bbb7be7311d"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/denise_hamgenerator.v"
+to = "cores/amiga/rtl/src/minimig-aga/denise_hamgenerator.v"
+sha256 = "988a1187533e43c1a240ac83290404b6f902a49775908e5123b8075d9a2e5252"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/denise_playfields.v"
+to = "cores/amiga/rtl/src/minimig-aga/denise_playfields.v"
+sha256 = "32ebd497784a8152be51ece37336405e89c113e2fd3c73d008f1b1049070bd67"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/denise_spritepriority.v"
+to = "cores/amiga/rtl/src/minimig-aga/denise_spritepriority.v"
+sha256 = "d5662f811ef633574e418480d155ae87dc6c8b963f7dccecc784195a8f68f4b4"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/denise_sprites.v"
+to = "cores/amiga/rtl/src/minimig-aga/denise_sprites.v"
+sha256 = "6a2e84da890a4b65385b466170fd5fa60fce293eea8f1392138788fe26eeab21"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/denise_sprites_shifter.v"
+to = "cores/amiga/rtl/src/minimig-aga/denise_sprites_shifter.v"
+sha256 = "5117ce3b4f754209bf2323c4d66f3b490c957e023c3dcd23060a7d7aa9c63119"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/gary.v"
+to = "cores/amiga/rtl/src/minimig-aga/gary.v"
+sha256 = "0d4520181e21a008a0dc56a85b193123e7fb0ee73f6732c7abec14f13348ea45"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/gayle.v"
+to = "cores/amiga/rtl/src/minimig-aga/gayle.v"
+sha256 = "9101ce669bd34073c70f9b5a2beec376d90d78aaaf23500b196cd185fbfab35b"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/ide.v"
+to = "cores/amiga/rtl/src/minimig-aga/ide.v"
+sha256 = "60f3e9d9ec0c3a4b789625648d41a738382740a1a959370bc66ff6a5cbca3b57"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/minimig.v"
+to = "cores/amiga/rtl/src/minimig-aga/minimig.v"
+sha256 = "815da492e53a52601f6ee141b8f2c21c9c9a2801c9b4d6a7aa4194d1cd6d9d4c"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/minimig_bankmapper.v"
+to = "cores/amiga/rtl/src/minimig-aga/minimig_bankmapper.v"
+sha256 = "9bb8cd943c2d255360398db646b9895aa043a8484fcff04393208c420141e38b"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/minimig_m68k_bridge.v"
+to = "cores/amiga/rtl/src/minimig-aga/minimig_m68k_bridge.v"
+sha256 = "a74d7eb9c642dcc1aeb92c0d9ba0a8f4b1290e04763254bae283fd891560e3bb"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/minimig_sram_bridge.v"
+to = "cores/amiga/rtl/src/minimig-aga/minimig_sram_bridge.v"
+sha256 = "a7474b9be36d307b1d32d7905b472ec52c04ce562e90955f9d2ba7eff29b2026"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/minimig_syscontrol.v"
+to = "cores/amiga/rtl/src/minimig-aga/minimig_syscontrol.v"
+sha256 = "5e5e2f704c5fec152f7d1aeee81911f44423e5c35e828c89d01e6c1414f4d2d4"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/paula.v"
+to = "cores/amiga/rtl/src/minimig-aga/paula.v"
+sha256 = "3d21a6e597aafb7725d460de3dbb4c96cf3ebedb5c1857006f197923c2bec48c"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/paula_audio.v"
+to = "cores/amiga/rtl/src/minimig-aga/paula_audio.v"
+sha256 = "4933e80aeb281caeb1905bb1cc9eb0950e18ebf07b159f23082713c7ca75bbeb"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/paula_audio_channel.v"
+to = "cores/amiga/rtl/src/minimig-aga/paula_audio_channel.v"
+sha256 = "5d21265d16767d6df6d722302d3e10ba1985c6e76308300d03697fd678c6495b"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/paula_audio_mixer.v"
+to = "cores/amiga/rtl/src/minimig-aga/paula_audio_mixer.v"
+sha256 = "a06529736c5a06313f626b992ab603e112960c1fc6e2643185ed1496dc509d67"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/paula_audio_volume.v"
+to = "cores/amiga/rtl/src/minimig-aga/paula_audio_volume.v"
+sha256 = "c48e6ad4cc6806b433a91d229922181531386628ffbcff8b6bd3d1286f2a7d05"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/paula_intcontroller.v"
+to = "cores/amiga/rtl/src/minimig-aga/paula_intcontroller.v"
+sha256 = "4891e74df9f1b15b03088f09903199beaa327e2507891a268630ff3e56555f95"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/paula_uart.v"
+to = "cores/amiga/rtl/src/minimig-aga/paula_uart.v"
+sha256 = "6802790ac105e235c845b557b792231f8a253c4f03c59ec6f0dee8db478e7392"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/userio.v"
+to = "cores/amiga/rtl/src/minimig-aga/userio.v"
+sha256 = "d9e921cd08b4cc4e5caea041251c1e22af8c694db80e506e1e5f9a5f5a0458bc"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/chipsets/chipset-amiga-minimig/nanomig.v"
+to = "cores/amiga/rtl/src/nanomig.v"
+sha256 = "b76311c648613ae8add071124a79a90fedfa203a2cabee38519da0b5539347bd"
+mode = "100644"
+
+[[source]]
+id = "cpus/cpu-68000-fx68k"
+release = "kit-0.1.0"
+repository = "trx64-mc/sdk-foundation"
+commit = "082106aa073d8b38099ebea94d0d2959673d7310"
+archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+
+[[source.file]]
+from = "blocks/cpus/cpu-68000-fx68k/fx68k.sv"
+to = "cores/amiga/rtl/src/fx68k/fx68k.sv"
+sha256 = "39f5d0b849c3bf626041277d1e95c37ce994e9c0761be2a6579f423742c5a69d"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/cpus/cpu-68000-fx68k/fx68kAlu.sv"
+to = "cores/amiga/rtl/src/fx68k/fx68kAlu.sv"
+sha256 = "9c95018115b426523ddd9f02031ea9a7ec93deb7d9fd9cc65971b547b2b92d11"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/cpus/cpu-68000-fx68k/uaddrPla.sv"
+to = "cores/amiga/rtl/src/fx68k/uaddrPla.sv"
+sha256 = "07ceb3b1fbbd74f255c2a909151fe5efd38a575ba4f6aa47c6208050d2e27326"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/cpus/cpu-68000-fx68k/microrom.mem"
+to = "host/microrom.mem"
+sha256 = "9d13082be0cf4b04bff887e6da23de84f9f2ee4321f3a2576b4f9540615dece6"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/cpus/cpu-68000-fx68k/nanorom.mem"
+to = "host/nanorom.mem"
+sha256 = "b3998009fb10605e8468cddf22fdd799a9792ba86f449de2e30615cfcefbeece"
+mode = "100644"
+
+[[source]]
+id = "host-platform/av-port"
+release = "kit-0.1.0"
+repository = "trx64-mc/sdk-foundation"
+commit = "082106aa073d8b38099ebea94d0d2959673d7310"
+archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+
+[[source.file]]
+from = "blocks/host-platform/av-port/avid_pins.xdc"
+to = "cores/amiga/avid_pins.xdc"
+sha256 = "d5e78300238d909cf343be5724167d5bad6ba4db2439155d8077e97d7c214eee"
+mode = "100644"
+
+[[source]]
+id = "host-platform/large-core-host"
+release = "kit-0.1.0"
+repository = "trx64-mc/sdk-foundation"
+commit = "082106aa073d8b38099ebea94d0d2959673d7310"
+archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/variants/amiga/hdmi_out.v"
+to = "cores/amiga/host/hdmi_out.v"
+sha256 = "82938d2199a022655be39eb7e07a7c7e1aa907b0b47f533c9499b14e610233b7"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/variants/amiga/top.v"
+to = "cores/amiga/host/top.v"
+sha256 = "ed5982f134eebf64daf7101406df5ee8dde78bbbf163490cd695c5e320bac4e8"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/ultimate_sys.vhd"
+to = "cores/amiga/host/ultimate_sys.vhd"
+sha256 = "677c80f22174fa511322cb6657d806756ef0dd869930b0fef79963c00bd35a57"
+mode = "100644"
