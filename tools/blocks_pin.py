@@ -19,6 +19,7 @@ with several matches it takes those with the file's own name, of these those who
 The contract (blocks/contract/: layer2_ports.txt, VERSION) is in every lock at the stage path contract/<file>.
 """
 import hashlib
+import time
 import os
 import re
 import shutil
@@ -75,6 +76,11 @@ def fetch(commit=None):
     if os.path.isdir(os.path.join(dest, "blocks")):
         return dest
     os.makedirs(cache_dir(), exist_ok=True)
+    now = time.time()
+    for n in os.listdir(cache_dir()):              # the temp folders of a killed fetch (kill -9, a runner's timeout), older than a day
+        p = os.path.join(cache_dir(), n)
+        if n.startswith(".fetch-") and os.path.isdir(p) and now - os.path.getmtime(p) > 86400:
+            shutil.rmtree(p, ignore_errors=True)
     tmp = tempfile.mkdtemp(prefix=".fetch-", dir=cache_dir())
     try:
         url = "https://codeload.github.com/%s/tar.gz/%s" % (repo, commit)
@@ -101,6 +107,8 @@ def fetch(commit=None):
         out = os.path.join(tmp, "out")
         os.makedirs(out)
         os.rename(os.path.join(x, top, "blocks"), os.path.join(out, "blocks"))
+        if os.path.isdir(dest) and not os.path.isdir(os.path.join(dest, "blocks")):
+            shutil.rmtree(dest, ignore_errors=True)     # a folder of that commit without blocks/ (left by hand or a broken copy): replaced
         try:
             os.rename(out, dest)
         except OSError:

@@ -29,7 +29,7 @@ The picture path and the registers belong to your core; the example shows one wa
 only. (Until v0.1.2 the example's modules were `blocks/ddt/`: [updates.md](updates.md).)
 
 **The halt rule.** The app's stop (Freeze) reaches the core as `c64_halt_req = machine_ctl[3] | (app_stop & app_pause)`
-(`blocks/host/top.v:1293`; `app_stop` is `app_s2[1] & !dbg_own`, top.v:1292). `app_pause` is a gate, not a request: `app_pause = gate_frz &&
+(the staged `host/top.v:1293`; `app_stop` is `app_s2[1] & !dbg_own`, top.v:1292). `app_pause` is a gate, not a request: `app_pause = gate_frz &&
 !machine_ctl[4]` (top.v:1289) and `gate_frz` is your core's output, 1 in the example, so `app_pause` is 1 on the board all the time. Never
 OR `app_pause` into the machine's halt: the machine is held from power-on (black, silent) and every bench of the machine alone is green.
 The example's line is `halt = c64_halt_req | mc_halt_s[1] | machine_ctl[1] | ctrl[1]` (`layer2_example.v`). The layer2 bench
@@ -42,8 +42,8 @@ for ever (MultiCore #392: a `PLLE2_BASE` behind the host's `cpu_clk` with `RST` 
 limit, would stop the app at its first access if that PLL ever failed to lock):
 
 - **Hold the PLL in reset while its input clock is not stable.** Feed it from `cpu_clk` where you can: `cpu_clk` (100 MHz, the host's
-  `mmcm_ddr`) never changes, and its `RST` is `cpu_rst` (`rst_sync` releases it after that MMCM locked, `blocks/host/top.v:413`).
-  `sys_clk` does change: a System Mode switch (`C64_VIDEOFORMAT`, `blocks/host/mode_ctl.v`) stops it at its `BUFGCE`, reprograms
+  `mmcm_ddr`) never changes, and its `RST` is `cpu_rst` (`rst_sync` releases it after that MMCM locked, the staged `host/top.v:413`).
+  `sys_clk` does change: a System Mode switch (`C64_VIDEOFORMAT`, `host/mode_ctl.v`) stops it at its `BUFGCE`, reprograms
   `mmcm_sys` and starts it again at another frequency, and `sys_rst` stays low through the switch on purpose (top.v:224-226, `mc_reconf`).
   A PLL fed from `sys_clk` therefore takes `RST = sys_rst | mc_halt_s[1]`: the port `mc_halt_s` is the switch's halt in `sys_clk`
   (top.v:1295-1298), high from before `sys_clk` stops until it runs at the new frequency with `mmcm_sys` and `mmcm_ref` locked again

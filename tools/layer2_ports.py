@@ -22,10 +22,18 @@ import trx64cfg  # noqa: E402
 import blocks_pin  # noqa: E402
 
 
-def contract(cid="example"):
-    """The port list the lock of core cid stages as contract/layer2_ports.txt (fetched from the pinned foundation commit, its sha256 checked)."""
+def first_core():
+    """example when it is there, else the first core with a lock (a fork that removed cores/example)."""
+    ids = sorted(d for d in os.listdir(os.path.join(ROOT, "cores")) if os.path.isfile(os.path.join(ROOT, "cores", d, "blocks.lock")))
+    if not ids:
+        raise SystemExit("layer2_ports: no core has a blocks.lock (tools/blocks_pin.py lock <id>)")
+    return "example" if "example" in ids else ids[0]
+
+
+def contract(cid=None):
+    """The port list the lock of core cid (default: first_core()) stages as contract/layer2_ports.txt (fetched from the pinned foundation commit, its sha256 checked)."""
     res = {}
-    for line in blocks_pin.read_file(cid, "contract/layer2_ports.txt").decode().splitlines():
+    for line in blocks_pin.read_file(cid or first_core(), "contract/layer2_ports.txt").decode().splitlines():
         if line.startswith("#") or not line.strip():
             continue
         f = line.split()

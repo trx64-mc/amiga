@@ -94,6 +94,8 @@ def entry(cid, commit=None, image=None):
         raise SystemExit("keys: no tracked file of core %s" % cid)
     body = run(code_hash + ["index"], input=idx)
     build = build_values(core)
+    pin = run(["git", "show", "%s:blocks.pin" % commit]).decode() if commit else open(os.path.join(ROOT, "blocks.pin")).read()
+    build["override_alias"] = trx64cfg.toml_loads(pin, "blocks.pin").get("override_alias", {})   # where an override is staged; not the commit (the lock is)
     extra = "%s %s %s\n" % (PART, image, json.dumps(build, sort_keys=True))
     return "%s-%s" % (cid, hashlib.sha256(body + extra.encode()).hexdigest()[:16])
 
