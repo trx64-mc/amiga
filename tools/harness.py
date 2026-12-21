@@ -71,6 +71,9 @@ def fetch():
         p = os.path.join(cache_dir(), n)
         if n.startswith(".fetch-") and os.path.isdir(p) and now - os.path.getmtime(p) > 86400:
             shutil.rmtree(p, ignore_errors=True)
+    for n in os.listdir(cache_dir()):              # the tree of an earlier pin (a restored cache carries it): only the pinned one is kept
+        if n.startswith("harness-") and n != "harness-" + commit:
+            shutil.rmtree(os.path.join(cache_dir(), n), ignore_errors=True)
     tmp = tempfile.mkdtemp(prefix=".fetch-", dir=cache_dir())
     try:
         url = "https://codeload.github.com/%s/tar.gz/%s" % (repo, commit)
@@ -90,21 +93,33 @@ def fetch():
                 named = tf.pax_headers.get("comment", "")
                 if not named.startswith(commit):
                     raise SystemExit("harness: %s names the commit %r, not %s" % (url, named, commit))
-                members = [m for m in tf.getmembers() if len(m.name.split("/")) >= 2 and m.name.split("/")[1] not in LEAVE]
-                # symbolic links are made here, checked as the "data" filter checks them: Python 3.10.12 (the CI image's) resolves a relative
-                # link from the wrong folder and refuses the foundation's host-app/software/<x> -> ../../vendor/gideon/software/<x> (gh-107845)
-                links = [m for m in members if m.issym()]
+                tops = {os.path.normpath(m.name).split(os.sep)[0] for m in tf.getmembers()}
+                if len(tops) != 1:
+                    raise SystemExit("harness: %s holds %d folders at its top, not the one of a codeload archive" % (url, len(tops)))
+                top = tops.pop()
+                members = [m for m in tf.getmembers() if len(os.path.normpath(m.name).split(os.sep)) >= 2
+                           and os.path.normpath(m.name).split(os.sep)[1] not in LEAVE]
+                # symbolic links are made here, not by the "data" filter: Python 3.10.12 (the CI image's) resolves a relative link from the
+                # wrong folder and refuses the foundation's host-app/software/<x> -> ../../vendor/gideon/software/<x> (gh-107845). Each link
+                # is checked on the disk: no folder on its way is a link (a link made before would carry it out of the tree), and what it
+                # points to, resolved, is inside the tree
                 tf.extractall(x, members=[m for m in members if not m.issym()], filter="data")
-                for m in links:
-                    parts = m.name.split("/")
-                    target = os.path.normpath(os.path.join(os.path.dirname(m.name), m.linkname))
-                    if os.path.isabs(m.linkname) or target.split(os.sep)[0] != parts[0] or ".." in target.split(os.sep):
+                root = os.path.realpath(os.path.join(x, top))
+                for m in (m for m in members if m.issym()):
+                    rel = os.path.normpath(m.name)
+                    p = x
+                    for part in os.path.dirname(rel).split(os.sep):
+                        p = os.path.join(p, part)
+                        if os.path.islink(p):
+                            raise SystemExit("harness: %s links outside the tree: %s lies under the link %s" % (url, m.name, os.path.relpath(p, x)))
+                    os.makedirs(os.path.join(x, os.path.dirname(rel)), exist_ok=True)
+                    target = os.path.realpath(os.path.join(x, os.path.dirname(rel), m.linkname))
+                    if os.path.isabs(m.linkname) or not target.startswith(root + os.sep):
                         raise SystemExit("harness: %s links outside the tree: %s -> %s" % (url, m.name, m.linkname))
-                    os.makedirs(os.path.join(x, os.path.dirname(m.name)), exist_ok=True)
-                    os.symlink(m.linkname, os.path.join(x, m.name))
+                    os.symlink(m.linkname, os.path.join(x, rel))
         except (tarfile.TarError, OSError) as e:
             raise SystemExit("harness: the archive of %s cannot be unpacked: %s" % (url, e))
-        top = os.path.join(x, os.listdir(x)[0])
+        top = os.path.join(x, top)
         if not os.path.isfile(os.path.join(top, "tests", "coreapp", "run.sh")):
             raise SystemExit("harness: %s holds no tests/coreapp/run.sh" % url)
         with open(os.path.join(top, "COMMIT"), "w") as f:

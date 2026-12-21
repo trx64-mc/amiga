@@ -13,7 +13,8 @@ no real data: the cache (TRX_FOUNDATION_CACHE) is seeded with a small fake harne
   S4  a core without units.sh: `has` is false (lint keeps its own path)
   R1  a core whose TOML B says render = true gets its render build after the units; TEST_TIER=fast on a branch, not on main
   F2  a downloaded archive (made up, served by a fake urlopen): the commit its pax header names is checked; blocks/, .github/ and cores/ are
-      left out; a relative link inside the tree is made, a link out of the tree stops the fetch
+      left out (also spelt top//blocks); a relative link inside the tree is made, a link out of the tree stops the fetch, so does a chain of
+      links that each look inside (a link under a link) and an archive with two folders at its top; the tree of an earlier pin is removed
 """
 import io
 import os
@@ -82,13 +83,14 @@ def repo(root, commit):
     put(os.path.join(root, "cores", "plain", "app", "tests", "test_plain.cc"), "int main() { return 0; }\n")
 
 
-def archive(top, commit, files, links):
-    """A made-up codeload archive: {path: text} files and {path: link target} links under top/, the commit in its pax header."""
+def archive(top, commit, files, links, raw=()):
+    """A made-up codeload archive: {path: text} files and {path: link target} links under top/ (in that order), the commit in its pax header;
+    raw: (name, text) files whose names are taken as they are."""
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.PAX_FORMAT, pax_headers={"comment": commit}) as tf:
-        for rel, data in files.items():
+        for name, data in [(top + "/" + r, d) for r, d in files.items()] + list(raw):
             b = data.encode()
-            ti = tarfile.TarInfo(top + "/" + rel)
+            ti = tarfile.TarInfo(name)
             ti.size = len(b)
             ti.mode = 0o755
             tf.addfile(ti, io.BytesIO(b))
@@ -204,6 +206,25 @@ def main():
                   "F2 a relative link inside the tree is made and leads to its file")
             check(not any(os.path.exists(os.path.join(t, d)) for d in ("blocks", ".github", "cores")), "F2 blocks/, .github/ and cores/ are left out")
             check(open(os.path.join(t, "COMMIT")).read().strip() == full, "F2 COMMIT holds the full commit the archive names")
+
+            def refused(sc, data, words, name):
+                put(os.path.join(root, "sdk.pin"), "sdk_repository=owner/found\nsource_commit=%s\n" % sc)
+                served["data"] = data
+                try:
+                    harness.fetch()
+                    check(False, name)
+                except SystemExit as e:
+                    check(words in str(e) and not os.path.exists(os.path.join(cache, "harness-" + sc)), name + ": " + str(e)[:90])
+            refused("abcdef15", archive("found-abcdef15", "abcdef15" + "0" * 32, files,
+                                        {"d/e/a": "..", "d/e/a/b": "../../../x"}),
+                    "lies under the link", "F2 a link under a link (each looks inside the tree) stops the fetch")
+            refused("abcdef16", archive("found-abcdef16", "abcdef16" + "0" * 32, files, {}, raw=[("other/x.h", "int y;\n")]),
+                    "2 folders at its top", "F2 an archive with two folders at its top stops the fetch")
+            put(os.path.join(root, "sdk.pin"), "sdk_repository=owner/found\nsource_commit=abcdef17\n")
+            served["data"] = archive("found-abcdef17", "abcdef17" + "0" * 32, files, {}, raw=[("found-abcdef17//blocks/c.v", "module c; endmodule\n")])
+            t17 = harness.fetch()
+            check(not os.path.exists(os.path.join(t17, "blocks")), "F2 blocks/ spelt top//blocks is left out too")
+            check(not os.path.exists(os.path.join(cache, "harness-abcdef12")), "F2 the tree of the earlier pin is removed")
             put(os.path.join(root, "sdk.pin"), "sdk_repository=owner/found\nsource_commit=abcdef13\n")
             served["data"] = archive("found-abcdef13", "abcdef13" + "0" * 32, files, {"host-app/software/lib": "../../../outside"})
             try:
