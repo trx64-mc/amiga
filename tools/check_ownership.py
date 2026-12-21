@@ -9,8 +9,8 @@ upstream mode (this repository is ci/upstream.toml's `repository`): red when a c
   Creating one is allowed (a seed or a new file of the example). Upstream must never change a fork path: a fork that changed it would
   conflict at the next merge.
 fork mode (any other repository): lists every upstream path the fork changed since the merge-base of HEAD with upstream's main (or
-  --base), with the overrides cores/<id>/override/<path> and the block file each one shadows, and the block files of which a newer
-  upstream copy (FROM) moved under an override. Green unless --strict, which makes an upstream path changed by the fork red.
+  --base), with the overrides cores/<id>/override/<folder>/<path> and the foundation file each one shadows (the line of the core's blocks.lock
+  that stages the same path), and the lock lines whose sha256 moved since the override was last written. Green unless --strict, which makes an upstream path changed by the fork red.
   Upstream's main is the remote `upstream` (docs/upstream/updates.md), else a remote whose URL names ci/upstream.toml's repository, else
   upstream's main fetched from [upstream] url (default https://github.com/<repository>.git) into FETCH_HEAD (a CI checkout has no such remote).
   Not a tag: a fork's own release tags v<x.y.z> share upstream's namespace, and a fork that takes the SDK by merging main has no new tag
@@ -143,20 +143,31 @@ def fork_base(head):
     return (mb, "the merge-base with " + where) if mb else ("", where + " shares no commit with " + head)
 
 
-def overrides():
-    """{override path: block file it shadows} for every cores/<id>/override/<block>/<path>."""
+def alias_table():
+    """blocks.pin [override_alias]: the folder name an override uses -> the stage path of that folder."""
+    p = os.path.join(ROOT, "blocks.pin")
+    return trx64cfg.toml_load(p).get("override_alias", {}) if os.path.exists(p) else {}
+
+
+def lock_lines(text):
+    """{stage path: (foundation file, sha256)} of a blocks.lock text."""
     res = {}
-    for f in git("ls-files", "cores").splitlines():
-        m = re.match(r"^cores/[^/]+/override/(.+)$", f)
-        if m:
-            res[f] = "blocks/" + m.group(1)
+    for line in text.splitlines():
+        f = line.split()
+        if len(f) == 3 and not line.startswith("#"):
+            res[f[0]] = (f[1], f[2])
     return res
 
 
-def from_commit(block_dir, rev):
-    txt = git("show", "%s:%s/FROM" % (rev, block_dir), check=False)
-    m = re.search(r"^commit\s*=\s*\"?([0-9a-f]{7,40})", txt, re.M)
-    return m.group(1) if m else ""
+def overrides():
+    """{override path: (core id, stage path it replaces)} for every cores/<id>/override/<folder>/<path>."""
+    al = alias_table()
+    res = {}
+    for f in git("ls-files", "cores").splitlines():
+        m = re.match(r"^cores/([^/]+)/override/([^/]+)/(.+)$", f)
+        if m:
+            res[f] = (m.group(1), al.get(m.group(2), m.group(2)) + "/" + m.group(3))
+    return res
 
 
 def main(argv):
@@ -235,16 +246,18 @@ def main(argv):
     for p in mine:
         print("upstream path changed by this fork: %s (the next upstream merge may conflict here)" % p)
     ov = overrides()
-    for o, b in sorted(ov.items()):
-        block = "/".join(b.split("/")[:2])
-        # the upstream file against its state when the override was last written: a change since then is upstream's (a merge)
+    for o, (cid, stage) in sorted(ov.items()):
+        lock = "cores/%s/blocks.lock" % cid
+        now = lock_lines(git("show", "%s:%s" % (head, lock), check=False)).get(stage)
+        # the locked sha256 against its state when the override was last written: a change since then is the foundation's (a moved pin)
         moved = ""
         at = git("log", "-1", "--format=%H", head, "--", o, check=False).strip()
-        if at and git("diff", "--name-only", at, head, "--", b, check=False).strip():
-            moved = " - UPSTREAM MOVED it since the override was written (%s; FROM %s -> %s): compare and update your override" % (
-                at[:12], from_commit(block, at) or "?", from_commit(block, head) or "?")
-        exists = "" if os.path.exists(os.path.join(ROOT, b)) else " - no such upstream file (it moved or left the block)"
-        print("override %s shadows %s%s%s" % (o, b, exists, moved))
+        was = lock_lines(git("show", "%s:%s" % (at, lock), check=False)).get(stage) if at else None
+        if now and was and now[1] != was[1]:
+            moved = " - THE FOUNDATION MOVED it since the override was written (%s; %s: %s -> %s): compare and update your override" % (
+                at[:12], now[0], was[1][:12], now[1][:12])
+        exists = "" if now else " - no such line in %s (it adds a file, or the file moved or left the lock)" % lock
+        print("override %s shadows %s%s%s" % (o, stage if not now else "%s (%s)" % (stage, now[0]), exists, moved))
     if strict and mine:
         return 1
     print("ownership: %s, %d overrides" % ("upstream paths not compared" if nobase else "%d upstream paths changed" % len(mine), len(ov)))

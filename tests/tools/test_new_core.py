@@ -9,12 +9,13 @@ configuration left out), puts a file that is not committed into cores/example/, 
   - cores/tcore/rtl/ has tcore_{video,pixw,dots,regs,clk_load,jrd}.v and FROM, cores/tcore/sim/l2/ its bench, app/tests/ its host test
     test_tcore.cc (with the renamed register function and operations); no file of cores/tcore is called example_*;
   - no text of cores/tcore (RTL, bench, layer2, TOMLs) names example_ (the modules, the files) or layer2_example, the banner says the core owns the file;
-  - core.toml's `rtl` names the renamed files, every one is there, `blocks` has no ddt; FROM names files that exist;
+  - core.toml's `rtl` names the renamed files, every one is there, no `blocks` key (T334 D6); FROM names files that exist;
   - the ID parameter of the register block and of layer2 is the new core's four characters;
   - tools/layer2_ports.py check and tools/build_core.sh --stage-only pass for the new core;
   - the example's own files are as they were (a copy, not a move);
   - core.toml `template` is the hash of the new folder (tools/trx64cfg.py template_unchanged), and a change of the core ends the mark (T321 S8);
   - only the files git tracks are copied: the uncommitted file of cores/example/ is not in cores/tcore/, the mark holds without it (T321 review);
+  - the new core has the example's blocks.lock byte for byte (T334 D6), and the stage is built from it;
   - a second core is made from the example too (it does not copy the first);
   - trx64.toml: the seed's old registry name becomes trx64-mc/registry, another name stays, the seed's stale note is gone (registry #26 item 5).
 --bench also runs the new core's layer2 bench (cores/tcore/sim/l2/l2.sh, needs verilator; about a minute).
@@ -48,6 +49,8 @@ def files(top):
 
 
 def main():
+    # the stage and the port check read the pinned foundation: the real tree, fetched once into this checkout's cache (the network is needed the first time)
+    os.environ.setdefault("TRX_FOUNDATION_CACHE", os.path.join(ROOT, "build", "foundation"))
     listed = subprocess.run(["git", "-C", ROOT, "ls-files", "--cached", "--others", "--exclude-standard"], capture_output=True, text=True).stdout.split("\n")
     with tempfile.TemporaryDirectory() as td:
         for rel in listed:
@@ -103,7 +106,9 @@ def main():
         m = re.search(r"(?m)^rtl\s*=\s*\[([^\]]*)\]", toml)
         rtl = re.findall(r'"([^"]+)"', m.group(1)) if m else []
         check(len(rtl) == 6 and all(x.startswith("rtl/tcore_") and os.path.isfile(os.path.join(core, x)) for x in rtl), "core.toml rtl names the six renamed files: %s" % rtl)
-        check('"ddt"' not in toml, "core.toml blocks has no ddt")
+        check('"ddt"' not in toml and "blocks" not in re.findall(r"(?m)^([a-z_0-9]+)\s*=", toml), "core.toml has no `blocks` key and no ddt")
+        check(open(os.path.join(core, "blocks.lock"), "rb").read() == open(os.path.join(td, "cores", "example", "blocks.lock"), "rb").read(),
+              "cores/tcore/blocks.lock is the example's lock byte for byte")
         from_t = open(os.path.join(core, "rtl", "FROM"), encoding="utf-8").read()
         names = re.findall(r'"(tcore_[a-z_]+\.v)(?: \(from [^"]*\))?"', from_t)   # a file that came later says where from, as lint reads it
         check(len(names) == 5 and all(os.path.isfile(os.path.join(core, "rtl", n)) for n in names), "rtl/FROM names files that exist: %s" % names)

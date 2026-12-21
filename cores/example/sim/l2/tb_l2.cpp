@@ -4,14 +4,14 @@
 // The picture checks below (colour bars, frame counter standing still while frozen) are the example's. A new core rewrites them for its own picture
 // and its own registers; the host's side (clocks, halt line, register window, DDR2, the frame-buffer rules) is the part that stays.
 //
-// The layer2 bench of the example core (l2.sh): the core's board top, layer2_example.v, as it is, with the host's side as blocks/host/top.v
+// The layer2 bench of the example core (l2.sh): the core's board top, layer2_example.v, as it is, with the host's side as host/top.v
 // gives it on the board. A bench of the machine under a top of its own never saw layer2: a halt line that holds the machine from power-on, a frame
 // writer whose rows are not the host's rows, both pass such a bench and show black or noise on the board. This one sees them.
 //
 // What stands in for the host:
 //   - the clocks cpu_clk 100 MHz, ui_clk 75 MHz, sys_clk 31.5 MHz, mclk 12.288 MHz; the core's own clock, if it makes one, from unisim.v;
 //   - the lines top.v computes from the core's own outputs, again before every evaluation: app_pause = gate_frz & !machine_ctl[4]
-//     (blocks/host/top.v:1289), c64_halt_req = machine_ctl[3] | (app_stop & app_pause) (top.v:1293); app_stop = app_s2[1] & !dbg_own
+//     (host/top.v:1289), c64_halt_req = machine_ctl[3] | (app_stop & app_pause) (top.v:1293); app_stop = app_s2[1] & !dbg_own
 //     (top.v:1292) is the app's C64_STOP (Freeze), driven by this bench; machine_ctl = 0 as after power-on (top.v:412, only JTAG writes it);
 //   - the register window cw_*: one access at a time, request for one cpu_clk, data with cw_ack, through the host's two register stages: one on
 //     the request (top.v:533-549, cw_*_r) and one on the ack and the data (top.v:1609-1619, cw_ack_q, cw_rdata_q);
@@ -95,7 +95,7 @@ static void ddr_pre_edge()
         t->c_rd_valid = 1;
         rq.pop_front();
     }
-    t->c_rdy = 1;                   // mig_arb: c_rdy = ok && c_en, the cartridge port first (blocks/host/ddr2_port.v)
+    t->c_rdy = 1;                   // mig_arb: c_rdy = ok && c_en, the cartridge port first (host/ddr2_port.v)
     t->c_wdf_rdy = 1;
     lcg = lcg * 1103515245u + 12345u;
     t->e_rdy = ((lcg >> 16) % 8) != 0;
@@ -150,7 +150,7 @@ static void cpu_pre_edge()
     }
 }
 
-// the debug master (blocks/host/jtag_dbg.v and the selection in top.v: dbg_trx_sel = the addresses 0x101000-0x101FFF, dbg_is_trx registered at
+// the debug master (host/jtag_dbg.v and the selection in top.v: dbg_trx_sel = the addresses 0x101000-0x101FFF, dbg_is_trx registered at
 // the edge of re or we), run before every rising edge of sys_clk: re or we for one clock; the master takes the read data at the first edge, from
 // the edge of `re` on, at which the host's registered selection and the core's trx_j_rvalid are both high
 enum { J_IDLE, J_ISSUE, J_WAIT, J_DONE };

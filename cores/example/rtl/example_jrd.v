@@ -3,7 +3,7 @@
 //
 // The core's register window read over JTAG (MultiCore's tools/trxdbg.sh trx <off>), read only: trxdbg reads the registers of the running core
 // on the board, the ident too (T321 P6; first written as the GameBoy fork's cores/gameboy/rtl/trx_jrd.v, audit A31).
-// The host's side (blocks/host): jtag_dbg.v pulses `re` for one sys_clk and takes `rdata` at the first clock `rvalid` is high after it; top.v
+// The host's side (the staged host/): jtag_dbg.v pulses `re` for one sys_clk and takes `rdata` at the first clock `rvalid` is high after it; top.v
 // selects this core for the debug addresses 0x101000-0x101FFF (dbg_trx_sel) and registers that selection one clock after `re` (dbg_is_trx),
 // so an `rvalid` left high from an earlier read would be taken at once: `j_rvalid` is low in the clock of `re` and while a read runs.
 // trxdbg's convention (MultiCore tools/trxdbg.py _trx_page): a write of the page (0-15) to 0x101400, then a read of 0x101000 + (off & 0xFFF) / 4

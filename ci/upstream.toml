@@ -14,7 +14,7 @@ upstream = [
   "ci/*",
   "runners/local/*",
   "vivado/*",
-  "blocks/*",
+  "blocks.pin",
   "sdk.pin",
   "tools/*",
   "tests/*",
