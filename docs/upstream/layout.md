@@ -52,11 +52,12 @@ One flat table per core: `id`, `name`, `short` (1 to 4 letters, digits, `+`, `/`
 core's `blocks.lock` (below). A change in a foundation file the lock does not name does not move the core's bitstream key. An older `core.toml` may still
 hold `blocks`; nothing reads it any more.
 
-Three optional build keys, for a core that was built in MultiCore with these switches. All three are part of the bitstream key.
+Four optional build keys, for a core that was built in MultiCore with these switches. All four are part of the bitstream key.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `vhdl2008` | `false` | `true`: every `.vhd` file of `rtl` is read with `read_vhdl -vhdl2008 -library work`. |
+| `sv` | `false` | `true`: every `.v` file of `rtl` and the core's `layer2_<id>.v` are read with `read_verilog -sv` (a `.sv` file always is). |
 | `include_dirs` | `[]` | Directories relative to `cores/<id>/`, passed to `synth_design -include_dirs` (as absolute paths of the stage). |
 | `data_files` | `[]` | Files relative to `cores/<id>/`, copied into `host/` of the stage, which is Vivado's working directory (for a `$readmemh`). Two files may not share a name, and none may replace a host file. |
 

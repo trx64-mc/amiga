@@ -164,14 +164,19 @@ PY
           tgt="$(sed -n 's/^CPPOPT *= *\$(OPTIONS) *//p' "$SDK/mk/appflags.mk" 2>/dev/null | tr ' ' '\n' | grep -E '^-(std=|fno-|fpermissive)' | tr '\n' ' ')"
           std="$(printf '%s\n' $tgt | grep '^-std=' || true)"
           if [ -z "$std" ]; then bad "no CPPOPT -std= in $SDK/mk/appflags.mk"; std=-std=gnu++11; fi
+          # the headers: the SDK's include/ and, for a library that is part of the base app (its includes name the base's own headers: ctx.h, cores.h, kickstart.h ...),
+          # the base's folders of the package, as the board build takes them (mk/appbuild.mk: base/incdirs.txt, and the folders of the app and the core app)
+          sdk_inc=(-I"$SDK/include")
+          for d in "$SDK"/base/inc/coreapp/src "$SDK"/base/inc/coreapp/cores "$SDK"/base/inc/uicore "$SDK"/base/inc/app/*; do [ ! -d "$d" ] || sdk_inc+=(-I"$d"); done
+          [ ! -f "$SDK/base/incdirs.txt" ] || while read -r d; do [ -z "$d" ] || sdk_inc+=(-I"$SDK/base/inc/$d"); done < "$SDK/base/incdirs.txt"
           # shellcheck disable=SC2086
-          "$cxx" $tgt -fsyntax-only -I"$SDK/include" -I"$T/drv" -I"$A/lib" "$A"/lib/*.cc > "$T/lib-target.log" 2>&1 \
+          "$cxx" $tgt -fsyntax-only "${sdk_inc[@]}" -I"$T/drv" -I"$A/lib" "$A"/lib/*.cc > "$T/lib-target.log" 2>&1 \
             || { tail -20 "$T/lib-target.log"; bad "$A/lib does not build with the board's flags ($tgt)"; }
           for f in ${tests[@]+"${tests[@]}"}; do
             n="$(basename "$f" .cc)"
             # a test builds with the board's standard; one that includes <filesystem> (test code only) with gnu++17
             tstd="$std"; ! grep -q '#include <filesystem>' "$f" || tstd=-std=gnu++17
-            if "$cxx" "$tstd" -Wall -I"$SDK/include" -I"$T/drv" -I"$A/lib" "$f" "$A"/lib/*.cc -o "$T/$n" > "$T/$n.log" 2>&1; then
+            if "$cxx" "$tstd" -Wall "${sdk_inc[@]}" -I"$T/drv" -I"$A/lib" "$f" "$A"/lib/*.cc -o "$T/$n" > "$T/$n.log" 2>&1; then
               "$T/$n" || bad "$f"
             else tail -20 "$T/$n.log"; bad "$f does not build"; fi
           done

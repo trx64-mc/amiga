@@ -12,7 +12,7 @@ https://codeload.github.com/<repository>/tar.gz/<source_commit>, checked against
 tarfile's "data" filter into ${TRX_FOUNDATION_CACHE:-<repository>/build/foundation}/harness-<source_commit>/ without the foundation's blocks/,
 .github/ and cores/ (the blocks come through blocks.pin, the cores are this repository's).
 
-`run` copies that tree to build/harness/<id>/, lays this repository's cores/ over it (every core: one core's tests may read another's library, as
+`run` copies that tree to build/harness/<id>/, lays this repository's cores/ over it (each core.toml also as mono/core.toml of the copy) (every core: one core's tests may read another's library, as
 amiga1200 reads amiga's), and runs there, as MultiCore's lane does:
     CA_GROUP=<id> tests/coreapp/run.sh                  the units of cores/<id>/app/tests/units.sh (the harness sources every core's units.sh)
     RENDER_CORE=<id> tests/coreapp/render/run.sh        when the core's TOML B says [app] render = true (tools/core_toml.py render)
@@ -146,6 +146,15 @@ def stage(cid):
     shutil.rmtree(st, ignore_errors=True)
     shutil.copytree(tree, st, symlinks=True)
     shutil.copytree(os.path.join(ROOT, "cores"), os.path.join(st, "cores"), symlinks=True)
+    # the foundation's tools/core_toml.py finds the cores with an app of their own ("lanes", which tests/coreapp/srclist.sh reads to declare their descriptors, so
+    # the render build of a core can name its own) in cores/<id>/mono/core.toml, the layout of MultiCore's tree; this repository's descriptor is cores/<id>/core.toml
+    # (the same flat table), so the staged copy gets it there too. The repository itself has no mono/ folder.
+    cores = os.path.join(st, "cores")
+    for n in sorted(os.listdir(cores)):
+        d, mono = os.path.join(cores, n), os.path.join(cores, n, "mono")
+        if os.path.isfile(os.path.join(d, "core.toml")) and not os.path.exists(mono):
+            os.makedirs(mono)
+            shutil.copy(os.path.join(d, "core.toml"), os.path.join(mono, "core.toml"))
     return st
 
 

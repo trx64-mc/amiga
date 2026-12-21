@@ -236,11 +236,13 @@ def _core_path(where, key, x, cid, base, kind, why):
 
 
 def _build_keys(c, cid, where):
-    """The three optional build keys (MultiCore T329 D4): vhdl2008 (bool), include_dirs (directories) and data_files (files), the paths relative to
+    """The optional build keys (MultiCore T329 D4; sv later): vhdl2008 and sv (bool), include_dirs (directories) and data_files (files), the paths relative to
     cores/<id>/. A wrong value stops with the file and the key. tools/build_core.sh stages only what is outside app/, sim/ and override/; logo/ is staged but moves no key.
     include_dirs = ['.'] is the core folder itself and is accepted."""
     if "vhdl2008" in c and not isinstance(c["vhdl2008"], bool):
         raise SystemExit("%s: vhdl2008 %r is not true or false" % (where, c["vhdl2008"]))
+    if "sv" in c and not isinstance(c["sv"], bool):
+        raise SystemExit("%s: sv %r is not true or false" % (where, c["sv"]))
     base = os.path.realpath(os.path.join(ROOT, "cores", cid))
     for key, kind in (("include_dirs", "directory"), ("data_files", "file")):
         if key not in c:

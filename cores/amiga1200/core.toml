@@ -1,0 +1,92 @@
+# The Amiga 1200 core: Minimig-AGA (AGA) behind NanoMig's wrapper, Tobias Gubener's TG68K as a 68020, our glue (rtl/, rtl/trx/) and layer2_amiga1200.v.
+# Moved from TRX64U-MultiCore (PROVENANCE.md). Minimig, NanoMig, the A1200's forks of them and TG68K come from the foundation's blocks by blocks.lock,
+# not as files of this folder. Its SD interface has IOB flops at 25 MHz: sd/sd_spi.vhd, sd_timing.xdc and override/host/ultimate_sys.vhd.
+# One flat table, read by tools/trx64cfg.py core(): the build (tools/build_core.sh), the key (ci/keys.py), the pack (tools/pack_core.sh).
+id           = "amiga1200"
+name         = "Amiga 1200 (AGA, 68020)"                 # the .cor manifest's name; app/desc.toml [core] name is the same text
+short        = "A120"
+version      = "0.7.0"
+experimental = false
+# the foundation files the gateware reads are the lines of blocks.lock (tools/blocks_pin.py; the commit is in ../../blocks.pin), not a key of this file.
+# the host's build switches (MultiCore's mono_env): TRX_FEATURES = jtag; TRX_DEFS = NO_C64VIDEO (no VIC path, no C64 text in hdmi_out; the Ethernet stays in),
+# plus the Amiga's own defines: INFER_DPRAM (block RAM by inference), ENABLE_TG68K (cpu_wrapper.v builds the TG68K, not the fx68k).
+features     = "jtag"
+defs         = "INFER_DPRAM ENABLE_TG68K NO_C64VIDEO"
+# every Verilog file of the Amiga, layer2_amiga1200.v too, is read as SystemVerilog (MultiCore read them all with read_verilog -sv)
+sv           = true
+# the files of rtl in the order MultiCore's build read them: Minimig-AGA without the A1200's own forks, the forks (nanomig, minimig, userio), the glue shared
+# with the Amiga 500 (rtl/trx/), the A1200's own sources, then the TG68K VHDL (its package first) and the SD block. Staged from blocks.lock except rtl/trx/,
+# rtl/amiga_*.v and sd/sd_spi.vhd, which are in this folder.
+rtl          = [
+  "rtl/src/minimig-aga/agnus.v",
+  "rtl/src/minimig-aga/agnus_audiodma.v",
+  "rtl/src/minimig-aga/agnus_beamcounter.v",
+  "rtl/src/minimig-aga/agnus_bitplanedma.v",
+  "rtl/src/minimig-aga/agnus_blitter.v",
+  "rtl/src/minimig-aga/agnus_blitter_adrgen.v",
+  "rtl/src/minimig-aga/agnus_blitter_barrelshifter.v",
+  "rtl/src/minimig-aga/agnus_blitter_fill.v",
+  "rtl/src/minimig-aga/agnus_blitter_minterm.v",
+  "rtl/src/minimig-aga/agnus_copper.v",
+  "rtl/src/minimig-aga/agnus_diskdma.v",
+  "rtl/src/minimig-aga/agnus_refresh.v",
+  "rtl/src/minimig-aga/agnus_spritedma.v",
+  "rtl/src/minimig-aga/amiga_clk.v",
+  "rtl/src/minimig-aga/cia_int.v",
+  "rtl/src/minimig-aga/cia_timera.v",
+  "rtl/src/minimig-aga/cia_timerb.v",
+  "rtl/src/minimig-aga/cia_timerd.v",
+  "rtl/src/minimig-aga/ciaa.v",
+  "rtl/src/minimig-aga/ciab.v",
+  "rtl/src/minimig-aga/denise.v",
+  "rtl/src/minimig-aga/denise_bitplane_shifter.v",
+  "rtl/src/minimig-aga/denise_bitplanes.v",
+  "rtl/src/minimig-aga/denise_collision.v",
+  "rtl/src/minimig-aga/denise_colortable.v",
+  "rtl/src/minimig-aga/denise_colortable_ram_mf.v",
+  "rtl/src/minimig-aga/denise_hamgenerator.v",
+  "rtl/src/minimig-aga/denise_playfields.v",
+  "rtl/src/minimig-aga/denise_spritepriority.v",
+  "rtl/src/minimig-aga/denise_sprites.v",
+  "rtl/src/minimig-aga/denise_sprites_shifter.v",
+  "rtl/src/minimig-aga/gary.v",
+  "rtl/src/minimig-aga/gayle.v",
+  "rtl/src/minimig-aga/ide.v",
+  "rtl/src/minimig-aga/minimig_bankmapper.v",
+  "rtl/src/minimig-aga/minimig_m68k_bridge.v",
+  "rtl/src/minimig-aga/minimig_sram_bridge.v",
+  "rtl/src/minimig-aga/minimig_syscontrol.v",
+  "rtl/src/minimig-aga/paula.v",
+  "rtl/src/minimig-aga/paula_audio.v",
+  "rtl/src/minimig-aga/paula_audio_channel.v",
+  "rtl/src/minimig-aga/paula_audio_mixer.v",
+  "rtl/src/minimig-aga/paula_audio_volume.v",
+  "rtl/src/minimig-aga/paula_intcontroller.v",
+  "rtl/src/minimig-aga/paula_uart.v",
+  "rtl/nanomig.v",
+  "rtl/minimig.v",
+  "rtl/userio.v",
+  "rtl/trx/amiga_audio.v",
+  "rtl/trx/amiga_ce.v",
+  "rtl/trx/amiga_rtc.v",
+  "rtl/trx/amiga_trx_afifo.v",
+  "rtl/trx/trx_tdp16.v",
+  "rtl/amiga_core.v",
+  "rtl/amiga_fb.v",
+  "rtl/amiga_regs.v",
+  "rtl/amiga_input.v",
+  "rtl/amiga_eport.v",
+  "rtl/cpu_wrapper.v",
+  "rtl/paula_floppy_fifo.v",
+  "rtl/tg68k_020.v",
+  "rtl/amiga_mem.v",
+  "rtl/paula_floppy.v",
+  "rtl/amiga_sdc.v",
+  "rtl/trx_afifo_rr.v",
+  "rtl/tg68k/TG68K_Pack.vhd",
+  "rtl/tg68k/TG68K_ALU.vhd",
+  "rtl/tg68k/TG68KdotC_Kernel.vhd",
+  "sd/sd_spi.vhd"]
+# the two ports the Amiga adds to the contract: the chipset's raw horizontal and vertical sync, from which the host top (variant top.v of the Amiga) takes the machine's line rate for the A/V port
+layer2_extra = ["av_hs", "av_vs"]
+icon         = "logo/icon.rgb565"

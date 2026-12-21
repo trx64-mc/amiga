@@ -1,0 +1,59 @@
+core AMIG Amiga 1200 (AGA, 68020)
+area F1 Home
+  tab 1 Home
+    task Reset Amiga (closes the menu)
+    task Reload Kickstart, Reset (closes the menu)
+    media DF0
+    media DF1
+    media DF2
+    media DF3
+    media HD0
+    media HD1
+    media HD2
+    fixed Save as config...
+    fixed Load config...
+  tab 0 Drive (a page)
+area F3 Library
+  tab 1 Browse
+    browser Browse
+      filetype .adf: Mount DF0 | Mount DF0 and reset | Mount DF1 | Mount DF2 | Mount DF3
+      filetype .hdf: Mount HD0 | Mount HD1 | Mount HD2
+area F5 A1200
+  tab 1 A1200
+    setting Kickstart file = Auto (3.1 first) | - | - | - | - | - | - | - | - (default Auto (3.1 first), at next reset)
+    setting Chip RAM = 512K | 1M | 1.5M | 2M (default 2M, at next reset)
+    setting Slow RAM = None | 512K | 1M | 1.5M (default None, at next reset)
+    setting Fast RAM = None | 2M | 4M | 5.5M | 32M (Zorro III) (default None, at next reset)
+    setting Chipset = OCS | ECS | AGA (default AGA, at next reset)
+    setting System Mode = PAL | NTSC (default PAL, at next reset)
+    setting Floppy drives = 1 | 2 | 3 | 4 (default 2, at next reset)
+    setting Floppy write protect = No | Yes (default No, at next reset)
+    setting Real-time clock = Off | On (default Off, at next reset)
+    setting LED Load Indicator = On | Off (default On, live)
+  tab 2 Video
+    setting Interlace = Off | Weave | Weave + motion fix (default Weave + motion fix, live)
+  tab 3 Input
+    setting Joystick ports = Normal | Swapped (default Normal, live)
+    setting Mouse sensitivity = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 (default 8, live)
+    setting Mouse acceleration = Off | Adaptive (default Off, live)
+    setting Map port 2 to USB controller = Off | On (default Off, live)
+    setting Port 2 acts as = Joystick 1 button | Joystick 2 buttons | CD32 gamepad (default Joystick 1 button, live)
+    task Map buttons, port 2
+area F8 System (shifted)
+  tab 1 System
+    heading Actions
+    fixed Restart core
+    fixed Return to host menu
+    fixed Power cycle
+    fixed Power off
+    heading Network
+    fixed WiFi
+    heading Support
+    fixed Bug report
+    fixed Keys and help
+    heading Reset
+    fixed Reset to host defaults
+    heading Status
+    info Build
+    info ROMs
+    info Libraries

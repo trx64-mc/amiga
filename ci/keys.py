@@ -15,7 +15,7 @@ packaging, not gateware; tools/trx64cfg.py keeps every gateware input out of the
 tools/build_core.tcl and tools/blocks_pin.py. The foundation's files enter through cores/<id>/blocks.lock (T334 D6): its lines hold the sha256 of
 every staged file, so the key moves when a locked file changed (`blocks_pin.py move`), not when the pin moves to a commit that holds the same
 bytes. The text beside them: the part, trx64.toml vivado.image, core.toml's features, defs, rtl, layer2_extra, vhdl2008, include_dirs and
-data_files (a new version or name moves no key; a build key added later enters only when the core sets it). The same content gives the same key in every
+data_files, sv (set only; a new version or name moves no key; a build key added later enters only when the core sets it). The same content gives the same key in every
 fork that has not changed it. Needs the pinned code-hash libraries
 (CODE_HASH_LIBS; the build image has them): without them there is no key.
 """
@@ -38,7 +38,7 @@ BUILD_FILES = ["tools/build_core.sh", "tools/build_core.tcl", "tools/blocks_pin.
 # The core.toml values in every key, set or not (v0.1.6). A build key added later goes into CORE_KEYS only: it enters the build values when a
 # core sets it, so a new key moves no key of a core that does not use it.
 CORE_KEYS_ALWAYS = ["features", "defs", "rtl", "layer2_extra", "vhdl2008", "include_dirs", "data_files"]
-CORE_KEYS = CORE_KEYS_ALWAYS + []
+CORE_KEYS = CORE_KEYS_ALWAYS + ["sv"]
 
 
 def specs(cid, core):

@@ -42,7 +42,7 @@ and the result.
 
 - `cores/<id>/` without `app/`, `sim/`, `logo/`, `core.toml` and the install folder or script (`core.toml` `install_dir`, `install_stage`: record 8 of the `.cor`), overrides and `blocks.lock` included (the lock holds the sha256 of every foundation file the stage gets, so the key moves when a locked file changed, not when the pin names a commit with the same bytes);
 - `tools/build_core.sh`, `tools/build_core.tcl`, `tools/blocks_pin.py`;
-- the part, `[vivado] image`, `core.toml`'s `features`, `defs`, `rtl`, `layer2_extra`, `vhdl2008`, `include_dirs`, `data_files`.
+- the part, `[vivado] image`, `core.toml`'s `features`, `defs`, `rtl`, `layer2_extra`, `vhdl2008`, `sv`, `include_dirs`, `data_files`.
 
 Every step that stages a core (lint `core:<id>` and `tree` with `tools/check_no_copies.py`, the Vivado step, the tests that build a stage) reads the foundation commit of
 `blocks.pin`: `tools/blocks_pin.py fetch` downloads its `blocks/` once (`codeload.github.com`, about the size of the foundation's block tree) into `build/foundation/<commit>/`,

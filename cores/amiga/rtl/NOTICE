@@ -1,0 +1,25 @@
+Amiga (Minimig) core: vendored from NanoMig.
+
+The core is published as a `.cor` (a large core: its own bitstream) together with this source. No Kickstart, Workbench or other
+ROM is in this repository or in any package.
+Rights holders who see a problem with any part listed here: please contact us, and we remove the part concerned.
+
+Upstream: https://github.com/MiSTle-Dev/NanoMig, commit a19604a19a6100033a29281d2be3287b65bc9c0e (2026-10-11).
+The repository has no LICENSE file. The files' own headers decide; they are kept as they came.
+
+  Minimig-AGA chipset  Dennis van Weeren, Jakub Bednarski, Rok Krajnc, Alexey Melnikov, Tobias Gubener and others. Most headers: GPL v3
+                       or later. About 40 files carry no licence text; ide.v is BSD-3-clause (Alexey Melnikov). cpu_cache_new.v is not
+                       taken. Changes of ours are marked "TRX" in the files (amiga_clk.v, cpu_wrapper.v, denise.v, ide.v, minimig.v, nanomig.v).
+  FX68K                68000 core, Jorge Cwik; src/fx68k/LICENSE (in this folder): GPL v3.
+  nanomig.v            Wrapper of NanoMig (Till Harbaum et al.), no licence text in the header.
+
+Where the files are: not in this folder. cores/amiga/blocks.lock names every one of them with its sha256, in the blocks of
+https://github.com/trx64-mc/sdk-foundation at the commit of blocks.pin, and tools/build_core.sh stages them at these paths of the stage:
+  rtl/src/minimig-aga/*.v, rtl/src/nanomig.v   block chipsets/chipset-amiga-minimig
+  rtl/a500/paula_floppy*.v                     the same block, variants/amiga (the A500's floppy buffer and fifo); rtl/a500/trx_afifo_rr.v: the block's own file
+  rtl/src/fx68k/*.sv, host/microrom.mem, host/nanorom.mem   block cpus/cpu-68000-fx68k
+What is in this folder: rtl/trx/ (our glue: memory, frame buffer, registers, input, audio, SD, RTC, the e_ port), rtl/src/fx68k/LICENSE,
+rtl/tools/thread_ce28.py (the script that threaded the global clock enable ce28 through the imported sources; its result is in the blocks).
+
+Not taken: TG68K (the Amiga 1200 core uses it, see cores/amiga1200/rtl/NOTICE), the Tang tops, Gowin IP, HDMI, MCU/SD/OSD glue, SDRAM
+controller (all replaced by host services and cores/amiga/rtl/trx). Kickstart and Workbench are not in this repository.

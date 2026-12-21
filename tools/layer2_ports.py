@@ -55,9 +55,22 @@ def module_ports(path, module):
     txt = open(path).read()
     txt = re.sub(r"//[^\n]*", "", txt)
     txt = re.sub(r"/\*.*?\*/", "", txt, flags=re.S)
-    m = re.search(r"\bmodule\s+%s\b[^(]*\((.*?)\)\s*;" % re.escape(module), txt, re.S)
+    m = re.search(r"\bmodule\s+%s\b\s*" % re.escape(module), txt)
     if not m:
         raise SystemExit("%s: no module %s" % (os.path.relpath(path, ROOT), module))
+    pos = m.end()
+    if txt.startswith("#", pos):                       # a parameter list `#( ... )` before the ports: skipped, its parentheses balanced
+        depth, pos = 0, txt.index("(", pos)
+        while True:
+            depth += {"(": 1, ")": -1}.get(txt[pos], 0)
+            pos += 1
+            if depth == 0:
+                break
+        while txt[pos].isspace():
+            pos += 1
+    m = re.match(r"\((.*?)\)\s*;", txt[pos:], re.S)
+    if not m:
+        raise SystemExit("%s: module %s has no port list" % (os.path.relpath(path, ROOT), module))
     res = {}
     for item in m.group(1).split(","):
         item = " ".join(item.split())

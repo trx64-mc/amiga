@@ -16,7 +16,8 @@
 # timing.rpt, utilization.rpt, route_status.rpt, vivado.log, wns.txt. Exit 1 when there is no bitstream or the setup slack is negative.
 # core.toml may also set vhdl2008 (true: every .vhd of rtl is read with -vhdl2008), include_dirs (synth_design -include_dirs) and data_files (copied into
 # Vivado's working directory: this script copies them into stage/host/ after the overrides and stops when a file of that name is there);
-# build_core.tcl reads vhdl2008 and include_dirs from TRX_VHDL2008, TRX_INCLUDE_DIRS.
+# sv (true: every .v of rtl and the layer2 file are read with -sv).
+# build_core.tcl reads vhdl2008, sv and include_dirs from TRX_VHDL2008, TRX_SV, TRX_INCLUDE_DIRS.
 # --stage-only builds the stage and stops (no Vivado; what lint and the tests use).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -76,7 +77,7 @@ export HOME="${HOME_VIVADO:-${TMPDIR:-/tmp}/vivado-home}"; mkdir -p "$HOME"
 rc=0
 mkdir -p "$st/host/$bd"   # Vivado opens -log before build_core.tcl makes the directory
 (cd "$st/host" && env TRX_CORE="$id" TRX_BUILD="$bd" TRX_STOP="$stop" TRX_RTL="$(cfg rtl)" TRX_FEATURES="$(cfg features)" TRX_DEFS="$(cfg defs)" \
-   TRX_VHDL2008="$(cfg vhdl2008)" TRX_INCLUDE_DIRS="$(cfg include_dirs)" \
+   TRX_VHDL2008="$(cfg vhdl2008)" TRX_SV="$(cfg sv)" TRX_INCLUDE_DIRS="$(cfg include_dirs)" \
    TRX_CACHE="${TRX_CACHE:-$ROOT/.cache}" vivado -mode batch -nojournal -log "$bd/vivado.log" -source "$tcl") || rc=$?
 b="$st/host/$bd"
 mkdir -p "$out"

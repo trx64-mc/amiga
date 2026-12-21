@@ -3,7 +3,7 @@
 # build/foundation/<commit>/ (or $TRX_FOUNDATION_CACHE) and tools/build_core.sh stages the lock's files from there, each checked against
 # its sha256. Move the pin with `python3 -I tools/blocks_pin.py move <commit>`; it rewrites the locks' sha256 values and this commit.
 repository = "trx64-mc/sdk-foundation"
-commit = "78648da99f6e8b0e25b6c39fb44907f0d69470c9"
+commit = "082106aa073d8b38099ebea94d0d2959673d7310"
 
 # The folder names an override uses (cores/<id>/override/<name>/<path>) and the stage path of that folder: the stage has MultiCore's tree
 # shape, so the staged files keep their relative paths (../vendor/gideon/fpga, ../cores/common, ../tools/vivado_lib.tcl, mem/ovl_font8.mem).

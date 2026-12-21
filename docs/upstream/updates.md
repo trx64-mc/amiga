@@ -82,6 +82,12 @@ A core made with this `new_core.py` gets core.toml `template` (lint warns while 
 of the key. So the first run after the merge of v0.1.6 builds each core with Vivado, also a core that sets none of them: its design is
 the same as before. A fork that waits for its next gateware change before it takes v0.1.6 builds once instead of twice.
 
+**The build key `sv`.** `core.toml` may set `sv = true` (default `false`): every `.v` file of `rtl` and the core's layer2 file are read with
+`read_verilog -sv` ([layout.md](layout.md#coretoml)), for a core whose Verilog is SystemVerilog by its content (the Amiga cores). The key is
+validated by `tools/trx64cfg.py`, passed by `tools/build_core.sh` and read by `tools/build_core.tcl`. It enters the bitstream key only when a
+core sets it; but both build scripts changed, and they are in every key, so the first run after the merge builds each core once, also a
+core that does not set `sv`: its design is the same as before.
+
 **`[registry] listed` (MultiCore T239.4.6).** `tools/trx64cfg.py` knows the key `listed`: `stable` (default), `test` or `hidden`, whether the
 board lists the entry of every core of `[fork] cores` (hidden: never; test: on request). Upstream does not edit your `trx64.toml`. A fork may
 add `listed = "test"` or `listed = "hidden"` to its own `[registry]`; without the key its cores are stable.
