@@ -114,12 +114,21 @@ cores/<id>/
   sim/l2/             the layer2 bench: layer2_<id>.v against the host's side of its ports (l2.sh, tb_l2.cpp)
   override/<folder>/  a changed copy of one staged foundation file (layout.md, Overrides)
   app/                sdk.toml (TOML B), gateware.toml (TOML A), desc.toml (the menu record), lib/ (your code), tests/ (its host test), ue2emu.toml
+  app/tests/units.sh  optional: the core's units for the foundation's harness instead of plain test_*.cc (tools/harness.py, below)
   logo/               icon.rgb565
 ```
 
 `tools/build_core.sh <id>` stages the files of `cores/<id>/blocks.lock` (from the foundation commit of `blocks.pin`) and `cores/<id>/` in MultiCore's shape (the host files as `host/`, your files beside them) and
 runs Vivado; the host's top instantiates your module, renamed to `layer2`. There is no `core_sources.tcl`, no `mono/` folder and no
 copy of the host under your core: the host files come from the foundation by your lock, and a change of a file the lock names (a moved pin: `tools/blocks_pin.py move`) moves your key. `tools/new_core.py` makes this tree from `cores/example/` ([fork.md](fork.md)).
+
+**App tests.** `ci/lint.sh core:<id>` builds the app's library with the board's C++ flags (from the pinned SDK) and runs its host tests. A plain
+core keeps them as `app/tests/test_*.cc`: each is built alone with `app/lib/`. A core with more (a register model, goldens, a render build, the
+base's sources and fakes) writes `app/tests/units.sh` for the foundation's harness, as MultiCore's cores do: `tools/harness.py run <id>` fetches
+the foundation at `sdk.pin`'s `source_commit` (the commit the pinned SDK was built from), lays `cores/` over it in `build/harness/<id>/`, and
+runs `CA_GROUP=<id> tests/coreapp/run.sh` there, then `tests/coreapp/render/run.sh` when the TOML B says `render = true`. The repository holds
+only the core's own test files; `tools/check_no_copies.py` is red for a byte copy of a harness or base file. On a branch the flash and
+persistence controls are left out (`TEST_TIER=fast`); main and tags run them.
 
 ## The three jobs
 

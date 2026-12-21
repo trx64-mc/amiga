@@ -146,13 +146,23 @@ def unit_move_stage(td):
     put(os.path.join(td, "LICENSE-MIT"), MIT)
     put(os.path.join(td, "cores", "a", "COPYING"), MIT)
     put(os.path.join(td, "cores", "a", "licence_of_blkA.txt"), MIT)       # a licence text under another name is a copy
+    htree = os.path.join(td, "htree")                                      # a made-up harness tree (T341 S3), outside the git tree's files
+    HCHK = "// the harness's check.h, more than sixty-four bytes of it, made up for this test\n#define CHECK(x) x\n"
+    put(os.path.join(htree, "tests", "coreapp", "check.h"), HCHK)
+    put(os.path.join(htree, "tools", "other.py"), HCHK + "# not under HARNESS\n")
+    put(os.path.join(td, "cores", "a", "app", "tests", "check.h"), HCHK)
+    put(os.path.join(td, "cores", "a", "app", "tests", "other.py"), HCHK + "# not under HARNESS\n")
+    with open(os.path.join(td, ".git", "info", "exclude"), "a") as f:
+        f.write("htree/\n")
     git(td, "add", "-A")
-    bad = check_no_copies.copies(td, os.path.join(cache, C2))
+    bad = check_no_copies.copies(td, os.path.join(cache, C2), htree)
     names = sorted(r for r, _ in bad)
-    check("cores/a/rtl/copy_of_a.v" in names and ("cores/a/rtl/copy_of_a.v", "grp/blkA/a.v") in bad, "S5 a planted copy is reported with the foundation file it equals")
+    check("cores/a/rtl/copy_of_a.v" in names and ("cores/a/rtl/copy_of_a.v", "blocks/grp/blkA/a.v") in bad, "S5 a planted copy is reported with the foundation file it equals")
     check(not any(n in names for n in ("LICENSE-MIT", "cores/a/COPYING", "cores/a/rtl/short.v", "cores/a/rtl/other.v")),
           "S5 a licence text under a LICENSE*/COPYING* name, a file under 64 bytes and a changed file are not reported")
     check("cores/a/licence_of_blkA.txt" in names, "S5 a licence text under another name is a copy")
+    check(("cores/a/app/tests/check.h", "tests/coreapp/check.h") in bad, "T341 S3 a tracked copy of a harness file is reported with the harness file")
+    check("cores/a/app/tests/other.py" not in names, "T341 S3 a copy of a foundation file outside the harness and the base is not reported")
 
 
 def unit_lock(td):
