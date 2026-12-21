@@ -4,7 +4,7 @@ The repository you fork to build a core of your own for TRX64U MultiCore on the 
 
 It holds one working core, `cores/example`: a test picture on HDMI and on the A/V port, its own menu app with one page that picks the
 picture, network and file access on the USB stick and the SD card, and the way back to the host menu. Around it: the MultiCore host
-files a core is built from (`blocks/`), the SDK by pin (`sdk.pin`), the pipeline (`.github/workflows/`, `ci/`), the local build, the
+files a core is built from (the foundation's blocks by `blocks.pin` and each core's `blocks.lock`), the SDK by pin (`sdk.pin`), the pipeline (`.github/workflows/`, `ci/`), the local build, the
 templates of a self-hosted and of a rented Vivado runner, the release of the `.cor` into your own GitHub releases, the registry
 step (the registry's checks on every build of `main`, publishing once you register), and two skills for Claude Code (`.claude/skills/`).
 
@@ -48,7 +48,7 @@ git merge v<x.y.z>
 ```
 
 Upstream changes only its own paths, your fork only its own ([ci/upstream.toml](ci/upstream.toml)), so the merge has no conflict: it
-moves `sdk.pin`, `blocks/`, `ci/`, `tools/`, `.github/workflows/`, `docs/upstream/`, the skills and `cores/example/`, and none of
+moves `sdk.pin`, `blocks.pin`, `ci/`, `tools/`, `.github/workflows/`, `docs/upstream/`, the skills and `cores/example/`, and none of
 `trx64.toml`, `cores/<your core>/` or your documents. `python3 tools/check_ownership.py` lists what your fork changed of upstream's
 paths and every override whose upstream file moved. Details: [docs/upstream/updates.md](docs/upstream/updates.md).
 
