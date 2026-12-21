@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The bitstream of one core (T279.1 P-4, D6): stage the blocks the core reads and the core, its overrides on top, then Vivado.
+# The bitstream of one core (T279.1 P-4, D6; T334 D6): stage the foundation files the core's lock names and the core, its overrides on top, then Vivado.
 #
 #   tools/build_core.sh <core id> [--stage-only] [--stop synth|place|route] [--out <dir>]
 #
 # Run it where `vivado` (2024.1) is on the PATH: inside your vivado-env image (tools/build_local.sh does that for you, as do the local and
-# ephemeral runners). The stage is build/<id>/stage, MultiCore's tree shape (tools/sync_manifest.toml [stage]):
-#   blocks/<b>/...                        -> stage/<stage path of b>/...      for every block of core.toml `blocks`
+# ephemeral runners). The stage is build/<id>/stage, MultiCore's tree shape:
+#   cores/<id>/blocks.lock               -> stage/<stage path>                one file per line, fetched from the foundation commit of blocks.pin
+#                                           (tools/blocks_pin.py stage: the commit is downloaded once into build/foundation/ or $TRX_FOUNDATION_CACHE,
+#                                           so the first stage of a commit needs the network; a file whose sha256 differs from its line stops the stage)
 #   cores/<id>/ (without app/, sim/, override/) -> stage/cores/<id>/
-#   cores/<id>/override/<b>/<path>       -> stage/<stage path of b>/<path>    the override wins (D6); each one is printed
+#   cores/<id>/override/<b>/<path>       -> stage/<stage path of b>/<path>    the override wins (D6); each one is printed;
+#                                           b is a folder name of blocks.pin [override_alias] (host, common, gideon, icepi, tools)
 # Vivado runs in stage/host with cores/<id>/build.tcl, else tools/build_core.tcl. Output in <out> (default build/<id>/out): <id>.bit,
 # timing.rpt, utilization.rpt, route_status.rpt, vivado.log, wns.txt. Exit 1 when there is no bitstream or the setup slack is negative.
 # core.toml may also set vhdl2008 (true: every .vhd of rtl is read with -vhdl2008), include_dirs (synth_design -include_dirs) and data_files (copied into
@@ -36,36 +39,21 @@ v = c.get(sys.argv[3], "")
 print(" ".join(v) if isinstance(v, list) else v)
 PY
 }
-stagepath() { python3 -I - "$ROOT" "$1" <<'PY'
-import sys
-sys.path.insert(0, sys.argv[1] + "/tools")
-import trx64cfg
-m = trx64cfg.toml_load(sys.argv[1] + "/tools/sync_manifest.toml")["stage"]
-if sys.argv[2] not in m:
-    sys.exit("no block %s in tools/sync_manifest.toml [stage]" % sys.argv[2])
-print(m[sys.argv[2]])
-PY
-}
+pin() { python3 -I "$ROOT/tools/blocks_pin.py" "$@"; }
 [ -f "$ROOT/cores/$id/core.toml" ] || { echo "build_core: no cores/$id/core.toml" >&2; exit 1; }
 [ -f "$ROOT/cores/$id/layer2_$id.v" ] || { echo "build_core: no cores/$id/layer2_$id.v" >&2; exit 1; }
-blocks="$(cfg blocks)"
 st="$ROOT/build/$id/stage"
 rm -rf "$st"; mkdir -p "$st"
-for b in $blocks; do
-  [ -d "$ROOT/blocks/$b" ] || { echo "build_core: core.toml names the block $b, there is no blocks/$b" >&2; exit 1; }
-  sp="$(stagepath "$b")"
-  mkdir -p "$st/$sp"
-  (cd "$ROOT/blocks/$b" && tar cf - --exclude=./FROM .) | (cd "$st/$sp" && tar xf -)
-done
+[ -f "$ROOT/cores/$id/blocks.lock" ] || { echo "build_core: no cores/$id/blocks.lock (tools/blocks_pin.py lock $id)" >&2; exit 1; }
+pin stage "$id" "$st" || exit 1
 mkdir -p "$st/cores/$id"
-(cd "$ROOT/cores/$id" && tar cf - --exclude=./app --exclude=./override --exclude=./sim .) | (cd "$st/cores/$id" && tar xf -)
+(cd "$ROOT/cores/$id" && tar cf - --exclude=./app --exclude=./override --exclude=./sim --exclude=./blocks.lock .) | (cd "$st/cores/$id" && tar xf -)
 n=0
 if [ -d "$ROOT/cores/$id/override" ]; then
   while IFS= read -r f; do
     rel="${f#./}"; b="${rel%%/*}"; p="${rel#*/}"
-    case " $blocks " in *" $b "*) ;; *) echo "build_core: the override $rel is for the block $b, which core.toml does not read" >&2; exit 1 ;; esac
-    [ -f "$ROOT/blocks/$b/$p" ] || echo "build_core: NOTE the override $rel replaces no file of blocks/$b (it adds one)"
-    sp="$(stagepath "$b")"
+    sp="$(pin alias "$b")" || { echo "build_core: the override $rel is under $b, which is no folder of blocks.pin [override_alias]" >&2; exit 1; }
+    pin has "$id" "$sp/$p" || echo "build_core: NOTE the override $rel replaces no file of cores/$id/blocks.lock (it adds one)"
     mkdir -p "$(dirname "$st/$sp/$p")"
     cp "$ROOT/cores/$id/override/$rel" "$st/$sp/$p"
     echo "build_core: override cores/$id/override/$rel -> $sp/$p"
@@ -76,7 +64,7 @@ for f in $(cfg data_files); do
   [ ! -e "$st/host/$(basename "$f")" ] || { echo "build_core: data file $f would replace the existing host/$(basename "$f")" >&2; exit 1; }
   cp "$ROOT/cores/$id/$f" "$st/host/"
 done
-echo "build_core: stage $st (blocks: $blocks; $n overrides)"
+echo "build_core: stage $st ($(grep -cv '^#' "$ROOT/cores/$id/blocks.lock") locked files; $n overrides)"
 [ "$stage_only" = 0 ] || exit 0
 
 command -v vivado >/dev/null 2>&1 || { echo "build_core: no vivado on the PATH (run it in your vivado-env image: tools/build_local.sh)" >&2; exit 1; }

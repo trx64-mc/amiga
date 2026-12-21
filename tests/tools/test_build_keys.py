@@ -56,7 +56,7 @@ def main():
     with tempfile.TemporaryDirectory() as td:
         c, err = read(td, "")
         check(err is None and not any(k in c for k in KEYS), "B1 a core.toml without the keys is read, none of them set")
-        v = keys.build_values(c, {})
+        v = keys.build_values(c)
         check(all(v[k] == "" for k in KEYS), "B1 an unset key is \"\" in the build values (the default)")
 
         good = 'vhdl2008 = true\ninclude_dirs = ["rtl/inc"]\ndata_files = ["rtl/t.uc"]\n'
@@ -99,17 +99,17 @@ def main():
             check(err is not None and "cores/t/core.toml" in err and key in err, "B3 refused, naming file and key: %s" % text.strip())
 
     check(all(k in keys.CORE_KEYS for k in KEYS), "B4 the three keys are in CORE_KEYS")
-    base = {"blocks": ["host"]}
-    ref = keys.build_values(base, {})
+    base = {}
+    ref = keys.build_values(base)
     for k, val in (("vhdl2008", True), ("include_dirs", ["rtl/inc"]), ("data_files", ["rtl/t.uc"])):
-        moved = keys.build_values(dict(base, **{k: val}), {})
+        moved = keys.build_values(dict(base, **{k: val}))
         others = [o for o in ref if o != k and moved[o] != ref[o]]
         check(moved[k] != ref[k] and not others, "B4 %s moves the build values, and only its own" % k)
     saved = keys.CORE_KEYS
     keys.CORE_KEYS = saved + ["t_later"]
     try:
-        check(keys.build_values(base, {}) == ref, "B5 a later build key that the core does not set moves no build values")
-        check(keys.build_values(dict(base, t_later="x"), {}) != ref, "B5 a later build key that the core sets moves the build values")
+        check(keys.build_values(base) == ref, "B5 a later build key that the core does not set moves no build values")
+        check(keys.build_values(dict(base, t_later="x")) != ref, "B5 a later build key that the core sets moves the build values")
     finally:
         keys.CORE_KEYS = saved
     if FAILS:

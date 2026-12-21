@@ -7,17 +7,17 @@ description: Build or improve a core for TRX64U MultiCore (C64 Ultimate / Ultima
 
 This skill is the method for a core repository that is a fork of `trx64-mc/core-example` (T279 skill 3, T279.1 D12). For RTL,
 timing and Vivado practice on the XC7A50T load the other skill, `.claude/skills/c64u-gateware/`. Its paths are MultiCore's tree: there
-`host/` is here `blocks/host/`, `cores/common/` is `blocks/common/`.
+`host/` is here the staged `host/` and `cores/common/` the staged `cores/common/`: the foundation's blocks, named by `blocks.pin` and your `cores/<id>/blocks.lock`.
 
 The code is the evidence: the scripts, the reports of Vivado, the run's log. Read them before you believe a comment or a guide.
 
 ## 1. What a core is
 
-- From 0.4.x every core is a **large core**: one full bitstream of the XC7A50T = MultiCore's host top (`blocks/host/top.v`: HDMI, the A/V
+- From 0.4.x every core is a **large core**: one full bitstream of the XC7A50T = MultiCore's host top (the staged `host/top.v`: HDMI, the A/V
   port, DDR2, the RISC-V system with Gideon's peripherals, USB, network, buttons, the ICAP loader) + the core's module `layer2_<id>`.
   The host menu starts it; "Return to host menu" goes back by an IPROG from flash address 0 through the ICAP loader (hand-over contract §7, `docs/upstream/core-guide.md`). DFX partial cores are
   MultiCore's past (ADR-0065, `docs/upstream/multicore/adr-0065-large-cores-only.md`); do not build one here.
-- `layer2_<id>` has exactly the 247 ports of `blocks/contract/layer2_ports.txt`. `tools/build_core.sh` renames it to `layer2`.
+- `layer2_<id>` has exactly the 247 ports of `contract/layer2_ports.txt` (a line of the lock). `tools/build_core.sh` renames it to `layer2`.
   `python3 tools/layer2_ports.py check <id>` is the check; `decl` prints the declarations.
 - A core is `cores/<id>/`: `core.toml`, `layer2_<id>.v`, `rtl/`, `app/`, `logo/`, optional `override/` and `build.tcl`.
 - The `.cor` = bitstream + app + menu record (record 6) + icon, packed by the SDK's `cor_pack.py pack-large`, checked by `cor_pack.py check`;
@@ -26,7 +26,7 @@ The code is the evidence: the scripts, the reports of Vivado, the run's log. Rea
 
 ## 2. Ownership: never edit upstream's paths in a fork
 
-`ci/upstream.toml` decides. Upstream owns `.github/workflows/`, `ci/`, `runners/`, `vivado/`, `blocks/`, `sdk.pin`, `tools/`,
+`ci/upstream.toml` decides. Upstream owns `.github/workflows/`, `ci/`, `runners/`, `vivado/`, `blocks.pin`, `sdk.pin`, `tools/`,
 `tests/`, `cores/example/`, `docs/upstream/`, `.claude/skills/`. The fork owns `trx64.toml`, `cores/<id>/`, its documents, `docs/`
 outside `upstream/`. A fork that edits an upstream path gets a conflict at the next merge of an upstream tag.
 
@@ -41,8 +41,8 @@ outside `upstream/`. A fork that edits an upstream path gets a conflict at the n
    and renamed into your core's `rtl/` (yours to change, not host files); the picture is an RGB565 frame buffer in DDR2 that the host shows on HDMI
    and the A/V port. The rules the host reads it by (row stride = `[video] w` x 2, 16-byte rows, `latest`/`seq`) and the halt rule (never OR
    `app_pause` into a halt) are in `docs/upstream/core-guide.md`.
-2. `core.toml` `blocks` = only what the gateware reads. Each extra block moves the key on every upstream change of it.
-3. Unused outputs sit at the idle value of the host's decoupler (see `blocks/host/top.v`), never floating.
+2. `cores/<id>/blocks.lock` = only the foundation files the gateware reads (`python3 -I tools/blocks_pin.py lock <id>`, `move <commit>`). A lock line moves the key only when its file changes.
+3. Unused outputs sit at the idle value of the host's decoupler (see the staged `host/top.v`), never floating.
 4. Check without Vivado first: `tools/build_core.sh <id> --stage-only`, `ci/lint.sh core:<id>`, `cores/<id>/sim/l2/l2.sh` (layer2 against the host's side), a simulation bench of your RTL.
 5. Vivado: `tools/build_local.sh <id>` (Linux x86-64, the fork's own `vivado-env` image). Negative WNS fails the build. The budget is
    the XC7A50T: the host takes its share; read `utilization.rpt`, not an estimate.
@@ -64,7 +64,7 @@ outside `upstream/`. A fork that edits an upstream path gets a conflict at the n
 ## 5. The pipeline of a fork
 
 - `ci/dispatch.py` makes the plan from `trx64.toml` and `cores/*/core.toml`; `ci/lane.sh <id> <step>` runs a step; `ci/lint.sh tree|core:<id>`.
-- The bitstream key (`ci/keys.py <id>`): the normalised content (comments and documentation out) of the core's blocks, the core without
+- The bitstream key (`ci/keys.py <id>`): the normalised content (comments and documentation out) of the core, its `blocks.lock` included, without
   `app/`, `sim/`, `logo/`, `core.toml`, the install folder or script, the build scripts, plus the part, the image and `core.toml`'s build values (a build key added after v0.1.6 only when the core sets it). Same content = same
   key in every fork; `ci/bits.py` fetches `<prefix>bit-<id>-<key>` from the fork's releases, then upstream's.
 - `[vivado] host`: `none` (default: a missing key is red, the message says `tools/build_local.sh <id> --publish`), `local`
@@ -85,7 +85,7 @@ outside `upstream/`. A fork that edits an upstream path gets a conflict at the n
 
 ## 7. Upstream's updates
 
-`git fetch upstream --tags && git merge v<x.y.z>` (docs/upstream/updates.md). It moves `sdk.pin`, blocks, CI, tools, guides, skills and
+`git fetch upstream --tags && git merge v<x.y.z>` (docs/upstream/updates.md). It moves `sdk.pin`, `blocks.pin`, CI, tools, guides, skills and
 `cores/example/`, never your files. After the merge: `python3 tools/check_ownership.py` (overrides whose `FROM` moved), then push; a
 moved key needs Vivado or a published entry.
 

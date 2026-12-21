@@ -5,9 +5,7 @@ name         = "Example"                 # the .cor manifest's name; app/desc.to
 short        = "EXMP"
 version      = "0.1.5"
 experimental = true                      # until the board test of T279.1 S6
-# the blocks the gateware reads (each blocks/<name>/, staged by tools/build_core.sh): a change in another block does not move this core's key.
-# Only host and shared files are blocks; the example's own RTL is the core's (rtl below, cores/example/rtl/).
-blocks       = ["host", "common", "gideon", "icepi", "tools"]
+# the foundation files the gateware reads are the lines of blocks.lock (tools/blocks_pin.py; the commit is in ../../blocks.pin), not a key of this file.
 # the host's build switches (MultiCore's mono_env): TRX_FEATURES = the host blocks besides the core (uci, jtag, streams), TRX_DEFS = Verilog
 # defines for the whole design. The network stays in (no NO_NET).
 features     = "jtag"

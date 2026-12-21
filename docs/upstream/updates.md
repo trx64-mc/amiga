@@ -14,13 +14,13 @@ git push
 GitHub's "Sync fork" button does the same with upstream's `main` (not a release).
 
 Upstream changes only upstream paths ([layout.md](layout.md)), so the merge has no conflict in your files. It moves `sdk.pin`,
-`blocks/`, `ci/`, `tools/`, `tests/`, `.github/workflows/`, `docs/upstream/`, `.claude/skills/` and `cores/example/`. It changes no file
+`blocks.pin`, `ci/`, `tools/`, `tests/`, `.github/workflows/`, `docs/upstream/`, `.claude/skills/` and `cores/example/`. It changes no file
 of `cores/<your core>/`, not `trx64.toml` and not your documents (scenario S7).
 
 Before the merge, `python3 tools/check_ownership.py` lists the upstream paths your fork changed. Those can conflict. After the merge it
 lists every override whose upstream file moved (scenario S8).
 
-What can move your bitstream key: a change of a block your core reads, of the build scripts, or of `[vivado] image`. The first run after
+What can move your bitstream key: a change of a file your core's `blocks.lock` names (a moved pin), of the build scripts, or of `[vivado] image`. The first run after
 the merge then needs Vivado (or a published entry: [build-local.md](build-local.md)). A merge that touches none of them needs none. A
 `core.toml` build key that upstream adds after v0.1.6 enters your key only when your core sets it (`ci/keys.py` `CORE_KEYS_ALWAYS`).
 
@@ -29,7 +29,17 @@ it. Add it to your file when you want another value.
 
 ## Upgrade notes
 
-**`blocks/ddt/` is gone (the release after v0.1.2).** The register block, the frame writer, the raster and the clock load of the example are
+**The blocks pin (T334 D6): `blocks/` is gone.** The merge deletes `blocks/` and brings `blocks.pin`, `tools/blocks_pin.py`, `tools/check_no_copies.py`
+and `cores/example/blocks.lock`; the build stages the foundation's files by the core's lock. A fork core needs its own `cores/<id>/blocks.lock`, made **before**
+the merge while its `blocks/` is still there: take `blocks.pin`, `tools/blocks_pin.py` and `tools/trx64cfg.py` from upstream's main into your tree, run
+`python3 -I tools/blocks_pin.py lock <id>` (it matches every file of the blocks your `core.toml` `blocks` names by sha256 against the pinned foundation and
+stops, naming every file it cannot match; such a file is a change of yours: move it to `cores/<id>/override/<folder>/<path>`), commit the lock, then merge.
+The stage stays byte for byte as it was, except for the added `contract/` folder. `core.toml` `blocks` is not read any more and may stay or go. Your key moves
+once (the lock is in it). The same release changed the seeds `README.md`, `CONTRIBUTING.md`, `PROVENANCE.md` and `LICENSING.md` (their
+`blocks/` lines): a fork that rewrote them gets a merge conflict there; keep your own text and fix its `blocks/` lines by hand
+(`docs/upstream/templates/*.in` show the new wording).
+
+**`blocks/ddt/` is gone (the release after v0.1.2).** (The `blocks/` folder itself is gone since the blocks pin: the foundation files come from `blocks.pin` and `cores/<id>/blocks.lock`, see the next note.) The register block, the frame writer, the raster and the clock load of the example are
 the example's own files now, `cores/example/rtl/example_{regs,pixw,dots,clk_load}.v`, and a core owns its copies. The merge deletes
 `blocks/ddt/` and `tools/build_core.tcl` no longer reads it. A fork core made before this that reads those modules (its `core.toml` `blocks`
 names `ddt`; `layer2_<id>.v` instantiates `ddt_regs`, `ddt_pixw`, `ddt_dots` or `ddt_clk_load`) copies them into its own core **before** it

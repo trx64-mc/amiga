@@ -33,7 +33,8 @@ So on a Mac you can write the core, check it with the lint, fetch a published bi
 tools/build_local.sh mycore
 ```
 
-1. `tools/build_core.sh mycore` runs in your `vivado-env` image. It stages the blocks of `core.toml` and the core (overrides on top) in
+1. `tools/build_core.sh mycore` runs in your `vivado-env` image. It stages the foundation files of `cores/mycore/blocks.lock` (fetched once from the commit of `blocks.pin` into `build/foundation/`: the first build of a commit
+   needs the network) and the core (overrides on top) in
    `build/mycore/stage` and runs Vivado there. Output: `build/mycore/out/` (`mycore.bit`, `timing.rpt`, `utilization.rpt`,
    `route_status.rpt`, `vivado.log`, `wns.txt`). Negative WNS stops the build.
 2. `ci/bits.py stage` puts the bitstream under its key: `build/mycore/entry/mycore-<key>/`.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // EXAMPLE - owned by this core. Copy, rename and change it to what your core needs; it is not part of the host contract.
 //
-// The register block of the example: the bytes at 0x101A0000 in the app's window cw_*, the part of the host's TRX IO block (blocks/common/trx_io.v)
+// The register block of the example: the bytes at 0x101A0000 in the app's window cw_*, the part of the host's TRX IO block (cores/common/trx_io.v)
 // that the generic core application uses. The offsets are the ones of app/gateware.toml (TOML A); change both together.
 // What this file fixes: the ID parameter, the geometry parameters GEOM_LINES and PIX_W (the picture's size, 16 bit each; layer2 passes the same
 // numbers as example_pixw's COLS and LINES), four frame buffers (FB_LATEST holds a 2 bit buffer number), no register of the machine besides

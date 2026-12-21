@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The ports of a core's module layer2_<id> against the host top's contract (blocks/contract/layer2_ports.txt).
+"""The ports of a core's module layer2_<id> against the host top's contract (contract/layer2_ports.txt of the pinned foundation, read through the core's blocks.lock).
 
-    python3 tools/layer2_ports.py decl                     print the port declarations (paste them into a new layer2_<id>.v)
+    python3 tools/layer2_ports.py decl                     print the port declarations (paste them into a new layer2_<id>.v; read from cores/example/blocks.lock)
     python3 tools/layer2_ports.py check <core id>          exit 1 when cores/<id>/layer2_<id>.v declares a port the contract has not, lacks
                                                            one, or has another direction, width or signedness (core.toml `layer2_extra`
                                                            names the ports a core's override of host/top.v adds)
@@ -19,12 +19,21 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import trx64cfg  # noqa: E402
 
-CONTRACT = os.path.join(ROOT, "blocks", "contract", "layer2_ports.txt")
+import blocks_pin  # noqa: E402
 
 
-def contract():
+def first_core():
+    """example when it is there, else the first core with a lock (a fork that removed cores/example)."""
+    ids = sorted(d for d in os.listdir(os.path.join(ROOT, "cores")) if os.path.isfile(os.path.join(ROOT, "cores", d, "blocks.lock")))
+    if not ids:
+        raise SystemExit("layer2_ports: no core has a blocks.lock (tools/blocks_pin.py lock <id>)")
+    return "example" if "example" in ids else ids[0]
+
+
+def contract(cid=None):
+    """The port list the lock of core cid (default: first_core()) stages as contract/layer2_ports.txt (fetched from the pinned foundation commit, its sha256 checked)."""
     res = {}
-    for line in open(CONTRACT):
+    for line in blocks_pin.read_file(cid or first_core(), "contract/layer2_ports.txt").decode().splitlines():
         if line.startswith("#") or not line.strip():
             continue
         f = line.split()
@@ -64,7 +73,7 @@ def check(cid):
     c = trx64cfg.core(cid)
     path = os.path.join(ROOT, "cores", cid, "layer2_%s.v" % cid)
     have = module_ports(path, "layer2_" + cid)
-    want = contract()
+    want = contract(cid)
     extra = set(c.get("layer2_extra", []))
     bad = []
     for n, v in want.items():
@@ -78,7 +87,7 @@ def check(cid):
     for b in bad:
         print("layer2_%s: %s" % (cid, b))
     if not bad:
-        print("layer2_%s: the %d ports of the contract (version %s)%s" % (cid, len(want), open(os.path.join(os.path.dirname(CONTRACT), "VERSION")).read().strip(),
+        print("layer2_%s: the %d ports of the contract (version %s)%s" % (cid, len(want), blocks_pin.read_file(cid, "contract/VERSION").decode().strip(),
                                                                        ", plus %s" % ", ".join(sorted(extra)) if extra else ""))
     return 1 if bad else 0
 

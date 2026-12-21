@@ -3,11 +3,11 @@
 # EXAMPLE - owned by this core. Copy, rename and change it to what your core needs; it is not part of the host contract.
 #
 # The layer2 bench of this core (tb_l2.cpp): its board top and RTL as tools/build_core.sh stages them for Vivado (overrides applied), against the
-# host's side as blocks/host/top.v gives it; then three controls that must fail:
+# host's side as host/top.v gives it; then three controls that must fail:
 #   halt  app_pause in the machine's halt line (the line is the host's: c64_halt_req carries the app's stop): the machine is held, black and silent
 #   cols  the frame writer's COLS no longer the descriptor's w: the rows are not the rows the host reads (noise on HDMI, a right picture in the DDR2)
 #   odd   a COLS the writer cannot lay out (w + 1, not a multiple of 8): the elaboration must refuse it with the writer's own message
-# What it compiles: layer2_<id>.v (as staged), the files of the core's `rtl` list in core.toml, and unisim.v; nothing of blocks/. A core whose RTL
+# What it compiles: layer2_<id>.v (as staged), the files of the core's `rtl` list in core.toml, and unisim.v; nothing of the foundation's files. A core whose RTL
 # instantiates a module of a block (or any other file) names the extra source files in L2_EXTRA_SRC (space separated), e.g.
 # L2_EXTRA_SRC="build/<id>/stage/host/some_module.v" cores/<id>/sim/l2/l2.sh. The controls and the checks take the picture's width and the buffers
 # from app/desc.toml [video] and app/gateware.toml, so a core of another size keeps real controls.

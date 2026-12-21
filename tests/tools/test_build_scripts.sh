@@ -19,6 +19,8 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT
 fails=0
 check() { if [ "$1" = 0 ]; then echo "ok   $2"; else echo "FAIL $2"; fails=$((fails + 1)); fi; }
+# the stage reads the pinned foundation (tools/blocks_pin.py): the real tree, fetched once into this checkout's cache (the network is needed the first time)
+export TRX_FOUNDATION_CACHE="${TRX_FOUNDATION_CACHE:-$SRC/build/foundation}"
 w="$t/repo"; mkdir -p "$w" "$t/bin"
 (cd "$SRC" && git ls-files --cached --others --exclude-standard -z | tar --null -T - -cf -) | (cd "$w" && tar xf -)
 (cd "$w" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -q -m t)

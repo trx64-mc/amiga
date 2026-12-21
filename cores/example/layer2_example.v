@@ -2,8 +2,8 @@
 // EXAMPLE - owned by this core. Copy, rename and change it to what your core needs; it is not part of the host contract.
 //
 // The example core of core-example: a test picture as an RGB565 frame buffer in the DDR2, which the host's pixel layer shows on HDMI
-// and the host's A/V port scans out at 15 kHz (blocks/host/hdmi_out.v, av_rgb.v).
-// What is the host's contract here: the port list of this module (blocks/contract/layer2_ports.txt, `tools/layer2_ports.py check example`),
+// and the host's A/V port scans out at 15 kHz (host/hdmi_out.v, av_rgb.v).
+// What is the host's contract here: the port list of this module (contract/layer2_ports.txt, `tools/layer2_ports.py check example`),
 // the register window cw_* at 0x101A0000, the e_* DDR2 port, the halt rule below, and the `[video]` rules of the frame buffer
 // (docs/upstream/core-guide.md, "The frame buffer the host reads"). Everything else is the example's: the register block (rtl/example_regs.v),
 // the frame writer (rtl/example_pixw.v), the raster and the picture (rtl/example_dots.v, rtl/example_video.v), the JTAG read of the window
@@ -267,7 +267,7 @@ module layer2_example (
     // ---------------------------------------------------------------- the machine: raster, pattern, frame count
     // CTRL (0x0A0): b0 reset hold (the app's init hook sets it, its release hook clears it: Reset and Restart Core, app/lib/example.cc), b1 halt.
     // PICTURE (0x0A2) b1:0: the pattern (the menu's "Test picture", app/desc.toml). VMODE (0x0A1) b0: the 60 Hz raster (below).
-    // The halt line is the host's rule: c64_halt_req carries the app's stop (blocks/host/top.v: c64_halt_req = machine_ctl[3] | (app_stop & app_pause)),
+    // The halt line is the host's rule: c64_halt_req carries the app's stop (host/top.v: c64_halt_req = machine_ctl[3] | (app_stop & app_pause)),
     // so never OR app_pause (a permission, 1 on the board the whole time) or app_stop into it: the machine would be held from power-on.
     wire [7:0]  ctrl, vmode, picture;
     wire        halt = c64_halt_req | mc_halt_s[1] | machine_ctl[1] | ctrl[1];

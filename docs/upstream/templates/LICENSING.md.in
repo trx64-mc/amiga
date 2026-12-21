@@ -7,9 +7,9 @@ Files copied from elsewhere keep their own notices:
 
 | Files | Licence |
 |---|---|
-| `blocks/gideon/` | Gideon Zweijtzer's 1541ultimate: GPL-3.0 |
-| `blocks/host/hdmi_enc/`, `blocks/icepi/` | hdl-util/hdmi: MIT or Apache-2.0 (the licence files beside them) |
-| the other files of `blocks/`, `ci/`, `tools/`, `tests/` | TRX64U MultiCore and [@UPSTREAM@](https://github.com/@UPSTREAM@): GPL-3.0 |
+| `vendor/gideon/` of the stage (foundation blocks, `blocks.pin`, `cores/@CORE_ID@/blocks.lock`) | Gideon Zweijtzer's 1541ultimate: GPL-3.0 |
+| `host/hdmi_enc/`, `vendor/icepi/` of the stage | hdl-util/hdmi: MIT or Apache-2.0 (the licence files beside them) |
+| the other foundation files of the stage (each block of [trx64-mc/sdk-foundation](https://github.com/trx64-mc/sdk-foundation) names its licence in its `block.toml`), `ci/`, `tools/`, `tests/` | TRX64U MultiCore and [@UPSTREAM@](https://github.com/@UPSTREAM@): GPL-3.0 |
 | `cores/@CORE_ID@/` | GPL-3.0 unless a file says otherwise |
 
 <!-- Add a row for every file of cores/@CORE_ID@/ under another licence. -->
