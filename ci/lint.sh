@@ -153,9 +153,19 @@ PY
         step "the app's host tests of $id ($A/tests)"
         mkdir -p "$T/drv"
         if python3 -I "$SDK_TOOLS/descrec.py" drivers "$A/gateware.toml" "$T/drv" "${maps[@]}" > /dev/null; then
+          # the board build's C++ flags, read from the pinned SDK (mk/appflags.mk CPPOPT: gnu++11, no exceptions, no RTTI): the library is checked with
+          # them, so code the board's compiler refuses (C++14 and later) is red here and not first in app_build (MSX fork, run 50793455013)
+          tgt="$(sed -n 's/^CPPOPT *= *\$(OPTIONS) *//p' "$SDK/mk/appflags.mk" 2>/dev/null | tr ' ' '\n' | grep -E '^-(std=|fno-|fpermissive)' | tr '\n' ' ')"
+          std="$(printf '%s\n' $tgt | grep '^-std=' || true)"
+          if [ -z "$std" ]; then bad "no CPPOPT -std= in $SDK/mk/appflags.mk"; std=-std=gnu++11; fi
+          # shellcheck disable=SC2086
+          "$cxx" $tgt -fsyntax-only -I"$SDK/include" -I"$T/drv" -I"$A/lib" "$A"/lib/*.cc > "$T/lib-target.log" 2>&1 \
+            || { tail -20 "$T/lib-target.log"; bad "$A/lib does not build with the board's flags ($tgt)"; }
           for f in "${tests[@]}"; do
             n="$(basename "$f" .cc)"
-            if "$cxx" -std=gnu++17 -Wall -I"$SDK/include" -I"$T/drv" -I"$A/lib" "$f" "$A"/lib/*.cc -o "$T/$n" > "$T/$n.log" 2>&1; then
+            # a test builds with the board's standard; one that includes <filesystem> (test code only) with gnu++17
+            tstd="$std"; ! grep -q '#include <filesystem>' "$f" || tstd=-std=gnu++17
+            if "$cxx" "$tstd" -Wall -I"$SDK/include" -I"$T/drv" -I"$A/lib" "$f" "$A"/lib/*.cc -o "$T/$n" > "$T/$n.log" 2>&1; then
               "$T/$n" || bad "$f"
             else tail -20 "$T/$n.log"; bad "$f does not build"; fi
           done
