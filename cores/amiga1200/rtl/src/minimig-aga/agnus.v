@@ -87,6 +87,7 @@ module agnus
 	output        harddis,
 	output        varbeamen,
 	output [40:0] beam_o,          // TRX T344: agnus_beamcounter.v
+	input         early_i,         // TRX T346: agnus_beamcounter.v
 	output        int3,            // blitter finished interrupt (to Paula)
 	input   [3:0] audio_dmal,      // audio dma data transfer request (from Paula)
 	input   [3:0] audio_dmas,      // audio dma location pointer restart (from Paula)
@@ -488,6 +489,7 @@ agnus_beamcounter  bc1
 	.htotal_out(htotal),
 	.harddis_out(harddis),
 	.varbeamen_out(varbeamen),
+	.early_i(early_i),
 	.beam_o(beam_o)
 );
 

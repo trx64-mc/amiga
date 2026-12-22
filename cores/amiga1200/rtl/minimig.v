@@ -256,6 +256,7 @@ module minimig
 	output [1:0]  res,
 	output [8:0]  htotal, //video line length (140ns units)
 	output [40:0] beam_o, // TRX T344: the mode as programmed (agnus_beamcounter.v)
+	input         early_i, // TRX T346: the picture begins at line 1 (agnus_beamcounter.v)
 
 	//audio
 	output [14:0] ldata, // left DAC data
@@ -500,6 +501,7 @@ agnus AGNUS1
 	.harddis(harddis),
 	.varbeamen(varbeamen),
 	.beam_o(beam_o),
+	.early_i(early_i),
 	.int3(int3),
 	.audio_dmal(audio_dmal),
 	.audio_dmas(audio_dmas),

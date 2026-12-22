@@ -54,6 +54,7 @@ module agnus_beamcounter
 	output      [8:0] htotal_out,     // video line length
 	output            harddis_out,
 	output            varbeamen_out,
+	input             early_i,        // TRX T346: the picture begins at line 1, not after the vertical blanking (the picture's place of a low screen); a programmed beam (varbeamen) keeps its own
 	output     [40:0] beam_o          // TRX T344: the mode as programmed, {varbeam, htotal[8:0], vtotal[10:0], hbstop[8:0], vbstop[10:0]} (amiga_dbl.v)
 );
 
@@ -448,13 +449,15 @@ assign vbl = (vpos <= vbstop);
 //vertical blanking end (last line)
 assign vblend = vpos==vbstop;
 
+reg early_q = 1'b0;   // TRX T346
 //composite display blanking
 always @(posedge clk) if (ce28) begin
 	if (clk7_en) begin
 		if (hpos==hbstrt)//start of blanking (active line=51.88us)
 			hblank <= 1;
 		else if (hpos==hbstop) begin //end of blanking (back porch=5.78us)
-			vblank <= vbl;
+			if (vpos == 11'd0) early_q <= early_i && !varbeamen;   // TRX T346: taken once a frame, while the picture is blank: a change in the lines 1..25 would end the frame there
+			vblank <= early_q ? (vpos == 11'd0) : vbl;   // only the picture's blanking moves, vbl (sprites) stays
 			hblank <= 0;
 		end
 	end

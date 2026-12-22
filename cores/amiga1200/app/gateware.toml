@@ -185,6 +185,10 @@ size = 0x0C
   width = 8
   dir = "r"
     [[block.property.field]]
+    name = "reset"
+    shift = 5
+    bits = 1
+    [[block.property.field]]
     name = "paused"
     shift = 6
     bits = 1
@@ -242,6 +246,10 @@ size = 0x07
     [[block.property.field]]
     name = "mfix"
     shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "early"
+    shift = 2
     bits = 1
 
 # 0B8 STAT_SEL, 0BC STAT_VAL: the selectable counter (8 audio over/under, 9 fill min/max, 10 fill now, 11 catch-up)

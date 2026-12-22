@@ -154,26 +154,48 @@ static uint32_t am_stat(CoreCtx *c, uint8_t sel)
            ((uint32_t)c->io->rd(AM_STAT_VAL + 3) << 24);
 }
 
-// ---- the rows of the buffer the layer shows (T346) ------------------------------------------------------------------------------------------------------
-// The frame writer's window has one place (720 x 270 lines from line 37 of the frame in PAL, 32 in NTSC), every line in two rows; the layer shows the top `h` rows of it, centred on the screen. A
-// screen of full height (256 lines from line 44) is in the middle of all 540 rows. A low one (200 lines, as every NTSC screen; AmigaVision) would stand at the top: then only the 428 rows it is
-// in the middle of are shown (lines 37..250). There are these two places only, and the other one is taken when the display window has asked for it for LOW_LOOKS looks in a row, so a part
-// of a demo with another window does not move the picture. An NTSC frame has 462 rows and one place; a doubled mode (T344, STATUS b7) all 540: the gateware places the picture.
-static const uint32_t NTSC_ROWS = 462, LOW_ROWS = 428;
-static const uint32_t LOW_END = 251;                 // the line after the last one of LOW_ROWS
+// ---- the picture's place (T346) -------------------------------------------------------------------------------------------------------------------------
+// The layer shows all 540 rows (270 lines); in PAL the frame writer's window has two places, chosen by LACE_CFG b2 (`early`): lines 37..306 of the frame, a screen of 256 lines (44..299) in
+// the middle, or lines 12..281, a screen of 200 lines (44..243) in the middle. What is around the screen is the Amiga's own border in both.
+// When it moves, as WinUAE's smart centring: the place is chosen for the screen that is there after a reset and when the menu closes. After that it stays; it moves once more only when the lines
+// 12..281 would cut a screen off at its end. It never goes back by itself, so a demo that changes its window does not move the picture to and fro.
+// An NTSC frame has 462 rows and one place, a doubled mode (T344, STATUS b7) 540: the gateware places the picture.
+static const uint32_t NTSC_ROWS = 462;
+static const uint32_t EARLY_END = 282;               // the line after the last one of the early place
+static const uint32_t MID_X2 = 319;                  // twice the line in the middle between the middles of the two places (147 and 172)
 static const uint32_t LOOK_MS = 100;
-static const uint8_t LOW_LOOKS = 30;                 // three seconds
-static bool g_ntsc, g_dbl, g_low;
-static uint8_t g_low_n;
+static const uint8_t CENTRE_LOOKS = 10, CUT_LOOKS = 3;   // looks in a row with the same answer: a second to choose the place, 0.3 s when a screen is cut off
+static const uint32_t HELD_MS = 150;                 // no poll for this long: the machine was held for the menu (Freeze: no poll runs then, desc.h poll_when_frozen)
+static const uint8_t HELD_FRAMES = 2;                // a machine that ran for HELD_MS made seven
+static bool g_ntsc, g_dbl, g_early, g_centre = true, g_menu;
+static uint32_t g_poll_end;                          // when the last poll ended,
+static uint8_t g_poll_seq;                           // and the frame that was the newest then: a held machine makes no frame, a poll that only waited for the lock finds newer ones
+static uint8_t g_look_n;
+static bool g_look_early;
 static uint32_t g_look;
 static void show_rows(CoreCtx *c)
 {
     if (c->video) {
-        const uint32_t h = g_dbl ? c->desc->video.h : g_ntsc ? NTSC_ROWS : g_low ? LOW_ROWS : c->desc->video.h;
+        const uint32_t h = g_ntsc && !g_dbl ? NTSC_ROWS : c->desc->video.h;
         if (c->video->view_h() != h) {
             c->video->set_view(c->desc->video.w, h);
         }
     }
+}
+
+// b2 beside the Interlace setting's bits (its binding writes the whole byte: the bit is put back at the next poll)
+static void write_place(CoreCtx *c)
+{
+    const uint8_t v = c->io->rd(AM_LACE_CFG), want = g_early && !g_ntsc && !g_dbl ? AM_LACE_EARLY : 0;
+    if ((v & AM_LACE_EARLY) != want) {
+        c->io->wr(AM_LACE_CFG, (uint8_t)((v & ~AM_LACE_EARLY) | want));
+    }
+}
+
+static void centre_picture(void)
+{
+    g_centre = true;
+    g_look_n = 0;
 }
 
 static uint32_t diw_v(CoreCtx *c)
@@ -181,15 +203,21 @@ static uint32_t diw_v(CoreCtx *c)
     return (uint32_t)c->io->rd(AM_DIW_V) | (uint32_t)c->io->rd(AM_DIW_V + 1) << 8 | (uint32_t)c->io->rd(AM_DIW_V + 2) << 16 | (uint32_t)c->io->rd(AM_DIW_V + 3) << 24;
 }
 
-static void look_rows(CoreCtx *c)
+static void look_place(CoreCtx *c)
 {
-    const bool dbl = (c->io->rd(AM_STATUS) & AM_ST_DBL) != 0;
+    const uint8_t st = c->io->rd(AM_STATUS);
+    const bool dbl = (st & AM_ST_DBL) != 0;
     if (dbl != g_dbl) {
         g_dbl = dbl;
         show_rows(c);
     }
     const uint32_t now = c->io->now_ms();
-    if (g_ntsc || g_dbl || now - g_look < LOOK_MS) {
+    if ((g_menu && !c->menu_open) || (now - g_poll_end >= HELD_MS && (uint8_t)(c->io->rd(AM_FRAME_SEQ) - g_poll_seq) <= HELD_FRAMES) || (st & AM_ST_RESET)) {   // the menu closed, or the machine is in reset (the reset keys): the picture is centred for the screen that is there
+        centre_picture();
+    }
+    g_menu = c->menu_open;
+    write_place(c);
+    if (g_ntsc || g_dbl || c->menu_open || now - g_look < LOOK_MS) {
         return;
     }
     g_look = now;
@@ -197,20 +225,27 @@ static void look_rows(CoreCtx *c)
     if (v != diw_v(c) || stop <= start) {            // it changed while it was read, or there is none: no look
         return;
     }
-    const bool low = stop <= LOW_END;
-    if (low == g_low) {
-        g_low_n = 0;
-    } else if (++g_low_n >= LOW_LOOKS) {
-        g_low = low;
-        g_low_n = 0;
-        show_rows(c);
+    if (!g_centre && (!g_early || stop <= EARLY_END)) {
+        g_look_n = 0;                                // the screen is all to be seen: the picture stays
+        return;
+    }
+    const bool early = g_centre && stop <= EARLY_END && start + stop < MID_X2;
+    if (g_look_n == 0 || early != g_look_early) {
+        g_look_early = early;
+        g_look_n = 0;
+    }
+    if (++g_look_n >= (g_centre && (early || !g_early) ? CENTRE_LOOKS : CUT_LOOKS)) {
+        g_early = early;
+        g_centre = false;
+        g_look_n = 0;
+        write_place(c);
     }
 }
 
 static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     static uint32_t last;
-    look_rows(c);
+    look_place(c);
     o.more = engines_poll(c);
     uint32_t now = c->io->now_ms();
     if (c->started && !c->frozen && now - last >= 10000) {
@@ -228,6 +263,8 @@ static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
                    (unsigned)(cu >> 16), (unsigned)(cu & 0xFFF));
         }
     }
+    g_poll_end = c->io->now_ms();
+    g_poll_seq = c->io->rd(AM_FRAME_SEQ);
     return OPE_OK;
 }
 
@@ -259,6 +296,7 @@ static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
     picture_set_system(c, ntsc ? VID_SYS_NTSC60 : VID_SYS_PAL50);   // T316 P2: the HDMI moves only to a row of the Picture list (picture_rows: row 5 = 1280 x 1024 at 50 Hz)
     g_ntsc = ntsc;
     show_rows(c);
+    centre_picture();                               // this row runs at every start and cold reset
     return OPE_OK;
 }
 static const ArgSpec sysmode_arg[] = { ARG_INT("value", 0, 1) };
