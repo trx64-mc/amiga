@@ -18,7 +18,7 @@ open('$out/rom.hex','w').write(''.join('%02x%02x\\n'%(r[i],r[i+1]) for i in rang
 open('$out/adf.hex','w').write(''.join('%02x%02x\\n'%(a[i],a[i+1]) for i in range(0,len(a),2)))
 "
 else
-  python3 "$here/gen_testrom.py" "$out/rom.hex" ${MODE:-basic} > /dev/null
+  if [ "${MODE:-basic}" = dblpal ]; then python3 "$here/gen_dblpal.py" rom "$out/rom.hex"; else python3 "$here/gen_testrom.py" "$out/rom.hex" ${MODE:-basic} > /dev/null; fi
 fi
 # TG68K=1: the Amiga 1200 core's CPU (T97 step 2), the 68020 kernel behind cores/amiga1200/rtl/tg68k_020.v, no fx68k
 if [ -n "$TG68K" ]; then

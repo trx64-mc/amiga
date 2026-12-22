@@ -596,7 +596,10 @@ module tb_l2;
         for (k = 20; k < 520; k = k + 1) for (j = 690; j < 715; j = j + 1) if (fb_peek(last_idx, k, j) != 16'h0008) bad = bad + 1;
         check(bad == 0, "right edge (columns 690..714, rows 20..519) is the border colour");
         end
-        if (WINCHK == 3) begin : early
+        if (WINCHK == 4) begin                                // T344: gen_dblpal.py's picture, compared outside (run_dblpal.sh)
+            dump_ppm(last_idx, 344);
+            $display("dblpal: status %0d, frames %0d, overruns %0d", core.dbl, core.fb.frames, core.fb.overruns);
+        end else if (WINCHK == 3) begin : early
             // T346: the window of 270 lines starts 25 lines earlier: every line of the screen 50 rows lower, and above it the Amiga's own border, no black
             integer r2, nb;
             check(first_x == 40, "early: the columns are where they were (first stripe at 40)");
