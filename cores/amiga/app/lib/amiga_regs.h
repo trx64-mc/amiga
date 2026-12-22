@@ -23,6 +23,7 @@
 #define AM_IDE_CFG      AM_OFS(DRV_am_machine_ide_cfg_ADDR)        // 0x21 = IDE on
 #define AM_JOY_CFG      AM_OFS(DRV_am_machine_joy_cfg_ADDR)        // b0 swaps the host's joystick ports 1 and 2 before the Amiga's two ports; written at once, no commit
 #define AM_LACE_CFG     AM_OFS(DRV_am_video_lace_cfg_ADDR)         // T270 D12: b0 weave an interlaced screen, b1 the motion fix; written at once, no commit
+#define AM_LACE_EARLY   0x04                                    // T346: the picture begins at line 1 of the frame (amiga_regs lace_cfg b2)
 #define AM_RTC_EN       AM_OFS(DRV_am_rtc_rtc_en_ADDR)
 #define AM_RTC_VAL      AM_OFS(DRV_am_rtc_rtc_val_ADDR)
 #define AM_RTC_IDX      AM_OFS(DRV_am_rtc_rtc_idx_ADDR)
@@ -30,6 +31,7 @@
 #define AM_STATUS       AM_OFS(DRV_am_machine_status_ADDR)
 #define AM_ST_PAUSED    DRV_am_machine_status_paused_MASK
 #define AM_ST_DBL       DRV_am_machine_status_doubled_MASK        // T344: a doubled mode (DBLPAL, DBLNTSC, Multiscan)
+#define AM_ST_RESET     DRV_am_machine_status_reset_MASK          // T346: the machine's CPU is in reset (the reset keys, too)
 #define AM_DIW_H        AM_OFS(DRV_am_diw_diw_h_ADDR)           // 32 bit: HDIWSTRT [8:0], HDIWSTOP [24:16] (lores pixels)
 #define AM_DIW_V        AM_OFS(DRV_am_diw_diw_v_ADDR)           // 32 bit: VDIWSTRT [10:0], VDIWSTOP [26:16] (lines)
 #define AM_FRAMES       AM_OFS(DRV_am_machine_frames_ADDR)         // 16 bit little endian, the core's frame counter (wraps)

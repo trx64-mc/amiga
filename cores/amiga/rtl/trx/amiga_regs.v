@@ -69,7 +69,7 @@ module amiga_regs #(
     output reg  [7:0]  floppy_cfg = 8'h00,
     output reg  [7:0]  ide_cfg = 8'h21,
     output reg  [7:0]  joy_cfg = 8'h00,             // T157: b0 swaps the two joystick ports (no commit toggle: quasi static)
-    output reg  [7:0]  lace_cfg = 8'h03,            // T270 D12: b0 weave (an interlaced field joins its pair), b1 the motion fix (no commit toggle: quasi static)
+    output reg  [7:0]  lace_cfg = 8'h03,            // T270 D12: b0 weave (an interlaced field joins its pair), b1 the motion fix; T346: b2 the picture begins at line 1 (no commit toggle: quasi static)
     output reg         rtc_en = 1'b0,               // T191: 0E0 b0 the setting Real-time clock (no commit toggle)
     output reg  [8:0]  rtc_ld = 9'd0,               // T191: 0E1 nibble, 0E2 index (the write is the commit: flips the toggle)
     input  wire        rtc_loaded,                  // T191: 0E3 b0 (R), the clock holds the time

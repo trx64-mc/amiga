@@ -31,6 +31,8 @@ first on the A1200. Both cores read the same files.
 - `Create blank HDF` at an empty hard disk slot makes a formatted, bootable hard disk image. Type name and size, `work 250MB` (10 MB to 4095 MB); without a
   size it gets 500 MB. Then mount it, and install Workbench on it.
 - Screen modes: PAL and NTSC, interlaced screens woven, and the doubled modes of the monitor drivers (DBLPAL, DBLNTSC, Multiscan) up to 720 x 540 pixels.
+- Picture place (PAL): the picture is centred after a reset and when the menu closes, and then stays. It moves by itself only when a screen would be cut
+  off. If a low screen follows a high one and stands too high, open and close the menu once.
 
 ## Issues
 

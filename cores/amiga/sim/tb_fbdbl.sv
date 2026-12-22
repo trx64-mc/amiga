@@ -18,7 +18,7 @@ module tb_fbdbl;
     wire [8:0] hpos; wire [10:0] vpos; wire hblank, vblank, hs_n, vs_n, lace, field1; wire [40:0] beam;
     agnus_beamcounter bc (.ce28(1'b1), .clk(clk), .clk7_en(clk7_en), .reset(reset), .cck(cck), .ntsc(ntsc), .aga(1'b1), .ecs(1'b1), .a1k(1'b0), .data_in(din), .data_out(),
         .reg_address_in(ra), .hpos(hpos), .vpos(vpos), ._hsync(hs_n), ._vsync(vs_n), .field1(field1), .lace(lace), ._csync(), .hblank(hblank), .vblank(vblank), .vbl(), .vblend(), .eol(),
-        .eof(), .vbl_int(), .htotal_out(), .harddis_out(), .varbeamen_out(), .beam_o(beam));
+        .eof(), .vbl_int(), .htotal_out(), .harddis_out(), .varbeamen_out(), .early_i(1'b0), .beam_o(beam));
     task wr(input [8:0] a, input [15:0] d);
         begin
             @(posedge clk); while (d4 != 2'd0) @(posedge clk);

@@ -178,6 +178,9 @@ module amiga_core #(
     // T270 D12: the interlace setting (cpu_clk, quasi static): b0 weave, b1 motion fix, two flip-flops into sys_clk
     (* ASYNC_REG = "TRUE" *) reg [3:0] lace_s = 4'b0011;
     always @(posedge sys_clk) lace_s <= {lace_s[1:0], r_lace[1:0]};
+    // T346: b2 of the same register: the picture begins at line 1 of the frame (a low screen is then in the middle of the window)
+    (* ASYNC_REG = "TRUE" *) reg [1:0] early_s = 2'b00;
+    always @(posedge sys_clk) early_s <= {early_s[0], r_lace[2]};
     // T191: the clock's setting and time load (cpu_clk values, quasi static: the data bits are written before the toggle) into sys_clk, its loaded flag back
     (* ASYNC_REG = "TRUE" *) reg [10:0] rtc_s1 = 11'd0, rtc_s2 = 11'd0;
     always @(posedge sys_clk) begin rtc_s1 <= {r_rtc_en, r_rtc_ld, 1'b0}; rtc_s2 <= rtc_s1; end
@@ -231,7 +234,7 @@ module amiga_core #(
         .clk7_en(clk7_en), .clk7n_en(clk7n_en), .clk7_phase(phase), .cpu_nrst_out(cpu_nrst),
         .pwr_led(pwr_led), .fdd_led(fdd_led), .hdd_led(hdd_led), .motor_led(motor_led), .motor_hd(motor_hd),
         .hs(hs), .vs(vs), .cs(cs), .r(vr), .g(vg), .b(vb),
-        .diw_o(diw), .beam_o(beam), .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .spr_o(spr_w), .hires_o(hires_o),
+        .diw_o(diw), .beam_o(beam), .early_i(early_s[1]), .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .spr_o(spr_w), .hires_o(hires_o),
         .memory_config(mem_nm), .fastram_config(fast_b[2:0]), .cpu_config(cpu_b[1:0]), .chipset_config(chs_b[5:0]),
         .floppy_config(flp_b[3:0]), .video_config(4'b0000), .turbo_config(3'b000), .ide_config(ide_b[5:0]),
         .audio_left(au_l), .audio_right(au_r),

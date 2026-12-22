@@ -392,6 +392,15 @@ module tb_l2;
         end
     endtask
 
+    // T346: the place changes while the machine runs, in the first lines of a frame in both directions (the frames 3 to 6 below): the picture's blanking begins at line 0 only, once a frame
+    generate if (WINCHK == 3) begin : early_mon
+        integer vbr = 0; reg vb_d = 1'b1;
+        always @(posedge sys_clk) begin
+            vb_d <= core.vbl_o;
+            if (core.vbl_o && !vb_d) begin vbr = vbr + 1; if (core.nm.minimig.AGNUS1.bc1.vpos != 11'd0) begin errors = errors + 1; $display("FAIL: early: the blanking begins at line %0d", core.nm.minimig.AGNUS1.bc1.vpos); end end
+        end
+    end endgenerate
+
     // A1200 stripes: +PROBE_FROM=<fb frame> registers at line PLINE of the next two frames, and that line's pixel path in run-length form
     integer probe_from = -1;
     initial if (!$value$plusargs("PROBE_FROM=%d", probe_from)) probe_from = -1;
@@ -522,7 +531,8 @@ module tb_l2;
             integer cl;
             if (FB32) for (cl = 0; cl < 3 * 131072; cl = cl + 1) ddr.mem[(32'h04000000 >> 4) + cl] = 128'd0;
             else for (cl = 0; cl < 3 * 65536; cl = cl + 1) ddr.mem[((WIN + 32'hD00000) >> 4) + cl] = 128'd0;
-            if (WINCHK == 1) begin
+            if (WINCHK == 3) cw_write(17'h0B2, 8'h07);       // T346: the picture begins at line 1 of the frame
+            else if (WINCHK == 1) begin
                 cw_write(17'h0D0, 8'd56); cw_write(17'h0D1, 8'd0); cw_write(17'h0D2, 8'd8); cw_write(17'h0D4, 8'd60);
                 cw_write(17'h0D6, 8'd100); cw_write(17'h0D7, 8'd0);
             end else begin
@@ -552,6 +562,11 @@ module tb_l2;
                 prev_idx = last_idx;
                 show_latest;
                 if (nfr > 1 && last_idx == prev_idx) begin errors = errors + 1; $display("FAIL: frame %0d reused the buffer of the frame before", nfr); end
+                if (WINCHK == 3 && nfr >= 3 && nfr <= 6) begin
+                    while (core.nm.minimig.AGNUS1.bc1.vpos != 11'd5) @(posedge sys_clk);
+                    cw_write(17'h0B2, nfr[0] ? 8'h03 : 8'h07);
+                    $display("early: lace_cfg b2 = %0d written, line %0d", !nfr[0], core.nm.minimig.AGNUS1.bc1.vpos);
+                end
                 flip_pending = 1;
                 cw_read(17'h0AF);
                 $display("frame %0d complete: latest %0d seq %0d at %0t", nfr, last_idx, rd8, $time);
@@ -581,7 +596,23 @@ module tb_l2;
         for (k = 20; k < 520; k = k + 1) for (j = 690; j < 715; j = j + 1) if (fb_peek(last_idx, k, j) != 16'h0008) bad = bad + 1;
         check(bad == 0, "right edge (columns 690..714, rows 20..519) is the border colour");
         end
-        if (WINCHK != 0) begin : winchk
+        if (WINCHK == 4) begin                                // T344: gen_dblpal.py's picture, compared outside (run_dblpal.sh)
+            dump_ppm(last_idx, 344);
+            $display("dblpal: status %0d, frames %0d, overruns %0d", core.dbl, core.fb.frames, core.fb.overruns);
+        end else if (WINCHK == 3) begin : early
+            // T346: the window of 270 lines starts 25 lines earlier: every line of the screen 50 rows lower, and above it the Amiga's own border, no black
+            integer r2, nb;
+            check(first_x == 40, "early: the columns are where they were (first stripe at 40)");
+            check(first_y == 64 && last_y == 463, "early: the screen of 200 lines has the rows 64..463 (14 + 2 x 25): 64 above, 76 below");
+            nb = 0;
+            for (r2 = 2; r2 < 64; r2 = r2 + 1) for (j = 0; j < 715; j = j + 1) if (fb_peek(last_idx, r2, j) != 16'h0008) nb = nb + 1;
+            $display("early: %0d pixels of rows 2..63 are not the border colour; row 0: %04x, row 1: %04x", nb, fb_peek(last_idx, 0, 100), fb_peek(last_idx, 1, 100));
+            check(nb == 0, "early: rows 2..63 are the border colour (COLOR00)");
+            nb = 0;
+            for (r2 = 464; r2 < 540; r2 = r2 + 1) for (j = 0; j < 715; j = j + 1) if (fb_peek(last_idx, r2, j) != 16'h0008) nb = nb + 1;
+            check(nb == 0, "early: rows 464..539 are the border colour");
+            dump_ppm(last_idx, 346);
+        end else if (WINCHK != 0) begin : winchk
             integer c1, r1, fx, lx, nz, ry0, ry1;
             reg [31:0] dh, dv;
             cw_read(17'h0C0); dh[7:0] = rd8; cw_read(17'h0C1); dh[15:8] = rd8; cw_read(17'h0C2); dh[23:16] = rd8; cw_read(17'h0C3); dh[31:24] = rd8;
