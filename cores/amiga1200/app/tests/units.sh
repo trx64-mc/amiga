@@ -12,7 +12,7 @@ for i in "${INC[@]}"; do case "$i" in "-I$T/drv"|-DGOLDEN_DIR=*) ;; *) INC_A1200
 a12app() { local INC=("${INC_A1200[@]}") CORE_TESTS="$TESTS_A1200" CA_APP=amiga1200 APPLIB="$A1200LIB"; "$@"; }
 # T213.3 P3, T239.5 D4: the Amiga 1200's units, built as its app (a12app: its library cores/amiga1200/app/lib and its own table, the group amiga1200) - the units its TOML B
 # (cores/amiga1200/app/sdk.toml) names for the steps 2 and 8 to 10 of its lane. The sources are the app's own: amiga1200.cc and the base's (no amiga.cc, no other core).
-A12="amiga1200.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
+A12="amiga1200.cc newhdf.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
 A12D="desc_check.cc overlay.cc descrec.cc $A12"
 a12app run a12 test_amiga500.cc $A12
 a12app run a12_memops test_memops.cc $SVC $A12D
@@ -21,6 +21,7 @@ RARGS="$BUN/app" a12app run a12_descgen test_descgen.cc compiled_table.cc libfil
 a12app run a12_ledcores test_ledcores.cc $A12D
 a12app run a12_hotkeys test_hotkeys.cc $A12D
 a12app run a12_createflow test_createflow.cc $A12D
+a12app run a12_newhdf test_newhdf.cc $A12D   # T343: Create blank HDF
 # the Amiga 1200's row of the host's ROM table: gen_romreq built as the A1200's app, its rows in the host's table
 t_romreq_a12() {
   local INC=("${INC_A1200[@]}") CORE_TESTS="$TESTS_A1200" APPLIB="$A1200LIB"

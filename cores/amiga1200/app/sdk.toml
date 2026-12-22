@@ -22,15 +22,15 @@ base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count",
 # cores/amiga/app/lib/amiga.cc is the A500's (the Amiga 500's own app, T239.5 D15).
 [[library]]
 name = "amiga1200"
-sources = ["amiga1200.cc"]
-headers = ["hk_defaults.h", "amiga1200_regs.h", "amiga1200_keys.h"]
+sources = ["amiga1200.cc", "newhdf.cc"]
+headers = ["hk_defaults.h", "amiga1200_regs.h", "amiga1200_keys.h", "newhdf.h"]
 # newdisk: amiga1200.cc calls newdisk_register (the task Create blank ADF); pad: pad2_apply calls pad_ensure and pad_set_target (the gamepad as game port 2)
-needs = ["newdisk", "pad"]
+needs = ["newdisk", "newfile", "folderhd", "pad"]   # newhdf.cc (T343) places its file by newfile and builds its blocks with folderhd's amiga_ffs.cc
 # T239.5 D4: the tests of the library, by the step of the matrix (units of tests/coreapp/run.sh, built as this app: a12app, the group amiga1200): unit = 2 unit tests (the descriptor
 # against the model of its register block: a12 its register use against the decode of its gateware, a12_fbwin the picture window, a12_rawkeys the key queue, a12_ledload the LED
 # selector), service = 8 mock bitstream -> service (the data description and the host's ROM table), ui = 9 service -> UI, api = 10 service -> API: its operations through the service
 # call the REST and RPC transports make (svc_call; the A1200's cases of the shared tests, TEST_APP_A1200)
-tests = { unit = ["a12", "a12_fbwin", "a12_rawkeys", "a12_ledload", "a12_regset", "a12_joyswap"], service = ["a12_descgen", "a12_descsec", "a12_romreq", "a12_romset"], ui = ["a12_desc", "a12_hotkeys", "a12_createflow", "a12_ledcores", "a12_base", "a12_mousescale", "a12_scale"], api = ["a12_memops"] }
+tests = { unit = ["a12_newhdf", "a12", "a12_fbwin", "a12_rawkeys", "a12_ledload", "a12_regset", "a12_joyswap"], service = ["a12_descgen", "a12_descsec", "a12_romreq", "a12_romset"], ui = ["a12_desc", "a12_hotkeys", "a12_createflow", "a12_ledcores", "a12_base", "a12_mousescale", "a12_scale"], api = ["a12_memops"] }
 
 # "Create blank ADF" (the task of the descriptor, disk.create): the same sources as the shared app's library, S12. The capability "floppy" of the descriptor registers it too.
 [[library]]

@@ -10,6 +10,7 @@
 #include "engines.h"
 #include "winslot.h"
 #include "newdisk.h"
+#include "newhdf.h"
 #include "picture.h"
 #include "video.h"
 #include "videomode.h"
@@ -122,6 +123,7 @@ static const OpBind mdf0[] = { B_FILE("path"), B_INT("slot", 0) }, mdf1[] = { B_
                     mdf2[] = { B_FILE("path"), B_INT("slot", 2) }, mdf3[] = { B_FILE("path"), B_INT("slot", 3) };
 static const OpBind mhd0[] = { B_FILE("path"), B_INT("unit", 0) }, mhd1[] = { B_FILE("path"), B_INT("unit", 1) }, mhd2[] = { B_FILE("path"), B_INT("unit", 2) };
 
+static const OpBind new_hdf[] = { B_TEXT("path") };                      // T343: "<folder>/<name and size>"
 static const OpBind new_adf[] = { B_TEXT("path"), B_STR("format", "adf"), B_STR("name", "") };
 // T128: a folder as a hard disk. The menu asks for the folder (the browser of a Create task), then for the size in GB; the text it hands over is "<folder>/<GB>".
 static const OpBind mfold0[] = { B_TEXT("path"), B_INT("unit", 0) }, mfold1[] = { B_TEXT("path"), B_INT("unit", 1) }, mfold2[] = { B_TEXT("path"), B_INT("unit", 2) };
@@ -133,6 +135,7 @@ static const Task tasks[] = {
     { "Eject DF2", "window.eject",  df2, 1, false }, { "Eject DF3", "window.eject", df3, 1, false },
     { "Eject HD0", "sectors.eject", hd0, 1, false }, { "Eject HD1", "sectors.eject", hd1, 1, false }, { "Eject HD2", "sectors.eject", hd2, 1, false },
     { "Create blank ADF", "disk.create", new_adf, 3, false, "Name of the new ADF", "disk.suggest.adf", true },
+    { "Create blank HDF", "amiga.create_hdf", new_hdf, 1, false, "Name and size of the new HDF", "amiga.suggest.hdf", true },   // T343
     { "Mount folder as HD0", "sectors.mount_folder", mfold0, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Mount folder as HD1", "sectors.mount_folder", mfold1, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Mount folder as HD2", "sectors.mount_folder", mfold2, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
@@ -156,9 +159,9 @@ static const MediaSlot media[] = {
     { "DF1", "amiga.df1.image", "window.eject", df1, 1, 0, ".adf", "Mount DF1", "Create blank ADF", 0 },
     { "DF2", "amiga.df2.image", "window.eject", df2, 1, 0, ".adf", "Mount DF2", "Create blank ADF", 0 },
     { "DF3", "amiga.df3.image", "window.eject", df3, 1, 0, ".adf", "Mount DF3", "Create blank ADF", 0 },
-    { "HD0", "amiga.hd0.image", "sectors.eject", hd0, 1, 0, ".hdf", "Mount HD0", "Mount folder as HD0", "Mount folder as HD0" },
-    { "HD1", "amiga.hd1.image", "sectors.eject", hd1, 1, 0, ".hdf", "Mount HD1", "Mount folder as HD1", "Mount folder as HD1" },
-    { "HD2", "amiga.hd2.image", "sectors.eject", hd2, 1, 0, ".hdf", "Mount HD2", "Mount folder as HD2", "Mount folder as HD2" },
+    { "HD0", "amiga.hd0.image", "sectors.eject", hd0, 1, 0, ".hdf", "Mount HD0", "Mount folder as HD0,Create blank HDF", "Mount folder as HD0" },
+    { "HD1", "amiga.hd1.image", "sectors.eject", hd1, 1, 0, ".hdf", "Mount HD1", "Mount folder as HD1,Create blank HDF", "Mount folder as HD1" },
+    { "HD2", "amiga.hd2.image", "sectors.eject", hd2, 1, 0, ".hdf", "Mount HD2", "Mount folder as HD2,Create blank HDF", "Mount folder as HD2" },
 };
 
 // The contributor: the names of the slots as state values. Nothing else is the core's own.
@@ -279,6 +282,7 @@ static void amiga_register(OpRegistry &r)
     r.add_state("amiga.hd0.image", sec_state<0>);
     r.add_state("amiga.hd1.image", sec_state<1>);
     r.add_state("amiga.hd2.image", sec_state<2>);
+    newhdf_register(r);                                             // T343
     newdisk_register(r);
 }
 
@@ -413,7 +417,7 @@ static CoreDesc make(int v)
     d.store = a.store;
     d.min_contract = 1;
     d.settings = s; d.nsettings = ns;
-    d.tasks = tasks; d.ntasks = 14;
+    d.tasks = tasks; d.ntasks = 15;
     d.filetypes = filetypes; d.nfiletypes = 2;
     d.media = media; d.nmedia = 7;
     d.machine_info = "Chipset,Chip RAM,Slow RAM,Fast RAM";

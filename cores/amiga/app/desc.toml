@@ -221,6 +221,15 @@ ask = "Name of the new ADF"
 ask_state = "disk.suggest.adf"
 pick_dir = true
 
+# T343: the text handed over is "<folder>/<name and size>", "work 250MB"
+[[task]]
+label = "Create blank HDF"
+op = "amiga.create_hdf"
+bind = [ { arg = "path", text = true } ]
+ask = "Name and size of the new HDF"
+ask_state = "amiga.suggest.hdf"
+pick_dir = true
+
 # a folder as a hard disk: the menu asks for the folder, then for the size in GB; the text handed over is "<folder>/<GB>"
 [[task]]
 label = "Mount folder as HD0"
@@ -299,7 +308,7 @@ eject_op = "sectors.eject"
 eject_bind = [ { arg = "unit", int = 0 } ]
 exts = ".hdf"
 mount = "Mount HD0"
-empty_tasks = "Mount folder as HD0"
+empty_tasks = "Mount folder as HD0,Create blank HDF"
 mounted_tasks = "Mount folder as HD0"
 
 [[media]]
@@ -309,7 +318,7 @@ eject_op = "sectors.eject"
 eject_bind = [ { arg = "unit", int = 1 } ]
 exts = ".hdf"
 mount = "Mount HD1"
-empty_tasks = "Mount folder as HD1"
+empty_tasks = "Mount folder as HD1,Create blank HDF"
 mounted_tasks = "Mount folder as HD1"
 
 [[media]]
@@ -319,7 +328,7 @@ eject_op = "sectors.eject"
 eject_bind = [ { arg = "unit", int = 2 } ]
 exts = ".hdf"
 mount = "Mount HD2"
-empty_tasks = "Mount folder as HD2"
+empty_tasks = "Mount folder as HD2,Create blank HDF"
 mounted_tasks = "Mount folder as HD2"
 
 # ---- file types

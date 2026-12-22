@@ -575,11 +575,11 @@ int main()
         CHECK_STR(a.m->tab_id(), "home");
         CHECK(a.go_to("HD0"));
         a.m->key(KEY_RETURN);
-        CHECK(a.left(0) == "Mount from Library..." && a.left(1) == "Mount folder as HD0" && a.m->rows() == 2);
+        CHECK(a.left(0) == "Mount from Library..." && a.left(1) == "Create blank HDF" && a.left(2) == "Mount folder as HD0" && a.m->rows() == 3);
         a.m->key(KEY_ESCAPE);
         CHECK(a.go_to("HD2"));
         a.m->key(KEY_RETURN);
-        CHECK(a.left(0) == "Mount from Library..." && a.left(1) == "Mount folder as HD2" && a.m->rows() == 2);        // T295
+        CHECK(a.left(0) == "Mount from Library..." && a.left(1) == "Create blank HDF" && a.left(2) == "Mount folder as HD2" && a.m->rows() == 3);        // T295
         a.m->key(KEY_ESCAPE);
         // S3: Mount from Library: the Library lists the folders and the types of the drive only; RETURN on a file mounts it into that drive
         CHECK(a.go_to("DF0"));
