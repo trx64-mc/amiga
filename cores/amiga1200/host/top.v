@@ -1404,7 +1404,7 @@ module top #(
     wire        gt_ready, video_locked_s;
     // The A/V port (the THS8136 DAC) is av_rgb.v's inside hdmi_out: the shown buffer scanned out at 15 kHz at all times, game and menu. Its standard is the
     // machine's rate (av_v60, below).
-    reg         av_v60 = 1'b0;
+    wire        av_v60;
     (* ASYNC_REG = "TRUE" *) reg [1:0] av_v60_c = 2'b00;   // av_v60 (sys_clk) taken into cpu_clk, where av_rgb reads the standard
     always @(posedge cpu_clk) av_v60_c <= {av_v60_c[0], av_v60};
     hdmi_out #(.SMOOTH(1)) hout (
@@ -1434,13 +1434,7 @@ module top #(
     // ---- the A/V port's rate: PAL or NTSC is the machine's (fewer than 288 lines from one vertical sync to the next = 60 Hz = NTSC, T259 D8), counted on the
     // chipset's raw line and frame syncs (layer 2's av_hs / av_vs, sys_clk). av_v60 is the standard of the scan-out in hdmi_out.v.
     wire        l2_av_hs, l2_av_vs;
-    reg         av_hs_d = 1'b0, av_vs_d = 1'b0;
-    reg  [9:0]  av_lines = 10'd0;
-    always @(posedge sys_clk) begin
-        av_hs_d <= l2_av_hs; av_vs_d <= l2_av_vs;
-        if (l2_av_vs && !av_vs_d) begin av_v60 <= av_lines < 10'd288; av_lines <= 10'd0; end
-        else if (l2_av_hs && !av_hs_d && av_lines != 10'h3FF) av_lines <= av_lines + 10'd1;
-    end
+    amiga_rate avrate (.clk(sys_clk), .hs(l2_av_hs), .vs(l2_av_vs), .v60(av_v60));      // T344 D5: rtl amiga_dbl.v (the doubled modes have more lines at either rate)
     // the DAC takes the words on its CLK, the inverted sys_clk, half a clock after they change (the words are IOB flops in sys_clk)
     ODDR #(.DDR_CLK_EDGE("SAME_EDGE")) fwd_avid (.Q(AVID_CLK), .C(sys_clk), .CE(1'b1),
         .D1(1'b0), .D2(1'b1), .R(1'b0), .S(1'b0));

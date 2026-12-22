@@ -28,7 +28,9 @@ module nanomig ( input wire ce28,
    output [3:0]	 g,
    output [3:0]	 b,
    output	 hblank_o,
+   output [40-1:0] diw_o,         // TRX T344
    output	 vblank_o,
+   output [40:0]	 beam_o,       // TRX T344: the beam counter's mode as programmed (agnus_beamcounter.v)
    output	 lace_o,
    output	 field1_o,
    output	 spr_o,        // TRX T270 D11: Denise shows a sprite pixel here (aligned with r/g/b)
@@ -1655,9 +1657,11 @@ minimig minimig
 	.blue         (blue             ), // blue
 	.spr_o        (spr_o            ),
 	.hblank       (hbl              ),
+	.diw_o        (diw_o            ),
 	.vblank       (vbl              ),
 	.res          (res              ),
         .htotal       (htotal           ),
+        .beam_o       (beam_o           ),
         .ce_pix       (                 ),
 
 	//audio

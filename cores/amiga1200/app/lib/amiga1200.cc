@@ -174,9 +174,22 @@ static uint32_t am_stat(CoreCtx *c, uint8_t sel)
            ((uint32_t)c->io->rd(AM_STAT_VAL + 3) << 24);
 }
 
+// The picture window's spec (above): the machine's standard, and in a doubled mode (T344, STATUS b7) the PAL one, whose window is the whole buffer: the gateware places the picture then
+// (amiga_dbl.v) and answers the display window's registers with the PAL standard window.
+static bool g_win_ntsc, g_win_dbl;
+static void pick_window(void)
+{
+    picture_window = g_win_ntsc && !g_win_dbl ? picture_window_ntsc : picture_window_pal;
+}
+
 static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     static uint32_t last;
+    const bool dbl = (c->io->rd(AM_STATUS) & AM_ST_DBL) != 0;
+    if (dbl != g_win_dbl) {
+        g_win_dbl = dbl;
+        pick_window();
+    }
     o.more = engines_poll(c);
     uint32_t now = c->io->now_ms();
     if (c->started && !c->frozen && now - last >= 10000) {
@@ -220,7 +233,8 @@ static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
     const uint8_t v = c->io->rd(AM_CHIPSET_CFG);
     c->io->wr(AM_CHIPSET_CFG, (uint8_t)((v & ~AM_CHS_NTSC) | (ntsc ? AM_CHS_NTSC : 0)));
     picture_set_system(c, ntsc ? VID_SYS_NTSC60 : VID_SYS_PAL50);   // T316 P2: the HDMI moves only to a row of the Picture list (picture_rows: row 5 = 1280 x 1024 at 50 Hz)
-    picture_window = ntsc ? picture_window_ntsc : picture_window_pal;
+    g_win_ntsc = ntsc;
+    pick_window();
     return OPE_OK;
 }
 static const ArgSpec sysmode_arg[] = { ARG_INT("value", 0, 1) };

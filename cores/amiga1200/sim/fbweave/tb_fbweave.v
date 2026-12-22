@@ -18,7 +18,7 @@ module tb;
         .skip_x(9'd2), .skip_y(8'd2), .cols_w(7'd2), .lines(9'd6),
         .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(1'b1), .r(r), .g(g), .b(b), .spr(1'b1), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
         .enable(1'b1), .quiet(quiet), .wb_idx(wb_idx), .frame_start_tgl(fs), .frame_done_tgl(fd), .field_tgl(fld), .frames(frames), .overruns(overruns),
-        /*T270 D12, D13*/ .weave(1'b1), .mfix(1'b1), .a_mask(), .ui_clk(ui_clk), .ui_rst(1'b0), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(1'b1));
+        /*T270 D12, D13*/ .dbl(1'b0), .dbl_x(10'd0), .dbl_y(10'd0), .dbl_top(10'd0), .weave(1'b1), .mfix(1'b1), .a_mask(), .ui_clk(ui_clk), .ui_rst(1'b0), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(1'b1));
     reg [127:0] mem [0:3*16*16-1];
     integer i, errors = 0, nfs = 0, nfd = 0, nfld = 0, bad_addr = 0;
     initial for (i = 0; i < 3*16*16; i = i + 1) mem[i] = 128'd0;

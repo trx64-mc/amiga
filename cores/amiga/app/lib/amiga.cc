@@ -154,9 +154,27 @@ static uint32_t am_stat(CoreCtx *c, uint8_t sel)
            ((uint32_t)c->io->rd(AM_STAT_VAL + 3) << 24);
 }
 
+// The rows of the buffer the layer shows: all 540 in PAL and in a doubled mode (T344, STATUS b7: the gateware writes every row), else the 462 an NTSC frame writes (T316 Q2, op_sysmode)
+static const uint32_t NTSC_ROWS = 462;
+static bool g_ntsc, g_dbl;
+static void show_rows(CoreCtx *c)
+{
+    if (c->video) {
+        const uint32_t h = g_ntsc && !g_dbl ? NTSC_ROWS : c->desc->video.h;
+        if (c->video->view_h() != h) {
+            c->video->set_view(c->desc->video.w, h);
+        }
+    }
+}
+
 static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     static uint32_t last;
+    const bool dbl = (c->io->rd(AM_STATUS) & AM_ST_DBL) != 0;
+    if (dbl != g_dbl) {
+        g_dbl = dbl;
+        show_rows(c);
+    }
     o.more = engines_poll(c);
     uint32_t now = c->io->now_ms();
     if (c->started && !c->frozen && now - last >= 10000) {
@@ -196,7 +214,6 @@ static const ArgSpec mount_reset_arg[] = { ARG_PATH("path") };
 // vblank on lines 0..20, agnus_beamcounter.v) and a short field 241, so every NTSC frame writes window lines 0..230 at least: rows 0..461. The layer shows those
 // 462 rows, centred (Video::set_view); the rows below are never written in NTSC and stay off the screen.
 enum { SYSMODE_PAL = 0, SYSMODE_NTSC };
-static const uint32_t NTSC_ROWS = 462;
 static const char *const sysmode_names[] = { "PAL", "NTSC" };
 static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
 {
@@ -204,12 +221,8 @@ static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
     const uint8_t v = c->io->rd(AM_CHIPSET_CFG);
     c->io->wr(AM_CHIPSET_CFG, (uint8_t)((v & ~AM_CHS_NTSC) | (ntsc ? AM_CHS_NTSC : 0)));
     picture_set_system(c, ntsc ? VID_SYS_NTSC60 : VID_SYS_PAL50);   // T316 P2: the HDMI moves only to a row of the Picture list (picture_rows: row 5 = 1280 x 1024 at 50 Hz)
-    if (c->video) {
-        const uint32_t h = ntsc ? NTSC_ROWS : c->desc->video.h;
-        if (c->video->view_h() != h) {
-            c->video->set_view(c->desc->video.w, h);
-        }
-    }
+    g_ntsc = ntsc;
+    show_rows(c);
     return OPE_OK;
 }
 static const ArgSpec sysmode_arg[] = { ARG_INT("value", 0, 1) };

@@ -23,7 +23,7 @@ module tb_fbeq;
     amiga_fb #(.FB_BASE_W(W0), .BUF_STRIDE_W(BW)) dn (.skip_x(sx), .skip_y(sy), .cols_w(cw), .lines(ln_n),
         .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(ce28), .r(r8), .g(g8), .b(b8), .spr(1'b0), .hblank(hblank), .vblank(vblank), .lace(1'b0), .field1(1'b0),
         .enable(1'b1), .quiet(q_n), .wb_idx(wb_idx), .frame_start_tgl(fs_n), .frame_done_tgl(fd_n), .field_tgl(ft_n), .frames(fr_n), .overruns(ov_n),
-        /*T270 D12, D13*/ .weave(1'b1), .mfix(1'b1), .a_mask(), .ui_clk(ui_clk), .ui_rst(1'b0), .a_valid(av_n), .a_addr(aa_n), .a_data(ad_n), .a_ready(rdy_n));
+        /*T270 D12, D13*/ .dbl(1'b0), .dbl_x(10'd0), .dbl_y(10'd0), .dbl_top(10'd0), .weave(1'b1), .mfix(1'b1), .a_mask(), .ui_clk(ui_clk), .ui_rst(1'b0), .a_valid(av_n), .a_addr(aa_n), .a_data(ad_n), .a_ready(rdy_n));
     amiga_fb_old #(.FB_BASE_W(W0), .BUF_STRIDE_W(BW)) dold (.skip_x(sx), .skip_y(sy), .cols_w(cw), .lines(ln_n),
         .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(ce28), .r(r8), .g(g8), .b(b8), .hblank(hblank), .vblank(vblank), .lace(1'b0), .field1(1'b0),
         .enable(1'b1), .quiet(q_o), .wb_idx(wb_idx), .frame_start_tgl(fs_o), .frame_done_tgl(fd_o), .field_tgl(ft_o), .frames(fr_o), .overruns(ov_o),
@@ -33,7 +33,7 @@ module tb_fbeq;
     amiga_fb #(.FB_BASE_W(W0), .BUF_STRIDE_W(BW)) dn (
         .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(ce28), .r(r8[3:0]), .g(g8[3:0]), .b(b8[3:0]), .spr(1'b0), .hblank(hblank), .vblank(vblank), .lace(1'b0), .field1(1'b0),
         .enable(1'b1), .quiet(q_n), .wb_idx(wb_idx), .frame_start_tgl(fs_n), .frame_done_tgl(fd_n), .field_tgl(ft_n), .frames(fr_n), .overruns(ov_n),
-        /*T270 D12, D13*/ .weave(1'b1), .mfix(1'b1), .a_mask(), .ui_clk(ui_clk), .ui_rst(1'b0), .a_valid(av_n), .a_addr(aa_n), .a_data(ad_n), .a_ready(rdy_n));
+        /*T270 D12, D13*/ .dbl(1'b0), .dbl_x(10'd0), .dbl_y(10'd0), .dbl_top(10'd0), .weave(1'b1), .mfix(1'b1), .a_mask(), .ui_clk(ui_clk), .ui_rst(1'b0), .a_valid(av_n), .a_addr(aa_n), .a_data(ad_n), .a_ready(rdy_n));
     amiga_fb_old #(.FB_BASE_W(W0), .BUF_STRIDE_W(BW)) dold (
         .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(ce28), .r(r8[3:0]), .g(g8[3:0]), .b(b8[3:0]), .hblank(hblank), .vblank(vblank), .lace(1'b0), .field1(1'b0),
         .enable(1'b1), .quiet(q_o), .wb_idx(wb_idx), .frame_start_tgl(fs_o), .frame_done_tgl(fd_o), .field_tgl(ft_o), .frames(fr_o), .overruns(ov_o),

@@ -29,6 +29,7 @@
 #define AM_RTC_STAT     AM_OFS(DRV_rtc_rtc_stat_ADDR)
 #define AM_STATUS       AM_OFS(DRV_machine_status_ADDR)
 #define AM_ST_PAUSED    DRV_machine_status_paused_MASK
+#define AM_ST_DBL       DRV_machine_status_doubled_MASK        // T344: a doubled mode (DBLPAL, DBLNTSC, Multiscan)
 #define AM_FRAMES       AM_OFS(DRV_machine_frames_ADDR)         // 16 bit little endian, the core's frame counter (wraps)
 #define PX_NFRAMES      AM_OFS(DRV_pixel_nframes_ADDR)          // 16 bit little endian, the pixel layer's count of HDMI output frames (wraps)
 #define AM_STAT_SEL     AM_OFS(DRV_stat_stat_sel_ADDR)

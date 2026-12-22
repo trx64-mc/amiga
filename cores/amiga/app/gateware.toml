@@ -195,6 +195,10 @@ size = 0x0C
     name = "paused"
     shift = 6
     bits = 1
+    [[block.property.field]]
+    name = "doubled"
+    shift = 7
+    bits = 1
   [[block.property]]
   name = "frames"
   offset = 0x0A

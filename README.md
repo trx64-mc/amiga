@@ -28,6 +28,9 @@ first on the A1200. Both cores read the same files.
 - Settings (F5): Kickstart file, Chip / Slow / Fast RAM, Chipset, Floppy drives, Floppy write protect, Real-time clock, mouse sensitivity and
   acceleration, button map for port 2. Reset rows: `Reset Amiga`, `Reload Kickstart, Reset`.
 - Media: `.adf` into `DF0:` to `DF3:` (`Create blank ADF`), `.hdf` into `HD0:` to `HD2:`, or `Mount folder as HD0` to `HD2`.
+- `Create blank HDF` at an empty hard disk slot makes a formatted, bootable hard disk image. Type name and size, `work 250MB` (10 MB to 4095 MB); without a
+  size it gets 500 MB. Then mount it, and install Workbench on it.
+- Screen modes: PAL and NTSC, interlaced screens woven, and the doubled modes of the monitor drivers (DBLPAL, DBLNTSC, Multiscan) up to 720 x 540 pixels.
 
 ## Issues
 

@@ -45,7 +45,7 @@ module tb_madi;
     assign a_mask = 16'd0;
 `define NEWP
 `else
-`define NEWP , .weave(weave), .mfix(mfix), .a_mask(a_mask)
+`define NEWP , .dbl(1'b0), .dbl_x(10'd0), .dbl_y(10'd0), .dbl_top(10'd0), .weave(weave), .mfix(mfix), .a_mask(a_mask)
 `endif
     reg  [7:0] lfsr = 8'h5A;
     always @(posedge clk) lfsr <= {lfsr[6:0], lfsr[7] ^ lfsr[5] ^ lfsr[4] ^ lfsr[3]};

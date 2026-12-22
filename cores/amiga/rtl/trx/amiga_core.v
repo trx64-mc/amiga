@@ -188,6 +188,8 @@ module amiga_core #(
     // ---------------------------------------------------------------- the chipset
     wire ce28, clk7_en, clk7n_en; wire [1:0] phase;
     wire cpu_nrst, pwr_led, fdd_led, hdd_led, motor_led, motor_hd;
+    // T344: a doubled mode (DBLPAL, DBLNTSC, Multiscan) and amiga_fb's window in it (amiga_dbl.v); STATUS b7 tells the application
+    wire [40:0] beam; wire dbl; wire [9:0] dbl_x, dbl_y, dbl_top; wire [39:0] diw;
     wire hs, vs, cs; wire [3:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o, spr_w; wire [1:0] hires_o;
     wire [14:0] au_l, au_r;
     wire [15:0] ram_data; wire [23:1] ram_address; wire n_bhe, n_ble, n_we, n_oe, refresh;
@@ -219,7 +221,7 @@ module amiga_core #(
         .clk7_en(clk7_en), .clk7n_en(clk7n_en), .clk7_phase(phase), .cpu_nrst_out(cpu_nrst),
         .pwr_led(pwr_led), .fdd_led(fdd_led), .hdd_led(hdd_led), .motor_led(motor_led), .motor_hd(motor_hd),
         .hs(hs), .vs(vs), .cs(cs), .r(vr), .g(vg), .b(vb),
-        .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .spr_o(spr_w), .hires_o(hires_o),
+        .diw_o(diw), .beam_o(beam), .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .spr_o(spr_w), .hires_o(hires_o),
         .memory_config(mem_b), .fastram_config(fast_b[2:0]), .cpu_config(cpu_b[1:0]), .chipset_config(chs_b[5:0]),
         .floppy_config(flp_b[3:0]), .video_config(4'b0000), .turbo_config(3'b000), .ide_config(ide_b[5:0]),
         .audio_left(au_l), .audio_right(au_r),
@@ -254,9 +256,11 @@ module amiga_core #(
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask),
         .e_wdf_wren(e_wdf_wren), .e_rd_valid(e_rd_valid), .rd_data(c_rd_data));
 
+    amiga_dbl dblm (.clk(sys_clk), .ce28(ce28), .vblank(vbl_o), .varbeam(beam[40]), .htotal(beam[39:31]), .vtotal(beam[30:20]), .hbstop(beam[19:11]), .vbstop(beam[10:0]),
+        .diw(diw), .dbl(dbl), .dbl_x(dbl_x), .dbl_y(dbl_y), .dbl_top(dbl_top));
     amiga_fb #(.FB_BASE_W(BASE + 27'h0E80000 - 27'h0800000 + 27'h0000000), .BUF_STRIDE_W(27'h80000)) fb (
         .sys_clk(sys_clk), .sys_rst(sys_rst | hold), .ce28(ce28), .r(vr), .g(vg), .b(vb), .spr(spr_w),
-        .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .weave(lace_s[2]), .mfix(lace_s[3]), .enable(~video_off), .quiet(q_fb), .wb_idx(wb_b),
+        .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .dbl(dbl), .dbl_x(dbl_x), .dbl_y(dbl_y), .dbl_top(dbl_top), .weave(lace_s[2]), .mfix(lace_s[3]), .enable(~video_off), .quiet(q_fb), .wb_idx(wb_b),
         .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
         .ui_clk(ui_clk), .ui_rst(ui_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_mask(a_mask), .a_ready(a_ready));
 
@@ -315,7 +319,7 @@ module amiga_core #(
     always @(posedge sys_clk) begin dq <= {dq[1:0], dma_req_tgl}; if (dq[2] != dq[1]) dma_done_tgl <= ~dma_done_tgl; end
     assign dma_rdata = 8'h00;
 
-    assign status = {1'b0, paused, ~cpu_nrst, hdd_led, fdd_led, pwr_led, |phase | ce28, hold};
+    assign status = {dbl, paused, ~cpu_nrst, hdd_led, fdd_led, pwr_led, |phase | ce28, hold};
     assign running = ~hold;
     assign drv_led = motor_led;
     assign drv_hd = motor_hd;

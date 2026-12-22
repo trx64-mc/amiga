@@ -74,6 +74,7 @@ rtl          = [
   "rtl/trx/amiga_core.v",
   "rtl/trx/amiga_eport.v",
   "rtl/trx/amiga_fb.v",
+  "rtl/trx/amiga_dbl.v",
   "rtl/trx/amiga_input.v",
   "rtl/trx/amiga_mem.v",
   "rtl/trx/amiga_regs.v",

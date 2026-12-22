@@ -26,7 +26,7 @@ struct SparseFile { uint64_t size = 0; std::map<uint64_t, Bytes> blk; };
 
 struct SparseFs : CoreFs {
     std::map<std::string, SparseFile> files;
-    uint64_t room = 100ull << 30;
+    uint64_t room = 100ull << 30, cap = ~0ull;                         // cap: the file grows no further, and the write says nothing
     int writes = 0, fail_at = -1, syncs = 0;
     bool sync_ok = true, rw = true;
     struct F : CoreFile {
@@ -40,7 +40,7 @@ struct SparseFs : CoreFs {
             fs->writes++;
             CHECK(off % 512 == 0 && n == 512);
             f->blk[off / 512] = Bytes((const uint8_t *)p, (const uint8_t *)p + n);
-            if (off + n > f->size) f->size = off + n;
+            if (off + n > f->size) f->size = off + n < fs->cap ? off + n : fs->cap;
             return true;
         }
         bool sync() { fs->syncs++; return fs->sync_ok; }
@@ -65,7 +65,7 @@ struct SparseFs : CoreFs {
     bool remove(const char *p) { return files.erase(p) != 0; }
     CoreFile *open(const char *p, bool) { auto i = files.find(p); if (i == files.end()) return 0; F *f = new F; f->fs = this; f->f = &i->second; open_files++; return f; }
     void close(CoreFile *f) { delete static_cast<F *>(f); open_files--; }
-    bool free_bytes(const char *, uint64_t *out) { *out = room; return true; }
+    bool free_bytes(const char *p, uint64_t *out) { uint64_t s; bool d; if (!stat(p, &s, &d) || !d) return false; *out = room; return true; }   // the board's FileManager knows no path that is not there
 };
 
 static uint32_t be(const Bytes &b, int l) { const uint8_t *p = &b[(size_t)l * 4]; return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
@@ -187,6 +187,11 @@ int main(void)
         CHECK(create(r, "/usb0/hd/y 20MB", &res) != 0); CHECK(strstr(res.msg, "free") != 0); CHECK_EQ(fs.writes, w); CHECK_EQ(fs.files.size(), 2u);
     }
     // ---- every write that fails, and the sync: no file is left (the control of S4: without a failure there is one, above)
+    {   // a full medium the free space did not tell: the write past the end stops short
+        CoreRig r(&THE_DESC); SparseFs fs; r.c.fs = &fs; fs.cap = 30u << 20;
+        OpResult res;
+        CHECK(create(r, "/usb0/hd/z 40MB", &res) != 0); CHECK(fs.files.empty()); CHECK_EQ(fs.open_files, 0);
+    }
     for (int k = 0; k < 14; k++) {
         CoreRig r(&THE_DESC); SparseFs fs; r.c.fs = &fs;
         OpResult res;

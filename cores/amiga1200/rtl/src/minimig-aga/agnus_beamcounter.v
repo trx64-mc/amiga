@@ -53,7 +53,8 @@ module agnus_beamcounter
 	output reg        vbl_int,        // vertical interrupt request (for Paula)
 	output      [8:0] htotal_out,     // video line length
 	output            harddis_out,
-	output            varbeamen_out
+	output            varbeamen_out,
+	output     [40:0] beam_o          // TRX T344: the mode as programmed, {varbeam, htotal[8:0], vtotal[10:0], hbstop[8:0], vbstop[10:0]} (amiga_dbl.v)
 );
 
 //register names and adresses		
@@ -235,6 +236,7 @@ wire [10:0] vbstop  = varvben  && varbeamen ? vbstop_reg  : pal ? VBSTOP_PAL_VAL
 assign htotal_out    = htotal;
 assign harddis_out   = harddis || varbeamen || varvben;
 assign varbeamen_out = varbeamen;
+assign beam_o        = {varbeamen, htotal, vtotal, hbstop, vbstop};
 
 
 //--------------------------------------------------------------------------------------//

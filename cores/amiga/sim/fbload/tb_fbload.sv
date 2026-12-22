@@ -107,7 +107,7 @@ module tb_fbload #(
         .sys_clk(sys_clk), .sys_rst(sys_rst), .ce28(ce28), .r(pr), .g(pg), .b(pb),
         .hblank(hblank), .vblank(vblank), .spr(1'b0), .lace(1'b0), .field1(1'b0), .enable(1'b1), .quiet(), .wb_idx(wb_idx),
         .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
-        /*T270 D12, D13*/ .weave(1'b1), .mfix(1'b1), .a_mask(a_mask), .ui_clk(ui_clk), .ui_rst(dd_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));
+        /*T270 D12, D13*/ .dbl(1'b0), .dbl_x(10'd0), .dbl_y(10'd0), .dbl_top(10'd0), .weave(1'b1), .mfix(1'b1), .a_mask(a_mask), .ui_clk(ui_clk), .ui_rst(dd_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));
     // the application's buffer rotation (amiga_regs pick: the next of three)
     reg fs_d = 1'b0;
     always @(posedge sys_clk) begin fs_d <= fs_tgl; if (fs_tgl != fs_d) wb_idx <= (wb_idx == 2'd2) ? 2'd0 : wb_idx + 2'd1; end

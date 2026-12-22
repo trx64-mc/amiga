@@ -246,6 +246,7 @@ module minimig
 	output	      field1,
 	output	      lace,
 	output	      hblank,
+	output [40-1:0] diw_o,    // TRX T344: the display window as the register writes set it, {vdiwstop, vdiwstrt, hdiwstop, hdiwstrt}
 	output	      vblank,
 	output [7:0]  red,
 	output [7:0]  green,
@@ -254,6 +255,7 @@ module minimig
 	output	      ce_pix,
 	output [1:0]  res,
 	output [8:0]  htotal, //video line length (140ns units)
+	output [40:0] beam_o, // TRX T344: the mode as programmed (agnus_beamcounter.v)
 
 	//audio
 	output [14:0] ldata, // left DAC data
@@ -330,6 +332,29 @@ wire        cpu_lwr;				//cpu low byte write enable
 
 //register address bus
 wire  [8:1] reg_address; 		//main register address bus
+
+// TRX T344 (as the A1200 copy, T97 5.10): the display window, snooped from the register bus the way agnus_bitplanedma.v decodes it
+// (CPU and copper writes both arrive on reg_address / custom_data_in); read by amiga_dbl.v only, so it must not touch the chipset.
+reg [10:0] w_vstrt, w_vstop;
+reg  [8:0] w_hstrt, w_hstop;
+wire       w_ecs = |chipset_config[4:3];
+always @(posedge clk) if (ce28 && clk7_en) begin
+	if (reg_address == 8'h47) begin                          // DIWSTRT $08E
+		w_vstrt <= {3'b000, custom_data_in[15:8]};
+		w_hstrt <= {1'b0, custom_data_in[7:0]};
+	end else if (reg_address == 8'hF2 && w_ecs) begin        // DIWHIGH $1E4
+		w_vstrt[10:8] <= custom_data_in[2:0];
+		w_hstrt[8]    <= custom_data_in[5];
+	end
+	if (reg_address == 8'h48) begin                          // DIWSTOP $090
+		w_vstop <= {2'b00, ~custom_data_in[15], custom_data_in[15:8]};
+		w_hstop <= {1'b1, custom_data_in[7:0]};
+	end else if (reg_address == 8'hF2 && w_ecs) begin
+		w_vstop[10:8] <= custom_data_in[10:8];
+		w_hstop[8]    <= custom_data_in[13];
+	end
+end
+assign diw_o = {w_vstop, w_vstrt, w_hstop, w_hstrt};
 
 //rest of local signals
 wire        cpu_custom;
@@ -474,6 +499,7 @@ agnus AGNUS1
 	.htotal(htotal),
 	.harddis(harddis),
 	.varbeamen(varbeamen),
+	.beam_o(beam_o),
 	.int3(int3),
 	.audio_dmal(audio_dmal),
 	.audio_dmas(audio_dmas),

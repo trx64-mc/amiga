@@ -191,10 +191,15 @@ static int nh_begin(CoreCtx *c, const char *path, OpOut &o)
         snprintf(o.msg, o.msglen, "The name is too long.");
         return OPE_FAILED;
     }
+    char dir[260];                                                     // the folder, not the file: the medium answers only for what is there
+    snprintf(dir, sizeof(dir), "%s", dl ? path : c->media_dir);
+    if (dl) {
+        dir[dl > 1 ? dl - 1 : 1] = 0;
+    }
     memcpy(target, path, (size_t)dl);
     strcpy(target + dl, name);
     uint64_t room;
-    const char *where = dl ? target : c->media_dir;
+    const char *where = dir;
     if (where[0] && c->fs->free_bytes(where, &room) && room < (uint64_t)g_nh.l.bytes + 65536u) {
         snprintf(o.msg, o.msglen, "Not enough free space: %uMB are needed, %uMB are free.", (unsigned)mb, (unsigned)(room / NH_MB));
         return OPE_FAILED;
@@ -237,6 +242,10 @@ static int nh_step(OpOut &o)
             return -1;
         }
         return 0;
+    }
+    if (!g_nh.meta && g_nh.f->size() < g_nh.l.bytes) {                 // FatFs stops a seek short on a full medium
+        nh_fail(o, "the medium is full");
+        return -1;
     }
     const uint32_t n = nh_meta_blocks(g_nh.l);
     for (uint32_t i = 0; i < NH_STEP_BLOCKS && g_nh.meta < n; i++, g_nh.meta++) {

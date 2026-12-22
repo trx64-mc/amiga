@@ -107,7 +107,7 @@ module amiga_core #(
     wire [3:0] mb_tag, r_mbtag;                       // T317 H2: the hard disk request's tag, and the tag of the DONE that answered it
     wire [10:0] r_padw; wire [1:0] r_padm; wire cd32p2;   // T225: the USB pad for game port 2
     wire [7:0] r_rkd; wire r_rkt, rk_room;            // T141: raw key events of the application into amiga_input
-    wire [39:0] diw; wire [32:0] r_fbwin;           // T97 5.10: the display window out of Agnus, the crop window the application writes
+    wire dbl; wire [39:0] diw; wire [32:0] r_fbwin;           // T97 5.10: the display window out of Agnus, the crop window the application writes
 
     amiga_regs #(.FB_BUFS(FB_BUFS), .FB_BYTE0(32'h04000000), .FB_SHIFT(21), .HDF_SECT(HDF_SECT)) regs (   // T136 D3
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(cw_ack),
@@ -122,7 +122,7 @@ module amiga_core #(
         .stat_sel(r_statsel), .stat_val(stat_val), .cfg_tgl(r_cfgtgl),
         .mb_req_tgl(mb_tgl), .mb_req_we(mb_we), .mb_req_drv(mb_drv), .mb_req_lba(mb_lba), .mb_req_tag(mb_tag),
         .dlog_empty(dlog_empty), .dlog_head(dlog_head), .dlog_ovf(dlog_ovf), .dlog_pop(dlog_pop), .wb_idx(r_wb),
-        .diw(diw), .fbwin(r_fbwin));
+        .diw(dbl ? {11'h12C, 11'h02C, 9'h1C1, 9'h081} : diw), .fbwin(r_fbwin));     // T344 D4: amiga_dbl.v places the window of a doubled mode; the application's crop service sees the PAL standard window and keeps the full picture
 
     // configuration into sys_clk: one copy of everything at the commit toggle (cfg_tgl), taken after the toggle has crossed;
     // the values were written before the toggle, so they are stable (no wide ASYNC_REG vectors: those pack into slices)
@@ -191,6 +191,8 @@ module amiga_core #(
     // ---------------------------------------------------------------- the chipset
     wire ce28, clk7_en, clk7n_en; wire [1:0] phase;
     wire cpu_nrst, pwr_led, fdd_led, hdd_led, motor_led, motor_hd;
+    // T344: a doubled mode (DBLPAL, DBLNTSC, Multiscan) and amiga_fb's window in it (amiga_dbl.v); STATUS b7 tells the application
+    wire [40:0] beam; wire [9:0] dbl_x, dbl_y, dbl_top;
     wire hs, vs, cs; wire [7:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o, spr_w; wire [1:0] hires_o;
     wire [14:0] au_l, au_r;
     wire [15:0] ram_data; wire [23:1] ram_address; wire n_bhe, n_ble, n_we, n_oe, refresh;
@@ -229,7 +231,7 @@ module amiga_core #(
         .clk7_en(clk7_en), .clk7n_en(clk7n_en), .clk7_phase(phase), .cpu_nrst_out(cpu_nrst),
         .pwr_led(pwr_led), .fdd_led(fdd_led), .hdd_led(hdd_led), .motor_led(motor_led), .motor_hd(motor_hd),
         .hs(hs), .vs(vs), .cs(cs), .r(vr), .g(vg), .b(vb),
-        .diw_o(diw), .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .spr_o(spr_w), .hires_o(hires_o),
+        .diw_o(diw), .beam_o(beam), .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .spr_o(spr_w), .hires_o(hires_o),
         .memory_config(mem_nm), .fastram_config(fast_b[2:0]), .cpu_config(cpu_b[1:0]), .chipset_config(chs_b[5:0]),
         .floppy_config(flp_b[3:0]), .video_config(4'b0000), .turbo_config(3'b000), .ide_config(ide_b[5:0]),
         .audio_left(au_l), .audio_right(au_r),
@@ -266,9 +268,11 @@ module amiga_core #(
 
     // T136 D3: 32 bits per pixel, 3 x 720 x 540 x 4 bytes do not fit the window's 3 MB at +0xD00000: the buffers are at DDR2
     // 0x4000000, 2 MB apart (outside the window, which ends at 0x1FFFFFF; a power of two, amiga_regs takes the buffer from the address bits)
+    amiga_dbl dblm (.clk(sys_clk), .ce28(ce28), .vblank(vbl_o), .varbeam(beam[40]), .htotal(beam[39:31]), .vtotal(beam[30:20]), .hbstop(beam[19:11]), .vbstop(beam[10:0]),
+        .diw(diw), .dbl(dbl), .dbl_x(dbl_x), .dbl_y(dbl_y), .dbl_top(dbl_top));
     amiga_fb #(.FB_BASE_W(27'h2000000), .BUF_STRIDE_W(27'h100000)) fb (
         .sys_clk(sys_clk), .sys_rst(sys_rst | hold), .ce28(ce28), .r(vr), .g(vg), .b(vb), .spr(spr_w),
-        .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .weave(lace_s[2]), .mfix(lace_s[3]), .enable(~video_off), .quiet(q_fb), .wb_idx(wb_b),
+        .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .dbl(dbl), .dbl_x(dbl_x), .dbl_y(dbl_y), .dbl_top(dbl_top), .weave(lace_s[2]), .mfix(lace_s[3]), .enable(~video_off), .quiet(q_fb), .wb_idx(wb_b),
         .skip_x(win_b[8:0]), .skip_y(win_b[16:9]), .cols_w(win_b[23:17]), .lines(win_b[32:24]),
         .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
         .ui_clk(ui_clk), .ui_rst(ui_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_mask(a_mask), .a_ready(a_ready));
@@ -328,7 +332,7 @@ module amiga_core #(
     always @(posedge sys_clk) begin dq <= {dq[1:0], dma_req_tgl}; if (dq[2] != dq[1]) dma_done_tgl <= ~dma_done_tgl; end
     assign dma_rdata = 8'h00;
 
-    assign status = {1'b0, paused, ~cpu_nrst, hdd_led, fdd_led, pwr_led, |phase | ce28, hold};
+    assign status = {dbl, paused, ~cpu_nrst, hdd_led, fdd_led, pwr_led, |phase | ce28, hold};
     assign running = ~hold;
     assign drv_led = motor_led;
     assign drv_hd = motor_hd;

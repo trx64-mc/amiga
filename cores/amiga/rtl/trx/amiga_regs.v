@@ -17,7 +17,7 @@
 //   0A7 JOY_CFG (T157: b0 = 1 swaps the host's joystick ports 1 and 2 before the Amiga's two ports; written at once, no commit)
 //   0A5 FLOPPY_CFG ([0] fast, [1] write protect all, [3:2] number of drives - 1)   0A6 IDE_CFG (0x21 = IDE on)
 //   0A8 STATUS (R) b0 hold b1 running b2 power LED b3 floppy LED b4 hard disk LED b5 CPU reset out
-//                         b6 PAUSED (Freeze: the machine is held, every DDR2 access it began is done)
+//                         b6 PAUSED (Freeze: the machine is held, every DDR2 access it began is done)   b7 a doubled mode (T344, amiga_dbl.v)
 //   0AA-0AB FRAMES (R, 16 bit)   0AC FB_LATEST (R) b7 valid, b1:0 buffer   0AD FB_SHOWN (R)   0AE FB_WRITING (R)
 //   0AF FRAME_SEQ (R, 8 bit)      0B0-0B1 FB_OVERRUNS (R)   0B2 LACE_CFG (T270 D12: b0 weave, b1 motion fix; written at once, no commit; reset 3)
 //   0B8 STAT_SEL (RW, 0 reads, 1 misses, 2 writes, 3 prefetches, 4 stall clocks, 5 stall info, 6 longest wait, 7 longest tick gap,

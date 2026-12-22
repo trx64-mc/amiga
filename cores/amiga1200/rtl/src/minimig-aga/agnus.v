@@ -86,6 +86,7 @@ module agnus
 	output  [8:0] htotal,          // video line length
 	output        harddis,
 	output        varbeamen,
+	output [40:0] beam_o,          // TRX T344: agnus_beamcounter.v
 	output        int3,            // blitter finished interrupt (to Paula)
 	input   [3:0] audio_dmal,      // audio dma data transfer request (from Paula)
 	input   [3:0] audio_dmas,      // audio dma location pointer restart (from Paula)
@@ -486,7 +487,8 @@ agnus_beamcounter  bc1
 	.vbl_int(vbl_int),
 	.htotal_out(htotal),
 	.harddis_out(harddis),
-	.varbeamen_out(varbeamen)
+	.varbeamen_out(varbeamen),
+	.beam_o(beam_o)
 );
 
 //horizontal strobe for Denise
