@@ -98,24 +98,7 @@ static const SectorMediaSpec hard_disks = {
 };
 static const RawKeySpec rawkeys = { AM_RAWKEY, amk_hid, (uint8_t)sizeof(amk_hid), amk_mod, AMK_CAPS_USAGE, AMK_CAPS_CODE };   // T141
 static const MouseSinkSpec mouse = { AM_MOUSE_DX, AM_MOUSE_DY, AM_MOUSE_BTN, 4000, 127, 2, MOUSE_COUNTERS };
-// The picture window (fbwin.h): the full frame (the defaults below) centred on the middle of the display window the chipset has, smaller and still centred where it does not fit. 2 hires pixels per lores unit, origin 182, and 27 lines are what
-// cores/amiga/sim/run_fbwin.sh measured on the stripes picture (PAL); the stream holds 753 pixels and 286 lines after its blanking (the short PAL frame:
-// 312 lines, 26 blanked); the defaults are the fixed window of amiga_fb (36, 10, 90 words, 270 lines).
-static const FbWinSpec picture_window_pal = {
-    AM_FEAT, AM_FEAT_FBWIN, AM_CTRL, AM_VIDEO_OFF, AM_DIW_H, AM_DIW_V, AM_FB_SKIP_X, AM_FB_SKIP_Y, AM_FB_COLS, AM_FB_LINES,
-    2, 182, 27, 753, 286, 36, 10, 90, 270, 100, 60, 1000, 2000,
-};
-// T316 P1, NTSC: the beam counter blanks vpos 0..20 instead of 0..25 (agnus_beamcounter.v: vbl = vpos <= vbstop, VBSTOP_NTSC_VAL 20, VBSTOP_PAL_VAL 25; the
-// horizontal timing is the same), so the stream starts 5 lines earlier: origin 22. The short NTSC frame has 241 lines after its blanking (262 - 21), and
-// the largest window is the 231 lines from line 10 (lines 10..240) that every NTSC frame writes, as the A500's 462 rows (tb_fbntsc.sv): no window reaches
-// a line an NTSC frame does not write, so no row of an earlier frame stays on the screen.
-static const FbWinSpec picture_window_ntsc = {
-    AM_FEAT, AM_FEAT_FBWIN, AM_CTRL, AM_VIDEO_OFF, AM_DIW_H, AM_DIW_V, AM_FB_SKIP_X, AM_FB_SKIP_Y, AM_FB_COLS, AM_FB_LINES,
-    2, 182, 22, 753, 241, 36, 10, 90, 231, 100, 60, 1000, 2000,
-};
-// The spec the core hands (CoreDesc::fbwin): fbwin_poll reads *desc->fbwin at every call (the SDK's coreapp/src/fbwin.cc), so the reset row System Mode
-// (op_sysmode) switches it between the two above.
-static FbWinSpec picture_window = picture_window_pal;
+// T346: the crop window does not follow the display window (CoreDesc::fbwin is null): the frame writer keeps the window of the power-up, as the A500's. Which rows of it are shown: show_rows.
 
 static const OpBind df0[] = { B_INT("slot", 0) }, df1[] = { B_INT("slot", 1) }, df2[] = { B_INT("slot", 2) }, df3[] = { B_INT("slot", 3) };
 static const OpBind hd0[] = { B_INT("unit", 0) }, hd1[] = { B_INT("unit", 1) }, hd2[] = { B_INT("unit", 2) };
@@ -174,22 +157,63 @@ static uint32_t am_stat(CoreCtx *c, uint8_t sel)
            ((uint32_t)c->io->rd(AM_STAT_VAL + 3) << 24);
 }
 
-// The picture window's spec (above): the machine's standard, and in a doubled mode (T344, STATUS b7) the PAL one, whose window is the whole buffer: the gateware places the picture then
-// (amiga_dbl.v) and answers the display window's registers with the PAL standard window.
-static bool g_win_ntsc, g_win_dbl;
-static void pick_window(void)
+// ---- the rows of the buffer the layer shows (T346) ------------------------------------------------------------------------------------------------------
+// The frame writer's window has one place (720 x 270 lines from line 37 of the frame in PAL, 32 in NTSC), every line in two rows; the layer shows the top `h` rows of it, centred on the screen. A
+// screen of full height (256 lines from line 44) is in the middle of all 540 rows. A low one (200 lines, as every NTSC screen; AmigaVision) would stand at the top: then only the 428 rows it is
+// in the middle of are shown (lines 37..250). There are these two places only, and the other one is taken when the display window has asked for it for LOW_LOOKS looks in a row, so a part
+// of a demo with another window does not move the picture. An NTSC frame has 462 rows and one place; a doubled mode (T344, STATUS b7) all 540: the gateware places the picture.
+static const uint32_t NTSC_ROWS = 462, LOW_ROWS = 428;
+static const uint32_t LOW_END = 251;                 // the line after the last one of LOW_ROWS
+static const uint32_t LOOK_MS = 100;
+static const uint8_t LOW_LOOKS = 30;                 // three seconds
+static bool g_ntsc, g_dbl, g_low;
+static uint8_t g_low_n;
+static uint32_t g_look;
+static void show_rows(CoreCtx *c)
 {
-    picture_window = g_win_ntsc && !g_win_dbl ? picture_window_ntsc : picture_window_pal;
+    if (c->video) {
+        const uint32_t h = g_dbl ? c->desc->video.h : g_ntsc ? NTSC_ROWS : g_low ? LOW_ROWS : c->desc->video.h;
+        if (c->video->view_h() != h) {
+            c->video->set_view(c->desc->video.w, h);
+        }
+    }
+}
+
+static uint32_t diw_v(CoreCtx *c)
+{
+    return (uint32_t)c->io->rd(AM_DIW_V) | (uint32_t)c->io->rd(AM_DIW_V + 1) << 8 | (uint32_t)c->io->rd(AM_DIW_V + 2) << 16 | (uint32_t)c->io->rd(AM_DIW_V + 3) << 24;
+}
+
+static void look_rows(CoreCtx *c)
+{
+    const bool dbl = (c->io->rd(AM_STATUS) & AM_ST_DBL) != 0;
+    if (dbl != g_dbl) {
+        g_dbl = dbl;
+        show_rows(c);
+    }
+    const uint32_t now = c->io->now_ms();
+    if (g_ntsc || g_dbl || now - g_look < LOOK_MS) {
+        return;
+    }
+    g_look = now;
+    const uint32_t v = diw_v(c), start = v & 0xFFFF, stop = v >> 16;
+    if (v != diw_v(c) || stop <= start) {            // it changed while it was read, or there is none: no look
+        return;
+    }
+    const bool low = stop <= LOW_END;
+    if (low == g_low) {
+        g_low_n = 0;
+    } else if (++g_low_n >= LOW_LOOKS) {
+        g_low = low;
+        g_low_n = 0;
+        show_rows(c);
+    }
 }
 
 static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     static uint32_t last;
-    const bool dbl = (c->io->rd(AM_STATUS) & AM_ST_DBL) != 0;
-    if (dbl != g_win_dbl) {
-        g_win_dbl = dbl;
-        pick_window();
-    }
+    look_rows(c);
     o.more = engines_poll(c);
     uint32_t now = c->io->now_ms();
     if (c->started && !c->frozen && now - last >= 10000) {
@@ -224,7 +248,7 @@ static const ArgSpec mount_reset_arg[] = { ARG_PATH("path") };
 // ---- T316 P1: the machine's video standard ---------------------------------------------------------------------------------------------------------
 // minimig.v takes CHIPSET_CFG b1 (ntsc) only while the machine is in reset. The row is a reset row after the Chipset row: at a start and a cold reset the Chipset
 // row commits CHIPSET_CFG first (regset_commit writes the whole byte, b1 as 0), then this operation sets b1 in the byte the register holds. The Picture's family
-// follows the standard (picture_set_system), as pet.set_hz, and so does the picture window's spec (picture_window_pal / _ntsc: origin, stream, largest window).
+// follows the standard (picture_set_system), as pet.set_hz, and so do the rows the layer shows (show_rows).
 enum { SYSMODE_PAL = 0, SYSMODE_NTSC };
 static const char *const sysmode_names[] = { "PAL", "NTSC" };
 static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
@@ -233,8 +257,8 @@ static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
     const uint8_t v = c->io->rd(AM_CHIPSET_CFG);
     c->io->wr(AM_CHIPSET_CFG, (uint8_t)((v & ~AM_CHS_NTSC) | (ntsc ? AM_CHS_NTSC : 0)));
     picture_set_system(c, ntsc ? VID_SYS_NTSC60 : VID_SYS_PAL50);   // T316 P2: the HDMI moves only to a row of the Picture list (picture_rows: row 5 = 1280 x 1024 at 50 Hz)
-    g_win_ntsc = ntsc;
-    pick_window();
+    g_ntsc = ntsc;
+    show_rows(c);
     return OPE_OK;
 }
 static const ArgSpec sysmode_arg[] = { ARG_INT("value", 0, 1) };
@@ -460,7 +484,6 @@ static CoreDesc make(int v)
     d.pad = &pad2_spec;                        // T225
     d.rawkeys = a.usbkeys ? &rawkeys : 0;
     d.hotkeys = &hk_amiga;                     // T181: the default hotkey map (hk_defaults.h)
-    d.fbwin = a.fbwin ? &picture_window : 0;
     d.picture_rows = 0x0FE7;                   // T316 D2: the Picture list offers every row of host/hdmi_modes_amiga.vh of the stage (0-2, 5 = 1280 x 1024 at 50 Hz, 6-11), the screen's marked
     return d;
 }

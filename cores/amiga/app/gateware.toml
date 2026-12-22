@@ -269,6 +269,24 @@ size = 0x08
   width = 32
   dir = "r"
 
+# 0C0-0C7 the display window as the chipset holds it (T346): the application tells a full screen from a low one by it
+[[block]]
+name = "am_diw"
+module = "amiga_regs"
+owner = "core"
+address = 0x101A00C0
+size = 0x08
+  [[block.property]]
+  name = "diw_h"
+  offset = 0x00
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "diw_v"
+  offset = 0x04
+  width = 32
+  dir = "r"
+
 # 0E0-0E3: the real-time clock of amiga_rtc.v. rtc_val is a nibble, rtc_idx commits it (0-12 register S1..W, 14 loader hold, 15 zero the second and set loaded)
 [[block]]
 name = "am_rtc"

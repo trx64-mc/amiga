@@ -60,16 +60,12 @@ static std::vector<std::string> outside(const CoreDesc *desc, const Decode &dec,
     fs.put("/usb0/a.adf", blob(AM_ADF_SIZE, 3));
     fs.put("/usb0/h.hdf", blob(64 * 512, 5));
     AmigaRig r(&fs, desc);
-    r.io.regs[AM_FEAT] = desc->fbwin ? (AM_FEAT_FBWIN | 1) : 0;                // what the two gateware builds report (A500: bytes, no window registers)
+    r.io.regs[AM_FEAT] = AM_FEAT_FBWIN | 1;                                    // what the gateware reports
     engines_of(&r.c);
     Video vid(desc->video, &r.px, &r.io);
     r.c.video = &vid;
     vid.init();
     vid.show();
-    if (desc->fbwin) {                                                         // a display window that is not the standard one: the crop window moves
-        uint32_t h = 0x91u | (0x1A1u << 16), v = 0x2Cu | (0x12Cu << 16);
-        for (int i = 0; i < 4; i++) { r.io.regs[AM_DIW_H + i] = (uint8_t)(h >> (8 * i)); r.io.regs[AM_DIW_V + i] = (uint8_t)(v >> (8 * i)); }
-    }
     boot_apply_settings(&r.c, true);
     desc->init(&r.c, 0, 0);
     desc->release(&r.c, 0, 0);
@@ -90,7 +86,6 @@ static std::vector<std::string> outside(const CoreDesc *desc, const Decode &dec,
     mouse_sink_pace(&r.c);
     for (int i = 0; i < 40; i++) {
         r.io.delay_ms(100);
-        fbwin_poll(&r.c);
         OpResult pr;
         ops_call(&r.c, "media.poll", 0, 0, &pr);
     }
@@ -202,28 +197,10 @@ static bool family_is(int sys)
     return video_unpack(video_current, &s, &h) && s == sys && video_row_sys(g_gw_row) == sys;   // the application's family and the row the host was given
 }
 
-// T316 P1, a core with a picture window (fbwin.h; the A1200): its spec follows the standard. NTSC: origin 22 (the beam counter blanks 5 lines fewer:
-// agnus_beamcounter.v VBSTOP_NTSC_VAL 20, VBSTOP_PAL_VAL 25), and the standard display window (DIWSTRT 0x2C81, DIWSTOP 0xF4C1 in NTSC, 0x2CC1 in PAL) gives a
-// window centred on it that ends inside the lines every frame of the standard writes (NTSC 241 after the blanking, PAL 286). PAL is the window test_fbwin.cc
-// knows (10, 270 lines).
-static void fbwin_std_check(const CoreDesc *desc, bool ntsc)
-{
-    if (!desc->fbwin) return;
-    const FbWinSpec &s = *desc->fbwin;
-    CHECK_EQ(s.y_origin, ntsc ? 22 : 27);
-    const int vs = 0x2C, ve = ntsc ? 0xF4 : 0x12C;
-    FbWin w;
-    CHECK(fbwin_compute(s, desc->video.w, desc->video.h / 2, 0x81, 0x1C1, (uint32_t)vs, (uint32_t)ve, &w));
-    CHECK_EQ(2 * w.skip_y + w.lines, (vs - s.y_origin) + (ve - s.y_origin));     // centred on the display window
-    CHECK(w.skip_y + w.lines <= (ntsc ? 241 : 286));
-    CHECK_EQ(w.skip_y, ntsc ? 7 : 10);
-    CHECK_EQ(w.lines, ntsc ? 230 : 270);
-}
-
 // S2 and D6: without a stored value the host's System decides where it names PAL 50 Hz or NTSC 60 Hz (HostCfgLayer and settings_start, the board's functions); no host.cfg
 // and the host values the Amiga has no machine for (PAL 60 Hz, NTSC 50 Hz) give PAL, the standard the core has always run. S1: a change takes effect at the next reset (the
 // steps of boot_cold_reset: hold, the reset rows, release); the Chipset bits stay; the Picture's family follows. ntsc_rows (T316 Q2): the rows the layer shows in NTSC (the
-// A500's fixed window: 462 of 540), 0 = the view is not the operation's (the A1200's picture window follows the display window, fbwin_std_check).
+// fixed window of the frame writer: 462 of 540).
 static void sysmode_case(const CoreDesc *desc, uint32_t ntsc_rows)
 {
     const std::string cfg = "/sd/cores/amiga.cfg";
@@ -252,10 +229,18 @@ static void sysmode_case(const CoreDesc *desc, uint32_t ntsc_rows)
         CHECK_EQ(r.io.regs[AM_CHIPSET_CFG] & AM_CHS_NTSC, k.b1);
         CHECK_EQ(r.io.regs[AM_CHIPSET_CFG] & (uint8_t)~AM_CHS_NTSC, desc->settings[ch].bind->bytes[desc->settings[ch].def]);
         CHECK(family_is(k.b1 ? VID_SYS_NTSC60 : VID_SYS_PAL50));
-        fbwin_std_check(desc, k.b1 != 0);
         if (ntsc_rows) {
             CHECK_EQ(vid.view_w(), desc->video.w);
             CHECK_EQ(vid.view_h(), k.b1 ? ntsc_rows : desc->video.h);
+            if (k.b1) {                                                                // T344: a doubled mode writes every row, also on an NTSC machine; back to 462 when it ends
+                OpResult pr;
+                r.io.regs[AM_STATUS] |= AM_ST_DBL;
+                ops_call(&r.c, "amiga.poll", 0, 0, &pr);
+                CHECK_EQ(vid.view_h(), desc->video.h);
+                r.io.regs[AM_STATUS] &= (uint8_t)~AM_ST_DBL;
+                ops_call(&r.c, "amiga.poll", 0, 0, &pr);
+                CHECK_EQ(vid.view_h(), ntsc_rows);
+            }
         }
     }
     {
@@ -276,7 +261,6 @@ static void sysmode_case(const CoreDesc *desc, uint32_t ntsc_rows)
         desc->release(&r.c, 0, 0);
         CHECK_EQ(r.io.regs[AM_CHIPSET_CFG], AM_CHS_ECS | AM_CHS_NTSC);
         CHECK(family_is(VID_SYS_NTSC60));
-        fbwin_std_check(desc, true);
         if (ntsc_rows) CHECK_EQ(vid.view_h(), ntsc_rows);
         OpResult res;
         memset(&res, 0, sizeof(res));
@@ -285,13 +269,11 @@ static void sysmode_case(const CoreDesc *desc, uint32_t ntsc_rows)
         CHECK_EQ(r.st->value(i), 0);
         CHECK_EQ(r.io.regs[AM_CHIPSET_CFG], AM_CHS_ECS | AM_CHS_NTSC);
         CHECK(family_is(VID_SYS_NTSC60));
-        fbwin_std_check(desc, true);
         desc->init(&r.c, 0, 0);                                                         // the cold reset: hold, the reset rows, release
         boot_apply_settings(&r.c, false);
         desc->release(&r.c, 0, 0);
         CHECK_EQ(r.io.regs[AM_CHIPSET_CFG], AM_CHS_ECS);
         CHECK(family_is(VID_SYS_PAL50));
-        fbwin_std_check(desc, false);
         if (ntsc_rows) CHECK_EQ(vid.view_h(), desc->video.h);
         r.st->set(i, 1);
         desc->init(&r.c, 0, 0);
@@ -299,7 +281,6 @@ static void sysmode_case(const CoreDesc *desc, uint32_t ntsc_rows)
         desc->release(&r.c, 0, 0);
         CHECK_EQ(r.io.regs[AM_CHIPSET_CFG], AM_CHS_ECS | AM_CHS_NTSC);
         CHECK(family_is(VID_SYS_NTSC60));
-        fbwin_std_check(desc, true);
         if (ntsc_rows) CHECK_EQ(vid.view_h(), ntsc_rows);
     }
 }
@@ -308,7 +289,7 @@ int main()
 {
     mount_reset_case(&amiga1200_desc);
     rtc_case(&amiga1200_desc);
-    sysmode_case(&amiga1200_desc, 0);
+    sysmode_case(&amiga1200_desc, 462);
     Decode dec = read_decode(COREAPP_DIR "/../cores/amiga1200/rtl/amiga_regs.v");
     CHECK(dec.wr.count(AM_CTRL) && dec.wr.count(AM_HDF_MOUNT) && dec.wr.count(AM_MOUSE_DY) && dec.rd.count(AM_STATUS) && dec.rd.count(AM_FEAT));
     CHECK(dec.wr.count(AM_FB_SKIP_X) && dec.rd.count(AM_DIW_H));              // the A1200's decode has the window registers the A500's has not
@@ -320,12 +301,6 @@ int main()
     CHECK_EQ(bad.size(), 0);
     printf("A1200: %d writes, %d reads\n", nw, nr);
     CHECK(nw > 30 && nr > 50);
-    // the control of the checker: against the decode of the A500's gateware (which has no display and crop window registers) the A1200's record is caught
-    Decode dec500 = read_decode(COREAPP_DIR "/../cores/amiga/rtl/trx/amiga_regs.v");
-    std::vector<std::string> bad12 = outside(&amiga1200_desc, dec500);
-    bool crop = false, diw = false;
-    for (auto &b : bad12) { crop |= b == "write 0D0"; diw |= b == "read 0C0"; }
-    CHECK(crop && diw);
-    CHECK(amiga1200_desc.fbwin != 0 && amiga1200_desc.sector_media && amiga1200_desc.window_media && amiga1200_desc.mouse);
+    CHECK(amiga1200_desc.fbwin == 0 && amiga1200_desc.sector_media && amiga1200_desc.window_media && amiga1200_desc.mouse);
     DONE("test_a1200");
 }

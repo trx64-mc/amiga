@@ -12,6 +12,7 @@
 //              b1 VIDEO_OFF (no frame writes)
 //   0A1 MEM_CFG (memory_config: [1:0] chip 0=512K 1=1M 2=1.5M 3=2M, [3:2] slow 0/512K/1M/1.5M)
 //   0A2 FAST_CFG (fastram_config)   0A3 CPU_CFG (0 = 68000)   0A4 CHIPSET_CFG ([3] ECS Agnus+Denise; [1] NTSC, the row System Mode, minimig takes it at the machine's reset: T316 P1)
+//   0C0-0C3 DIW_H (R)  {7'd0, HDIWSTOP[8:0], 7'd0, HDIWSTRT[8:0]}   0C4-0C7 DIW_V (R)  {5'd0, VDIWSTOP[10:0], 5'd0, VDIWSTRT[10:0]}: the display window as Agnus holds it, live (T346)
 //   0E0 RTC_EN (T191: b0 = the clock is on)   0E1 RTC_VAL (a nibble)   0E2 RTC_IDX (the write commits: 0-12 register, 14 loader hold, 15 zero the second + loaded)
 //   0E3 R b0 loaded (amiga_rtc.v)
 //   0A7 JOY_CFG (T157: b0 = 1 swaps the host's joystick ports 1 and 2 before the Amiga's two ports; written at once, no commit)
@@ -108,6 +109,7 @@ module amiga_regs #(
     input  wire        dlog_empty,
     input  wire [9:0]  dlog_head,                    // {drive[1:0], track[7:0]}
     input  wire        dlog_ovf,
+    input  wire [39:0] diw,                          // T346: {vdiwstop[10:0], vdiwstrt[10:0], hdiwstop[8:0], hdiwstrt[8:0]} (sys_clk, live)
     output reg         dlog_pop = 1'b0,
     output reg  [1:0]  wb_idx = 2'd0               // the buffer for the next frame (registered, quasi static)
 );
@@ -140,6 +142,8 @@ module amiga_regs #(
     localparam [11:0] R_AM_VIDEO_LACE_CFG = 12'h0B2;
     localparam [11:0] R_AM_STAT_STAT_SEL = 12'h0B8;
     localparam [11:0] R_AM_STAT_STAT_VAL = 12'h0BC;
+    localparam [11:0] R_AM_DIW_DIW_H = 12'h0C0;
+    localparam [11:0] R_AM_DIW_DIW_V = 12'h0C4;
     localparam [11:0] R_AM_RTC_RTC_EN = 12'h0E0;
     localparam [11:0] R_AM_RTC_RTC_VAL = 12'h0E1;
     localparam [11:0] R_AM_RTC_RTC_IDX = 12'h0E2;
@@ -188,6 +192,7 @@ module amiga_regs #(
     reg [15:0] fr_a, fr_b, fr_q, ov_a, ov_b, ov_q;
     reg [31:0] sv_a, sv_b, sv_q;
     reg        o_a, o_b, o_q;
+    reg [39:0] d_a, d_q;                            // the display window, two flops deep (it changes on a register write; the application reads it twice)
     reg [31:0] l_q = 32'd0;
     reg        wr_q = 1'b0; reg [1:0] dr_q = 2'd0; reg [3:0] tg_q = 4'd0;
     always @(posedge clk) begin
@@ -195,6 +200,7 @@ module amiga_regs #(
         fr_a <= frames; fr_b <= fr_a; if (fr_a == fr_b) fr_q <= fr_b;
         ov_a <= overruns; ov_b <= ov_a; if (ov_a == ov_b) ov_q <= ov_b;
         sv_a <= stat_val; sv_b <= sv_a; if (sv_a == sv_b) sv_q <= sv_b;
+        d_a <= diw; d_q <= d_a;
         o_a <= dlog_ovf; o_b <= o_a; if (o_a == o_b) o_q <= o_b;
         if (mb_ev) begin l_q <= mb_req_lba; wr_q <= mb_req_we; dr_q <= mb_req_drv; tg_q <= mb_req_tag; end   // stable since before the toggle
     end
@@ -319,6 +325,8 @@ module amiga_regs #(
             R_AM_VIDEO_FB_LATEST >> 2: wq <= {seq, 6'd0, writing, 6'd0, shown, latest_valid, 5'd0, latest};
             R_AM_VIDEO_FB_OVERRUNS >> 2: wq <= {8'd0, lace_cfg, ov_q[15:8], ov_q[7:0]};
             R_AM_STAT_STAT_SEL >> 2: wq <= {28'd0, stat_sel};
+            R_AM_DIW_DIW_H >> 2: wq <= {7'd0, d_q[17:9], 7'd0, d_q[8:0]};
+            R_AM_DIW_DIW_V >> 2: wq <= {5'd0, d_q[39:29], 5'd0, d_q[28:18]};
             R_AM_RTC_RTC_EN >> 2: wq <= {7'd0, rtc_loaded, 4'd0, rtc_ld[7:4], 4'd0, rtc_ld[3:0], 7'd0, rtc_en};
             R_AM_STAT_STAT_VAL >> 2: wq <= sv_q;
             R_AM_FLOPPY_MOUNT >> 2: wq <= {24'd0, 7'd0, adf_present[0]};

@@ -154,27 +154,63 @@ static uint32_t am_stat(CoreCtx *c, uint8_t sel)
            ((uint32_t)c->io->rd(AM_STAT_VAL + 3) << 24);
 }
 
-// The rows of the buffer the layer shows: all 540 in PAL and in a doubled mode (T344, STATUS b7: the gateware writes every row), else the 462 an NTSC frame writes (T316 Q2, op_sysmode)
-static const uint32_t NTSC_ROWS = 462;
-static bool g_ntsc, g_dbl;
+// ---- the rows of the buffer the layer shows (T346) ------------------------------------------------------------------------------------------------------
+// The frame writer's window has one place (720 x 270 lines from line 37 of the frame in PAL, 32 in NTSC), every line in two rows; the layer shows the top `h` rows of it, centred on the screen. A
+// screen of full height (256 lines from line 44) is in the middle of all 540 rows. A low one (200 lines, as every NTSC screen; AmigaVision) would stand at the top: then only the 428 rows it is
+// in the middle of are shown (lines 37..250). There are these two places only, and the other one is taken when the display window has asked for it for LOW_LOOKS looks in a row, so a part
+// of a demo with another window does not move the picture. An NTSC frame has 462 rows and one place; a doubled mode (T344, STATUS b7) all 540: the gateware places the picture.
+static const uint32_t NTSC_ROWS = 462, LOW_ROWS = 428;
+static const uint32_t LOW_END = 251;                 // the line after the last one of LOW_ROWS
+static const uint32_t LOOK_MS = 100;
+static const uint8_t LOW_LOOKS = 30;                 // three seconds
+static bool g_ntsc, g_dbl, g_low;
+static uint8_t g_low_n;
+static uint32_t g_look;
 static void show_rows(CoreCtx *c)
 {
     if (c->video) {
-        const uint32_t h = g_ntsc && !g_dbl ? NTSC_ROWS : c->desc->video.h;
+        const uint32_t h = g_dbl ? c->desc->video.h : g_ntsc ? NTSC_ROWS : g_low ? LOW_ROWS : c->desc->video.h;
         if (c->video->view_h() != h) {
             c->video->set_view(c->desc->video.w, h);
         }
     }
 }
 
-static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
+static uint32_t diw_v(CoreCtx *c)
 {
-    static uint32_t last;
+    return (uint32_t)c->io->rd(AM_DIW_V) | (uint32_t)c->io->rd(AM_DIW_V + 1) << 8 | (uint32_t)c->io->rd(AM_DIW_V + 2) << 16 | (uint32_t)c->io->rd(AM_DIW_V + 3) << 24;
+}
+
+static void look_rows(CoreCtx *c)
+{
     const bool dbl = (c->io->rd(AM_STATUS) & AM_ST_DBL) != 0;
     if (dbl != g_dbl) {
         g_dbl = dbl;
         show_rows(c);
     }
+    const uint32_t now = c->io->now_ms();
+    if (g_ntsc || g_dbl || now - g_look < LOOK_MS) {
+        return;
+    }
+    g_look = now;
+    const uint32_t v = diw_v(c), start = v & 0xFFFF, stop = v >> 16;
+    if (v != diw_v(c) || stop <= start) {            // it changed while it was read, or there is none: no look
+        return;
+    }
+    const bool low = stop <= LOW_END;
+    if (low == g_low) {
+        g_low_n = 0;
+    } else if (++g_low_n >= LOW_LOOKS) {
+        g_low = low;
+        g_low_n = 0;
+        show_rows(c);
+    }
+}
+
+static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
+{
+    static uint32_t last;
+    look_rows(c);
     o.more = engines_poll(c);
     uint32_t now = c->io->now_ms();
     if (c->started && !c->frozen && now - last >= 10000) {

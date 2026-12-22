@@ -139,31 +139,6 @@ clamp = 4000
 step = 127
 interval_ms = 2
 
-[fbwin]
-reg_feat = 0xC
-feat_bit = 0x8
-reg_ctrl = 0xA0
-ctrl_video_off = 0x2
-reg_diw_h = 0xC0
-reg_diw_v = 0xC4
-reg_skip_x = 0xD0
-reg_skip_y = 0xD2
-reg_cols = 0xD4
-reg_lines = 0xD6
-x_per_unit = 2
-x_origin = 182
-y_origin = 27
-src_w = 753
-src_h = 286
-def_skip_x = 36
-def_skip_y = 10
-def_cols = 90
-def_lines = 270
-interval_ms = 100
-settle_ms = 60
-frames_ms = 1000
-min_apply_ms = 2000
-
 [romset]
 role = "Kickstart"
 ext = ".rom"

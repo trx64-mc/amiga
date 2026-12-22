@@ -108,6 +108,7 @@ module amiga_core #(
     wire mb_tgl, mb_we; wire [1:0] mb_drv; wire [31:0] mb_lba; wire dlog_ovf;
     wire [3:0] mb_tag, r_mbtag;                       // T317 H2: the hard disk request's tag, and the tag of the DONE that answered it
 
+    wire [39:0] diw;                                  // T344, T346: the display window (minimig.v)
     amiga_regs #(.FB_BUFS(FB_BUFS), .HDF_SECT(HDF_SECT)) regs (
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(cw_ack),
         .irq(cw_irq), .build(build), .ddr_cal(ddr_cal), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
@@ -120,7 +121,7 @@ module amiga_core #(
         .status(status), .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .frames(fb_frames), .overruns(fb_over),
         .stat_sel(r_statsel), .stat_val(stat_val), .cfg_tgl(r_cfgtgl),
         .mb_req_tgl(mb_tgl), .mb_req_we(mb_we), .mb_req_drv(mb_drv), .mb_req_lba(mb_lba), .mb_req_tag(mb_tag),
-        .dlog_empty(dlog_empty), .dlog_head(dlog_head), .dlog_ovf(dlog_ovf), .dlog_pop(dlog_pop), .wb_idx(r_wb));
+        .dlog_empty(dlog_empty), .dlog_head(dlog_head), .dlog_ovf(dlog_ovf), .dlog_pop(dlog_pop), .wb_idx(r_wb), .diw(diw));
 
     // configuration into sys_clk: one copy of everything at the commit toggle (cfg_tgl), taken after the toggle has crossed;
     // the values were written before the toggle, so they are stable (no wide ASYNC_REG vectors: those pack into slices)
@@ -189,7 +190,7 @@ module amiga_core #(
     wire ce28, clk7_en, clk7n_en; wire [1:0] phase;
     wire cpu_nrst, pwr_led, fdd_led, hdd_led, motor_led, motor_hd;
     // T344: a doubled mode (DBLPAL, DBLNTSC, Multiscan) and amiga_fb's window in it (amiga_dbl.v); STATUS b7 tells the application
-    wire [40:0] beam; wire dbl; wire [9:0] dbl_x, dbl_y, dbl_top; wire [39:0] diw;
+    wire [40:0] beam; wire dbl; wire [9:0] dbl_x, dbl_y, dbl_top;
     wire hs, vs, cs; wire [3:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o, spr_w; wire [1:0] hires_o;
     wire [14:0] au_l, au_r;
     wire [15:0] ram_data; wire [23:1] ram_address; wire n_bhe, n_ble, n_we, n_oe, refresh;

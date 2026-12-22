@@ -255,6 +255,15 @@ static void sysmode_case(const CoreDesc *desc, uint32_t ntsc_rows)
         if (ntsc_rows) {
             CHECK_EQ(vid.view_w(), desc->video.w);
             CHECK_EQ(vid.view_h(), k.b1 ? ntsc_rows : desc->video.h);
+            if (k.b1) {                                                                // T344: a doubled mode writes every row, also on an NTSC machine; back to 462 when it ends
+                OpResult pr;
+                r.io.regs[AM_STATUS] |= AM_ST_DBL;
+                ops_call(&r.c, "amiga.poll", 0, 0, &pr);
+                CHECK_EQ(vid.view_h(), desc->video.h);
+                r.io.regs[AM_STATUS] &= (uint8_t)~AM_ST_DBL;
+                ops_call(&r.c, "amiga.poll", 0, 0, &pr);
+                CHECK_EQ(vid.view_h(), ntsc_rows);
+            }
         }
     }
     {
@@ -310,7 +319,7 @@ int main()
     sysmode_case(&amiga_desc, 462);
     Decode dec = read_decode(COREAPP_DIR "/../cores/amiga/rtl/trx/amiga_regs.v");
     CHECK(dec.wr.count(AM_CTRL) && dec.wr.count(AM_HDF_MOUNT) && dec.wr.count(AM_MOUSE_DY) && dec.rd.count(AM_STATUS) && dec.rd.count(AM_FEAT));
-    CHECK(!dec.wr.count(AM_FB_SKIP_X) && !dec.rd.count(AM_DIW_H));            // the decode is the A500's: the A1200 registers are not in it
+    CHECK(!dec.wr.count(AM_FB_SKIP_X) && dec.rd.count(AM_DIW_V));             // the decode is the A500's: the display window (T346), no crop window
 
     // the A500 record: the application touches nothing the gateware does not decode, and it does touch the machine (not vacuous)
     int nw = 0, nr = 0;
