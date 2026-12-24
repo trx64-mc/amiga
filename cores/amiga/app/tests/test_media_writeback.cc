@@ -156,8 +156,8 @@ struct R {
         CHECK(win_pending(c()) && sec_pending(c()));
         CHECK(sec_mounted_unsynced(0) && folder()->dirty());
     }
-    bool sec_mounted_unsynced(int u) { return r->c.eng->sec.unit[u].mounted && r->c.eng->sec.unit[u].unsynced; }
-    FolderDisk *folder() { return (FolderDisk *)r->c.eng->sec.unit[1].file; }
+    bool sec_mounted_unsynced(int u) { return sec_all().unit[u].mounted && sec_all().unit[u].unsynced; }
+    FolderDisk *folder() { return (FolderDisk *)sec_all().unit[1].file; }
     Snap snap()
     {
         Snap s;
@@ -326,7 +326,7 @@ int main()
         CHECK(strstr(msg, "DF0") && strstr(msg, "stays mounted"));
         CHECK_STR(win_name(x.c(), 0), "a.adf");
         CHECK_EQ(x.r->io.regs[AM_FLOPPY_MOUNT], 1);                  // the core still has the disk
-        CHECK(x.c()->eng->win.slot[0].file != 0 && win_pending(x.c()));
+        CHECK(win_all().slot[0].file != 0 && win_pending(x.c()));
         int open = x.fs.open_files;
         CHECK(win_mount(x.c(), 0, "/usb0/b.adf", msg, sizeof(msg)) != 0);        // D1: a replacement does not drop the disk either
         CHECK_STR(win_name(x.c(), 0), "a.adf");
@@ -410,7 +410,7 @@ int main()
             CHECK_EQ(took[i], took[1]);                               // the same time every swap: nothing grows
             CHECK_EQ(took_h[i], took_h[1]);
         }
-        CHECK(!x.c()->eng->win.slot[0].ndirty);
+        CHECK(!win_all().slot[0].ndirty);
         printf("S1: ten swaps, %u  us each, %d handles open throughout\n", (unsigned)took[1], x.fs.open_files);
     }
     DONE("test_media_writeback");

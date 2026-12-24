@@ -63,9 +63,9 @@ int main()
         fs.put("/SD/cores/roms/apple2e-video.rom", std::vector<uint8_t>(262144, 7));    // the shared folder of the 2026-10-28 case
         char s[240];
         CHECK_EQ(romset_scan(&r->c, s, sizeof(s)), ROM_FOUND);
-        CHECK_STR(r->c.eng->rs.dir, "/SD/cores/amiga/roms");
-        CHECK_EQ(r->c.eng->rs.count, 1);
-        CHECK_STR(r->c.eng->rs.m[0].name, "kick13.rom");
+        CHECK_STR(romset_state().dir, "/SD/cores/amiga/roms");
+        CHECK_EQ(romset_state().count, 1);
+        CHECK_STR(romset_state().m[0].name, "kick13.rom");
         CHECK(fs.files["/sd/cores/amiga/roms/kick13.rom"] == k);
         CHECK(!fs.has("/SD/cores/amiga/roms/apple2e-video.rom"));
         // only the shared folder: never taken

@@ -102,7 +102,7 @@ int main()
         stock(m.fs);
         char sum[200];
         CHECK_EQ(romset_scan(&m.r->c, sum, sizeof(sum)), ROM_FOUND);
-        RomSetState &rs = m.r->c.eng->rs;
+        RomSetState &rs = romset_state();
         CHECK_EQ(rs.count, 3);
         CHECK_STR(rs.m[0].name, "AmigaVision.rom");                                 // sorted by name, case-blind
         CHECK_STR(rs.m[1].name, "kick13.rom");
@@ -134,7 +134,7 @@ int main()
         Machine k;                                                                  // more than eight: eight
         for (int i = 0; i < 10; i++) k.fs.put(std::string(DIR) + "/k" + std::to_string(i) + ".rom", kick(262144, 34, 5, (uint8_t)i));
         CHECK_EQ(romset_scan(&k.r->c, sum, sizeof(sum)), ROM_FOUND);
-        CHECK_EQ(k.r->c.eng->rs.count, 8);
+        CHECK_EQ(romset_state().count, 8);
     }
 
     // ---- the start: held, the Kickstart placed (256 KB twice), the RAM clean, settings in, released last
@@ -167,7 +167,7 @@ int main()
         CHECK(hold >= 0 && mem > hold && ide > hold && rel > mem && rel > ide);
         CHECK_EQ(m.r->io.regs[AM_IDE_CFG], 0x21);
         CHECK_EQ(m.r->io.regs[AM_CTRL], 0);
-        CHECK_STR(m.r->c.eng->rs.loaded, "kick13.rom");
+        CHECK_STR(romset_state().loaded, "kick13.rom");
     }
 
     // ---- the wait: never released without a Kickstart, told after 10 s; a file of the wrong size is told at once and looked at again after 5 s
@@ -204,7 +204,7 @@ int main()
         CHECK_EQ(boot_cold_reset(&m.r->c, msg, sizeof(msg)), 0);                    // "Reset Amiga" reloads it
         CHECK(m.window_is(AM_W_ROM, mega));
         CHECK_EQ(m.r->io.ddr[0x1000], 0);                                           // a cold start: no leftovers
-        CHECK_STR(m.r->c.eng->rs.loaded, "MegaAGS-Kickstart.rom");
+        CHECK_STR(romset_state().loaded, "MegaAGS-Kickstart.rom");
         m.r->io.ddr[AM_W_ROM + 100] = 0x99;
         CHECK_EQ(boot_reload(&m.r->c, msg, sizeof(msg)), 0);                        // "Reload Kickstart, Reset": always
         CHECK(m.window_is(AM_W_ROM, mega));
@@ -270,6 +270,7 @@ int main()
         c.desc = &amiga_desc; c.io = &io; c.fs = &fs;
         c.settings = new Settings(amiga_desc.settings, amiga_desc.nsettings, amiga_desc.store, &fs, "", 0);
         engines_of(&c);
+        romset_state() = RomSetState();                          // one state per run since SDK 0.8.0: the cases above left theirs
         char sum[200], msg[200];
         romset_scan(&c, sum, sizeof(sum));
         RomHit hit;
@@ -277,7 +278,7 @@ int main()
         std::vector<uint8_t> img = kick(262144, 34, 5, 0x13);
         CHECK(romset_put(&c, img.data(), img.size(), msg, sizeof(msg)) != 0);
         CHECK(strstr(msg, "read-back") != 0);
-        CHECK_STR(c.eng->rs.loaded, "");
+        CHECK_STR(romset_state().loaded, "");
     }
     DONE("test_romset");
 }

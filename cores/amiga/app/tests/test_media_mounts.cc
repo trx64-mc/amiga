@@ -127,7 +127,7 @@ struct R {
     const char *df(int n) { const char *s = win_name(c(), n); return s ? s : "(empty)"; }
     const char *hd(int n) { const char *s = sec_name(c(), n); return s ? s : "(empty)"; }
     const char *spec(int idx) { const char *s = mounts_slot_spec(c(), idx); return s ? s : "(empty)"; }
-    uint64_t hd_size(int n) { return c()->eng->sec.unit[n].size; }
+    uint64_t hd_size(int n) { return sec_all().unit[n].size; }
     void open_menu() { m = new MenuCtl(c(), &host); m->open(); }
     std::string left(int i) { char l[300], rr[200]; bool a; m->row(i, l, 300, rr, 200, &a); return l; }
     std::string right(int i) { char l[200], rr[200]; bool a; m->row(i, l, 200, rr, 200, &a); return rr; }

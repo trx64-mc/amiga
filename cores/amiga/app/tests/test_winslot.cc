@@ -81,7 +81,7 @@ int main()
         win_service(&r.c);
         CHECK_EQ(r.io.lost, 0);                                         // every pop waited for the head to move on
         CHECK_EQ(r.io.pops, 2);
-        CHECK_EQ(r.c.eng->win.slot[0].ndirty, 2);
+        CHECK_EQ(win_all().slot[0].ndirty, 2);
         CHECK_EQ(fs.writes, 0);                                         // a burst may be going on: nothing is written yet
         r.io.delay_ms(500);
         win_service(&r.c);
@@ -91,7 +91,7 @@ int main()
         CHECK_EQ(fs.writes, 2);
         CHECK_EQ(fs.syncs, 1);
         CHECK(fs.files["/usb0/a.adf"] == want);                         // the two tracks changed and nothing else
-        CHECK_EQ(r.c.eng->win.slot[0].ndirty, 0);
+        CHECK_EQ(win_all().slot[0].ndirty, 0);
     }
 
     // ---- a drive that is written all the time is flushed after 5 s anyway
@@ -140,7 +140,7 @@ int main()
         r.io.delay_ms(6000);
         win_service(&r.c);
         CHECK_EQ(fs.writes, 0);
-        CHECK_EQ(r.c.eng->win.slot[0].ndirty, 0);                       // not even marked: no write-back is tried, so none fails
+        CHECK_EQ(win_all().slot[0].ndirty, 0);                       // not even marked: no write-back is tried, so none fails
         CHECK(!r.c.notice_pending);
         CHECK(strstr(win_name(&r.c, 0), "read only") != 0);
     }
@@ -159,7 +159,7 @@ int main()
         win_service(&r.c);
         CHECK_EQ(fs.writes, 0);
         CHECK_EQ(fs.files["/usb0/s.adf"].size(), 368640);
-        CHECK_EQ(r.c.eng->win.slot[0].ndirty, 0);
+        CHECK_EQ(win_all().slot[0].ndirty, 0);
     }
 
     // ---- eject and a new disk flush the old one first

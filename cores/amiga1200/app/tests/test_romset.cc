@@ -80,7 +80,7 @@ int main()
         Ui ub; ub.io = &b.r->io; ub.fs = &b.fs;
         CHECK_EQ(boot_start(&b.r->c, &ub), BOOT_RUNNING);
         CHECK(b.window_is(AM_W_ROM, kick(524288, 40, 68, 0x31)));
-        CHECK_STR(b.r->c.eng->rs.loaded, "AmigaVision.rom");
+        CHECK_STR(romset_state().loaded, "AmigaVision.rom");
     }
     DONE("a12_romset");
 }

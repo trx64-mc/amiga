@@ -69,7 +69,7 @@ struct Env {
         std::string spec = folder + "/" + gb;
         return sec_mount_folder(&r->c, unit, spec.c_str(), msg, n);
     }
-    FolderDisk *disk(int unit) { return (FolderDisk *)r->c.eng->sec.unit[unit].file; }
+    FolderDisk *disk(int unit) { return (FolderDisk *)sec_all().unit[unit].file; }
 };
 
 static int r_unit_present(Env &e, int unit = 0) { return e.r->io.regs[AM_HDF_MOUNT + 8 * unit] & 1; }

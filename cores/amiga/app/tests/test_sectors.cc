@@ -158,7 +158,7 @@ int main()
         memset(&r.io.ddr[STAGE], 0x99, 512);
         serve(r, 0, true, 2);
         CHECK_EQ(fs.files["/usb0/a.hdf"][1024], 0x11);
-        CHECK(!r.c.eng->sec.unit[0].unsynced);
+        CHECK(!sec_all().unit[0].unsynced);
         CHECK_EQ(fs.write_attempts, 0);                               // a read only image is not even tried
     }
 
