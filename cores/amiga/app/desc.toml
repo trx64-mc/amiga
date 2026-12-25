@@ -138,7 +138,7 @@ key = "LED Load Indicator"
 values = ["On", "Off"]
 apply = "led.load"
 
-# T362: the folder the Amiga's driver (MiSTerFileSystem) shows as SHARE:, picked in the folder picker and kept like every setting
+# T362: the folder the Amiga's driver (cores/common/share_disk) shows as the volume Shared:, picked in the folder picker and kept like every setting
 [[core_setting]]
 key = "Shared folder"
 folder = true
@@ -147,7 +147,7 @@ default = ""
 empty = "Not set"
 apply = "amiga.share_apply"
 
-# T364: MiSTer's crop: Amiga_vadjust.dat of the shared folder cuts the picture for the running screen mode (amiga_crop.cc, docs/crop.md). On F5 Video, directly below Picture (the base's place 10)
+# T364: MiSTer's crop: the table AmigaVision writes to MiSTer:Amiga_vadjust.dat cuts the picture for the running screen mode (amiga_crop.cc, docs/crop.md). On F5 Video, directly below Picture (the base's place 10)
 [[core_setting]]
 key = "MiSTer crop"
 values = ["Off", "On"]
@@ -282,6 +282,13 @@ ask = "Size of the disk in GB"
 ask_state = "sectors.folder.offer"
 pick_dir = true
 pick_label = "Use this folder"
+
+# T362: the driver disk into the first empty drive; group "machine": below the rows of F5 Settings, where "Shared folder" is the last one
+[[task]]
+label = "Insert driver disk"
+op = "amiga.share_disk"
+group = "machine"
+job = true
 
 [[task]]
 label = "Map buttons, port 2"

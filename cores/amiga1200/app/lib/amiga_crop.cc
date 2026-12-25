@@ -1,7 +1,6 @@
 // T364: MiSTer's crop for the Amiga cores, see amiga_crop.h. The rules of the window are docs/crop.md; the reader follows Main_MiSTer's minimig_adjust_vsize (support/minimig/minimig_config.cpp, GPL-3.0):
-// the file is read again at every change of the screen mode, a record is found by `mode`, no record means the whole picture.
+// a record is found by `mode`, no record means the whole picture. The table comes out of the shared folder's window (amiga_share.h crop_table); no file is read here.
 #include "amiga_crop.h"
-#include "amiga_share.h"
 #include "ctx.h"
 #include "video.h"
 #include "videomode.h"
@@ -67,13 +66,13 @@ bool crop_window(uint32_t key, uint32_t hpos, uint32_t vpos, bool dbl, CropWin *
     return true;
 }
 
-bool crop_find(const uint8_t *file, uint32_t key, uint32_t *hpos, uint32_t *vpos)
+bool crop_find(const uint8_t *table, uint32_t key, uint32_t *hpos, uint32_t *vpos)
 {
     if (!key) {
         return false;                                     // MiSTer takes no action for mode 0
     }
     for (int i = 0; i < CROP_RECS; i++) {
-        const uint8_t *r = file + 16 * i;
+        const uint8_t *r = table + 16 * i;
         if (le32(r) == key) {
             *hpos = le32(r + 4);
             *vpos = le32(r + 8);
@@ -116,8 +115,7 @@ void crop_fit(int person, int w, int rows, int fw, int fh, CropFit *o)
 // ---- the service ------------------------------------------------------------------------------------------------------------------------------
 namespace {
 enum { S_IDLE, S_PROBE, S_FORCE, S_REL };
-enum { F_NONE, F_BROKEN, F_OK };
-const uint32_t LOOK_MS = 50, SETTLE_MS = 120, FILE_MS = 3000, GEN_MS = 100, SIG_MS = 100;
+const uint32_t LOOK_MS = 50, SETTLE_MS = 120, SIG_MS = 100;
 
 struct Sig {
     int fw, fh, person, w, rows;
@@ -127,15 +125,12 @@ struct Sig {
 struct State {
     int enabled = 1;
     int s = S_IDLE;
-    uint8_t file[CROP_BYTES];
-    int fstate = F_NONE;
-    bool have_file_state = false, reload = true;
-    uint32_t f_ms = 0, f_gen = 0, gen_ms = 0;
-    char f_root[FS_PATH_MAX];
+    uint32_t t_gen = 0;                      // the table the last decision was made with
+    int told = 0;                            // the console has the line for "no table" (1) or "off" (2)
     uint32_t look_ms = 0, enter_ms = 0, sig_ms = 0;
     uint32_t prev = 0;
     int stable = 0;
-    bool file_changed = false;
+    bool changed = false;                    // the table is another one than at the last decision
     uint32_t key = 0;                        // FORCE: the mode the window is for; REL: the mode seen after the release
     bool rel_have = false;
     bool regs = false, layer = false;        // the registers hold a window, the layer holds a view
@@ -222,42 +217,6 @@ int release(CoreCtx *c, const CropSpec &s)
     return ev;
 }
 
-// The file in the shared folder: absent, short or unreadable (broken), or its 1024 bytes. Looked at again when it is due.
-void load_file(CoreCtx *c, const char *root)
-{
-    uint8_t buf[CROP_BYTES];
-    int st = F_NONE;
-    char path[FS_PATH_MAX];
-    snprintf(path, sizeof(path), "%s/%s", root, CROP_FILE);
-    uint64_t size = 0;
-    bool dir = false;
-    bool there = c->fs && c->fs->stat(path, &size, &dir) && !dir;
-    if (c->fs && !there) {
-        snprintf(path, sizeof(path), "%s/%s", root, CROP_FILE_2);
-        there = c->fs->stat(path, &size, &dir) && !dir;
-    }
-    if (there) {
-        st = F_BROKEN;
-        if (size >= CROP_BYTES) {
-            CoreFile *f = c->fs->open(path, false);
-            if (f) {
-                if (f->read(0, buf, CROP_BYTES)) {
-                    st = F_OK;
-                }
-                c->fs->close(f);
-            }
-        }
-    }
-    if (!g.have_file_state || st != g.fstate || (st == F_OK && memcmp(buf, g.file, CROP_BYTES))) {
-        g.file_changed = true;
-    }
-    g.have_file_state = true;
-    g.fstate = st;
-    if (st == F_OK) {
-        memcpy(g.file, buf, CROP_BYTES);
-    }
-}
-
 bool read_key(CoreCtx *c, const CropSpec &s, uint32_t *k)
 {
     uint32_t v[2];
@@ -274,7 +233,6 @@ void to_probe(uint32_t now)
     g.s = S_PROBE;
     g.enter_ms = now;
     g.stable = 0;
-    g.reload = true;                         // MiSTer reads the file at every change of the mode
 }
 }
 
@@ -298,52 +256,28 @@ bool crop_in_force()
     return g.layer;
 }
 
-int crop_poll(CoreCtx *c, const CropSpec &s)
+int crop_poll(CoreCtx *c, const CropSpec &s, const uint8_t *table, uint32_t gen)
 {
     if (!(c->io->rd(s.feat) & s.feat_mask)) {
         return 0;                                        // a bitstream without the crop registers
     }
     const uint32_t now = c->io->now_ms();
-    const char *root = share_root(c);
     int ev = 0;
-    if (!g.enabled || !root[0]) {
-        if (g.s != S_IDLE) {
+    if (!g.enabled || !table) {
+        const int why = g.enabled ? 1 : 2;
+        if (g.s != S_IDLE || g.told != why) {
             ev = release(c, s);
             g.s = S_IDLE;
-            g.fstate = F_NONE;
-            g.have_file_state = false;
-            g.reload = true;
-            snprintf(g.text, sizeof(g.text), "crop: %s, the whole picture", g.enabled ? "no shared folder" : "off");
+            g.told = why;
+            snprintf(g.text, sizeof(g.text), "crop: %s, the whole picture", g.enabled ? "no table was written to MiSTer:" CROP_FILE : "off");
             printf("[amiga] %s\n", g.text);
         }
         return ev;
     }
-    // the file: when the folder or what the Amiga wrote changed, at a change of the mode, and now and then for a change from outside (the file keeps its size)
-    const uint32_t gen = share_gen(c);
-    if (strcmp(root, g.f_root) != 0 || !g.have_file_state) {
-        snprintf(g.f_root, sizeof(g.f_root), "%s", root);
-        g.reload = true;
-        g.s = S_IDLE;
-        g.have_file_state = false;
-    }
-    if (g.reload || (gen != g.f_gen && now - g.gen_ms >= GEN_MS) || now - g.f_ms >= FILE_MS) {
-        if (gen != g.f_gen) {
-            g.gen_ms = now;
-        }
-        g.f_gen = gen;
-        g.f_ms = now;
-        g.reload = false;
-        load_file(c, root);
-    }
-    if (g.fstate != F_OK) {
-        if (g.s != S_IDLE || g.file_changed) {
-            ev = release(c, s);
-            g.s = S_IDLE;
-            snprintf(g.text, sizeof(g.text), "crop: %s, the whole picture", g.fstate == F_NONE ? "no " CROP_FILE : "the vadjust file is short or unreadable");
-            printf("[amiga] %s\n", g.text);
-        }
-        g.file_changed = false;
-        return ev;
+    g.told = 0;
+    if (gen != g.t_gen) {
+        g.t_gen = gen;
+        g.changed = true;
     }
     if (c->io->rd(s.status) & s.reset_mask) {
         return ev;                                       // the machine is in reset: no mode to read
@@ -351,7 +285,7 @@ int crop_poll(CoreCtx *c, const CropSpec &s)
     if (g.s == S_IDLE) {
         to_probe(now);
     }
-    if (g.file_changed && g.s == S_REL) {
+    if (g.changed && g.s == S_REL) {
         to_probe(now);
     }
     if (now - g.look_ms < LOOK_MS) {
@@ -378,8 +312,8 @@ int crop_poll(CoreCtx *c, const CropSpec &s)
         if (g.stable >= 2 && k != g.key) {
             to_probe(now);
             g.stable = 1;
-        } else if (g.file_changed) {
-            decide = g.stable >= 2;                      // the file changed under the same mode: its record again
+        } else if (g.changed) {
+            decide = g.stable >= 2;                      // the table changed under the same mode: its record again
         }
         break;
     case S_REL:
@@ -394,10 +328,10 @@ int crop_poll(CoreCtx *c, const CropSpec &s)
         break;
     }
     if (decide) {
-        g.file_changed = false;
+        g.changed = false;
         uint32_t hp, vp;
         CropWin w;
-        if (crop_find(g.file, k, &hp, &vp) && crop_window(k, hp, vp, dbl, &w)) {
+        if (crop_find(table, k, &hp, &vp) && crop_window(k, hp, vp, dbl, &w)) {
             const bool same = g.s == S_FORCE && g.regs && w.skip_x == g.win.skip_x && w.skip_y == g.win.skip_y && w.cols == g.win.cols && w.lines == g.win.lines && w.dbl == g.win.dbl;
             g.win = w;
             g.key = k;
@@ -411,7 +345,7 @@ int crop_poll(CoreCtx *c, const CropSpec &s)
             g.sig_ms = now;
         } else {
             uint32_t hp2, vp2;
-            const bool found = crop_find(g.file, k, &hp2, &vp2);
+            const bool found = crop_find(table, k, &hp2, &vp2);
             ev |= release(c, s);
             g.s = S_REL;
             g.enter_ms = now;

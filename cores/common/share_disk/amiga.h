@@ -12,6 +12,8 @@ struct Message { struct Node node; struct MsgPort *reply; UWORD len; } __attribu
 struct IORequest { struct Message msg; void *dev, *unit; UWORD cmd; UBYTE flags; signed char err; ULONG a, len; void *data; ULONG off; } __attribute__((packed));    // struct IOStdReq; a and len are a timerequest's seconds and microseconds
 struct DosPacket { struct Message *link; struct MsgPort *port; LONG type, res1, res2, arg[7]; };
 struct DeviceNode { LONG next, type; struct MsgPort *task; LONG lock, handler, stack, pri, startup, seg, gv, name; };
+struct Volume { LONG next, type; struct MsgPort *task; LONG lock, days, minutes, ticks, locks, disk_type, unused, name; };              // struct DosList, a volume's or an assign's
+struct FileLock { LONG link, key, access; struct MsgPort *task; LONG volume; };
 struct InfoData { LONG errors, unit, state, blocks, used, bpb, type, volume, inuse; };
 
 #define BPTR(p) ((LONG)((ULONG)(p) >> 2))
@@ -64,14 +66,22 @@ struct Env { void *dos, *intui; };
 #define CurrentDir(l)   LVO(e->dos, 126, 0, l, 0, 0, 0, 0, 0, 0)
 #define IoErr()         ((LONG)LVO(e->dos, 132, 0, 0, 0, 0, 0, 0, 0, 0))
 #define Delay(t)        LVO(e->dos, 198, 0, t, 0, 0, 0, 0, 0, 0)
-#define CreateNewProc(tags) LVO(e->dos, 498, 0, tags, 0, 0, 0, 0, 0, 0)
 #define System(c)       LVO(e->dos, 606, 0, c, 0, 0, 0, 0, 0, 0)
-#define AssignLate(n, p) LVO(e->dos, 618, 0, n, p, 0, 0, 0, 0, 0)
 #define LockDosList(f)  LVO(e->dos, 654, 0, f, 0, 0, 0, 0, 0, 0)
 #define UnLockDosList(f) LVO(e->dos, 660, 0, f, 0, 0, 0, 0, 0, 0)
 #define FindDosEntry(l, n, f) LVO(e->dos, 684, 0, l, n, f, 0, 0, 0, 0)
+#define AttemptLockDosList(f) LVO(e->dos, 666, 0, f, 0, 0, 0, 0, 0, 0)
+#define RemDosEntry(n)  LVO(e->dos, 672, 0, n, 0, 0, 0, 0, 0, 0)
+#define AddDosEntry(n)  LVO(e->dos, 678, 0, n, 0, 0, 0, 0, 0, 0)
+#define MakeDosEntry(n, t) ((struct Volume *)LVO(e->dos, 696, 0, n, t, 0, 0, 0, 0, 0))
+#define DateStamp(p)    LVO(e->dos, 192, 0, p, 0, 0, 0, 0, 0, 0)
+enum { LDF_READ = 1, LDF_WRITE = 2, LDF_DEVICES = 4, LDF_VOLUMES = 8, LDF_ASSIGNS = 16, DLT_DIRECTORY = 1, DLT_VOLUME = 2 };
 
-// What the application writes into the unused part of the shared folder's window (amiga_share.cc, share_mark): the name, a version, 1 while a folder is set
+// The shared folder's window (cores/*/rtl amiga_share.v): the flag words, a request and its answer, 4 KB of data. And what the application writes into the part no request reaches
+// (amiga_share.cc, share_mark): a name, a version, and a number that is 0 while no folder is chosen and changes with every other folder.
+#define WINDOW_FLAG ((volatile UWORD *)0xDD4000)
+#define WINDOW_REQ  ((UBYTE *)0xDD4004)
+#define WINDOW_DATA ((UBYTE *)0xDD5000)
 #define WINDOW ((volatile const UBYTE *)0xDD4400)
 #define WINDOW_NAME "TRXSHARE"
 #endif

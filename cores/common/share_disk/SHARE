@@ -1,5 +1,5 @@
 Handler   = L:trxshare-handler
-StackSize = 4096
+StackSize = 6000
 Priority  = 5
 GlobVec   = -1
 Activate  = 1

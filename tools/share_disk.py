@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""T362: the driver disk of the shared folder, "Shared folder.adf": an 880 KB Amiga disk (FFS, not bootable) with Install, Remove, a ReadMe and the three files Install copies.
+"""T362: the driver disk of the shared folder, "Shared folder.adf": an 880 KB Amiga disk (OFS, which every Kickstart reads; not bootable) with Install, Remove, a ReadMe and the
+three files Install copies.
 
-    tools/share_disk.py disk OUT.adf    the disk, from cores/common/share_disk and vendor/misterfs; needs nothing but Python
+    tools/share_disk.py disk OUT.adf    the disk, from cores/common/share_disk; needs nothing but Python
     tools/share_disk.py build           the 68000 programs, cores/common/share_disk/bin (needs m68k-linux-gnu-gcc, Debian's gcc-m68k-linux-gnu; M68K names another prefix)
     tools/share_disk.py check           the programs are the sources': the SHA-256 of the sources always, the bytes where the same compiler is installed; and the disk's structure
-
-The file system is MiSTer's binary (vendor/misterfs/L/MiSTerFileSystem) with the six letters of the volume's name changed: MiSTer -> Shared (vendor/misterfs/shared-name.patch is the
-same change in its source).
 """
 import hashlib
 import os
@@ -20,8 +18,6 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "cores/common/share_disk")
 BIN = os.path.join(SRC, "bin")
-DRIVER = os.path.join(ROOT, "vendor/misterfs/L/MiSTerFileSystem")
-DRIVER_SHA = "51af6ecaff488c996b946fec9f239f8832a1c5fcc3d4dfd1f79de2a13d16e71e"
 PROGRAMS = (("handler", "handler.c", ()), ("Install", "install.c", ()), ("Remove", "install.c", ("-DREMOVE",)))
 SOURCES = ("amiga.h", "handler.c", "install.c", "link.ld")
 FLAGS = "-m68000 -mpcrel -Os -std=gnu11 -ffreestanding -nostdlib -fomit-frame-pointer -fno-common -fno-builtin -fno-tree-loop-distribute-patterns -fno-stack-protector -fno-pie -no-pie -fno-asynchronous-unwind-tables --param=min-pagesize=0 -Wall -Werror".split()
@@ -66,44 +62,11 @@ def stamp(gcc):
     return "gcc %s\n" % gcc + "".join("%s  %s\n" % (hashlib.sha256(rd(os.path.join(SRC, s))).hexdigest(), s) for s in SOURCES)
 
 
-def hunk(code, rel=()):
-    """An AmigaDOS load file of one code hunk."""
+def hunk(code):
+    """An AmigaDOS load file of one code hunk without relocations."""
     code += bytes(-len(code) % 4)
     n = len(code) // 4
-    r = struct.pack(">3I%dI2I" % len(rel), 0x3EC, len(rel), 0, *(list(rel) + [0, 0x3F2])) if rel else struct.pack(">I", 0x3F2)
-    return struct.pack(">8I", 0x3F3, 0, 1, 0, 0, n, 0x3E9, n) + code + r
-
-
-def driver():
-    """MiSTer's file system: the code of its one hunk with the volume's name changed, and the offsets of its relocations."""
-    d = rd(DRIVER)
-    if hashlib.sha256(d).hexdigest() != DRIVER_SHA:
-        die("vendor/misterfs/L/MiSTerFileSystem is not the file NOTICE names")
-    size = struct.unpack_from(">I", d, 20)[0] * 4
-    code, p, rel = d[32:32 + size], 32 + size, []
-    if d[:20] != struct.pack(">5I", 0x3F3, 0, 1, 0, 0) or struct.unpack_from(">I", d, p)[0] != 0x3F7:      # HUNK_DREL32, read by dos.library as RELOC32SHORT
-        die("the driver is not a load file of one hunk with short relocations")
-    p += 4
-    while True:
-        n, to = struct.unpack_from(">2H", d, p)
-        if n == 0:
-            break
-        if to:
-            die("a relocation to another hunk")
-        rel += struct.unpack_from(">%dH" % n, d, p + 4)
-        p += 4 + 2 * n
-    if struct.unpack(">I", d[-4:])[0] != 0x3F2 or (p + 2 + 3) // 4 * 4 + 4 != len(d):
-        die("the driver's relocations are not as expected")
-    if code.count(b"\x06MiSTer\0") != 1:
-        die("the volume's name is not there once")
-    return code.replace(b"\x06MiSTer\0", b"\x06Shared\0"), rel
-
-
-def files(programs):
-    stub, (code, rel) = programs["handler"], driver()
-    if len(stub) % 4:
-        die("the handler does not end on a longword")
-    return hunk(stub + code, [r + len(stub) for r in rel]), hunk(programs["Install"]), hunk(programs["Remove"])
+    return struct.pack(">8I", 0x3F3, 0, 1, 0, 0, n, 0x3E9, n) + code + struct.pack(">I", 0x3F2)
 
 
 # ---- the icons (drawn here; four colours of the Workbench 2.0 and later: 0 grey, 1 black, 2 white, 3 blue) ------------------------------------------------------
@@ -184,7 +147,7 @@ class Adf:
 
     def __init__(self, name):
         self.b = bytearray(self.BLOCKS * 512)
-        self.b[0:4] = b"DOS\1"
+        self.b[0:4] = b"DOS\0"
         self.used = {0, 1, self.ROOT, self.BM}
         self.next = 882
         self.put(self.ROOT, 0, 2, 0, 0, 72)
@@ -233,14 +196,15 @@ class Adf:
         return d
 
     def file(self, parent, name, data):
-        f, n = self.alloc(), (len(data) + 511) // 512
+        f, n = self.alloc(), (len(data) + 487) // 488
         if n > 72:
             die("%s is longer than one header holds" % name)
         self.put(f, 0, 2, f, n)
-        for i in range(n):
-            d = self.alloc()
-            part = data[i * 512:i * 512 + 512]
-            self.b[d * 512:d * 512 + len(part)] = part
+        blocks = [self.alloc() for _ in range(n)]
+        for i, d in enumerate(blocks):
+            part = data[i * 488:i * 488 + 488]
+            self.put(d, 0, 8, f, i + 1, len(part), blocks[i + 1] if i + 1 < n else 0)      # T_DATA
+            self.b[d * 512 + 24:d * 512 + 24 + len(part)] = part
             self.put(f, 77 - i, d)
         self.put(f, 4, self.get(f, 77))
         self.put(f, 81, len(data))
@@ -254,14 +218,13 @@ class Adf:
                 self.put(self.BM, w, self.get(self.BM, w) | 1 << (n - 2) % 32)
         for n in sorted(self.used - {0, 1}):
             at = 0 if n == self.BM else 5
-            if n == self.BM or (self.get(n, 0) == 2 and self.get(n, 127) in (1, 2, 0xFFFFFFFD) and (n == self.ROOT or self.get(n, 1) == n)):
-                self.put(n, at, 0)
-                self.put(n, at, -sum(struct.unpack_from(">128I", self.b, n * 512)) & 0xFFFFFFFF)
+            self.put(n, at, 0)
+            self.put(n, at, -sum(struct.unpack_from(">128I", self.b, n * 512)) & 0xFFFFFFFF)
         return bytes(self.b)
 
 
 def disk(programs):
-    hand, inst, rem = files(programs)
+    hand, inst, rem = (hunk(programs[n]) for n in ("handler", "Install", "Remove"))
     ic = icons()
     a = Adf("Shared folder")
     a.file(a.ROOT, "Disk.info", ic["Disk.info"])

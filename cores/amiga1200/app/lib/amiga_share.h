@@ -1,4 +1,4 @@
-// T362: the shared folder of the Amiga cores, MiSTer's way. The Amiga runs MiSTer's file system driver (MiSTerFileSystem, `mount share:`); it talks through an 8 KB window
+// T362: the shared folder of the Amiga cores, MiSTer's way. The Amiga runs a file system driver (cores/common/share_disk; MiSTer's own talks the same way) through an 8 KB window
 // (the gateware's amiga_share.v: the request flag at +0, the request and its answer at +4, 4 KB of data at +0x1000) and waits for the answer. This is the host side of
 // that protocol on the SDK's file services (CoreFs): the port of Main_MiSTer's support/minimig/minimig_share.cpp, GPL-3.0 (MiSTer-devel/Main_MiSTer; the protocol is
 // Minimig-AGA_MiSTer's extra/MiSTerFileSystem.c and messages.h). One source for both Amiga cores: cores/amiga/app/lib and cores/amiga1200/app/lib hold the same file.
@@ -14,6 +14,8 @@
 #define SHARE_REL_MAX 400             // the path of a lock below the shared folder
 #define SHARE_REQ_MAX 1000            // the largest request (the driver's buffer holds 4 KB minus the header, a name is 255 bytes at most)
 #define SHARE_BUF 4096                // the data buffer of the window at +0x1000
+#define SHARE_ROOT_KEY 0x7FFFFFFFu    // the lock of the root: always good, also after a reset and with another folder (the Amiga's assign MiSTer: holds one for as long as it runs)
+#define SHARE_CROP_BYTES 1024         // MiSTer's table of the picture's cuts, Amiga_vadjust.dat or Minimig_vadjust.dat in the root
 
 // The window as the engine reaches it: bytes at an offset of the 8 KB. The board's is the core window (register reads and writes), the test's a byte array.
 class ShareWin {
@@ -33,7 +35,10 @@ public:
     void clear_root();                      // eject: nothing is shared, every file is closed and every lock forgotten
     void reset();                           // the Amiga reset, the core's restart: every file closed, every lock forgotten, the folder stays
     const char *root() const { return root_; }
-    uint32_t gen() const { return gen_; }       // counts what changes the folder's files from the Amiga's side (a written file closed, delete, rename) and the folder itself
+    uint8_t number() const { return root_[0] ? number_ : 0; }      // 0 no folder, else 1 .. 255, another one for every other folder: what the driver on the Amiga reads
+    // Without a folder the volume is an empty root in memory: nothing is there, a file written ends well and is gone, so a program that writes to MiSTer: (AmigaVision) goes on.
+    // The crop table is taken from the writes as they pass, with and without a folder, and kept until it is written or deleted again: null while there is none. `gen` changes with it.
+    const uint8_t *crop_table(uint32_t *gen) const { *gen = crop_gen_; return crop_have_ ? crop_ : 0; }
     // One request in the window: read it, answer it in the window (the flag word is the caller's). Every request is answered, an error too.
     void serve(ShareWin &w);
     int nlocks() const;
@@ -46,7 +51,12 @@ private:
     char root_[FS_PATH_MAX];
     Lock *locks_;
     File *files_;
-    uint32_t next_key_, next_fp_, gen_;
+    uint32_t next_key_, next_fp_, note_;     // note_: the error of a read or write that is answered as a short one
+    uint8_t number_;
+    Lock root_lock_;
+    uint8_t crop_[SHARE_CROP_BYTES], cap_[SHARE_CROP_BYTES];     // the table in force and the one being written
+    bool crop_have_;
+    uint32_t crop_gen_, cap_key_, cap_len_;  // cap_key_: the open file it is written through, 0 none
     // the one listing: the entries of the directory of `list_key`'s lock
     uint32_t list_key_;
     FsEntryShort *ents_;
@@ -60,7 +70,6 @@ private:
     bool kind(const char *rel, bool *dir, uint64_t *size);
     int list_dir(uint32_t key, const char *rel);
     void drop_listing();
-    int exam(uint32_t type, const uint8_t *rq, uint8_t *rs, uint32_t *rlen);
     int do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs, uint32_t *rlen, ShareWin &w);
     void close_all();
 };
@@ -77,8 +86,7 @@ struct ShareSpec {
 bool share_poll(CoreCtx *c, const ShareSpec &s);
 // The setting "Shared folder": the folder, or empty for none.
 void share_set_folder(CoreCtx *c, const char *folder);
-const char *share_root(CoreCtx *c);          // the shared folder as the setting names it, "" for none
-uint32_t share_gen(CoreCtx *c);              // Share::gen
+const uint8_t *share_crop_table(CoreCtx *c, uint32_t *gen);      // Share::crop_table
 void share_reset(CoreCtx *c);               // the machine is held or reset: files closed, locks forgotten
 
 #endif

@@ -13,6 +13,7 @@
 #include "newhdf.h"
 #include "amiga_share.h"
 #include "amiga_crop.h"
+#include "corefolder.h"
 #include "picture.h"
 #include "video.h"
 #include "videomode.h"
@@ -121,6 +122,7 @@ static const Task tasks[] = {
     { "Mount folder as HD0", "sectors.mount_folder", mfold0, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Mount folder as HD1", "sectors.mount_folder", mfold1, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Mount folder as HD2", "sectors.mount_folder", mfold2, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
+    { "Insert driver disk", "amiga.share_disk", 0, 0, false, 0, 0, false, 0, "machine", 0, 0, true },   // T362: below the settings of F5; `job`: the status line says the drive
     { "Map buttons, port 2", "menu.pad_map_port", 0, 0, false, 0, 0, false, 0, "input" },   // T225 D3: a task (shown on the Input tab, T226), not a setting: it opens a dialog
 };
 
@@ -188,7 +190,7 @@ static void show_rows(CoreCtx *c)
 // b2 beside the Interlace setting's bits (its binding writes the whole byte: the bit is put back at the next poll)
 static void write_place(CoreCtx *c)
 {
-    const uint8_t v = c->io->rd(AM_LACE_CFG), want = g_early && !g_ntsc && !g_dbl && !crop_holds_early() ? AM_LACE_EARLY : 0;   // T364: with a crop file in the shared folder the bit stays 0: it changes the vertical blanking and with it the screen mode's key
+    const uint8_t v = c->io->rd(AM_LACE_CFG), want = g_early && !g_ntsc && !g_dbl && !crop_holds_early() ? AM_LACE_EARLY : 0;   // T364: with a crop table the bit stays 0: it changes the vertical blanking and with it the screen mode's key
     if ((v & AM_LACE_EARLY) != want) {
         c->io->wr(AM_LACE_CFG, (uint8_t)((v & ~AM_LACE_EARLY) | want));
     }
@@ -256,6 +258,51 @@ static int op_share_apply(CoreCtx *c, const OpArgs &, OpOut &)      // the row's
     return OPE_OK;
 }
 
+// T362: "Insert driver disk": share-disk/Shared folder.adf of the core's own folder (record 8 of the .cor, tools/share_disk.py) goes into the first empty drive that is switched on; the machine
+// runs on, so a Workbench shows it as any disk put in. A task with `job`: its message is what the status line says.
+static int op_share_disk(CoreCtx *c, const OpArgs &, OpOut &o)
+{
+    static const char disk[] = "Shared folder.adf";
+    char path[FS_PATH_MAX], dir[FS_PATH_MAX];
+    if (!corefolder_sub(c->cor_path, "share-disk", dir, sizeof(dir)) || (int)(strlen(dir) + 1 + sizeof(disk)) > (int)sizeof(path)) {
+        snprintf(o.msg, o.msglen, "This start has no core folder, and the driver disk lies there");
+        return OPE_FAILED;
+    }
+    snprintf(path, sizeof(path), "%s/%s", dir, disk);
+    const int drives = ((c->io->rd(AM_FLOPPY_CFG) >> 2) & 3) + 1;
+    int n = 0;
+    for (int i = 0; i < drives; i++) {
+        const char *in = win_name(c, i);
+        if (in && !strncmp(in, disk, sizeof(disk) - 1)) {
+            snprintf(o.msg, o.msglen, "The driver disk is in DF%d. On the Amiga open \"Shared folder\" and double-click Install", i);
+            return OPE_OK;
+        }
+    }
+    while (n < drives && win_name(c, n)) {
+        n++;
+    }
+    if (n == drives) {
+        snprintf(o.msg, o.msglen, drives == 1 ? "DF0 is in use: eject its disk first" : "DF0 to DF%d are in use: eject one of the disks first", drives - 1);
+        return OPE_FAILED;
+    }
+    uint64_t size;
+    bool d;
+    if (!c->fs->stat(path, &size, &d)) {
+        snprintf(o.msg, o.msglen, "%s/%s is missing: restart the core, it writes the disk at its start", dir, disk);
+        return OPE_FAILED;
+    }
+#ifdef WIN_MOUNT_RO                                                  // SDK 0.8.2: what the Amiga writes to it never reaches the file, and it is not in its drive again after a restart
+    const int rc = win_mount_ro(c, n, path, o.msg, o.msglen);
+#else
+    const int rc = win_mount(c, n, path, o.msg, o.msglen);
+#endif
+    if (rc) {
+        return OPE_FAILED;
+    }
+    snprintf(o.msg, o.msglen, "The driver disk is in DF%d. On the Amiga open \"Shared folder\" and double-click Install", n);
+    return OPE_OK;
+}
+
 // T364: MiSTer's crop (amiga_crop.cc): the window registers, the screen mode (STAT_SEL 12) and the bits it needs of STATUS
 static const CropSpec crop_spec = { AM_FEAT, AM_FEAT_CROP, AM_STAT_SEL, AM_STAT_VAL, AM_STATUS, AM_ST_DBL, AM_ST_RESET, AM_FB_SKIP_X, AM_FB_SKIP_Y, AM_FB_CROP_MODE, AM_FB_COLS, AM_FB_LINES };
 #define CROP_KEY "MiSTer crop"
@@ -270,7 +317,9 @@ static int op_crop_apply(CoreCtx *c, const OpArgs &a, OpOut &)
 static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     static uint32_t last;
-    if (crop_poll(c, crop_spec) & CROP_EVT_RELEASED) {
+    uint32_t crop_gen;
+    const uint8_t *crop = share_crop_table(c, &crop_gen);
+    if (crop_poll(c, crop_spec, crop, crop_gen) & CROP_EVT_RELEASED) {
         show_rows(c);                                       // the whole picture is back: NTSC's 462 rows again
     }
     look_place(c);
@@ -373,10 +422,14 @@ static const MemMap amiga_mem = { 0, 0, false, "The Amiga's chip and slow RAM ar
 
 static void amiga_register(OpRegistry &r)
 {
+#ifdef SEC_RDB_CHAIN
+    sec_set_rdb_chain(true);                                        // SDK 0.8.2: HD1 and HD2 are found behind an HD0 whose RDB says that it is the last disk (an image of a real Amiga's only disk)
+#endif
     r.contributor("amiga");
     MEM_OPS(r, amiga_mem, 0xFFFFFF);
     r.add_op("amiga.poll", 0, 0, op_am_poll);
     r.add_op("amiga.share_apply", share_arg, 1, op_share_apply);          // T362
+    r.add_op("amiga.share_disk", 0, 0, op_share_disk);
     r.add_op("amiga.crop_apply", crop_arg, 1, op_crop_apply);            // T364
     r.add_op("amiga.mount_reset", mount_reset_arg, 1, op_mount_reset);
     r.add_op("amiga.set_sysmode", sysmode_arg, 1, op_sysmode);      // T316 P1
@@ -507,8 +560,8 @@ static CoreDesc make(int v)
         add(Setting{ "LED Load Indicator", led_names, 2, 0, WHEN_LIVE, "led.load", 0 });
     }
 
-    add(Setting{ SHARE_KEY, share_text, 2, 0, WHEN_LIVE, "amiga.share_apply", 0, 60, 0, 4 });   // T362: the folder the Amiga's driver shows as SHARE:
-    add(Setting{ CROP_KEY, crop_names, 2, 1, WHEN_LIVE, "amiga.crop_apply", 0, 0, "video" });     // T364: MiSTer's crop from the shared folder; the F5 Video page, below Picture (desc.toml [[place]])
+    add(Setting{ SHARE_KEY, share_text, 2, 0, WHEN_LIVE, "amiga.share_apply", 0, 60, 0, 4 });   // T362: the folder the Amiga's driver shows as the volume Shared:
+    add(Setting{ CROP_KEY, crop_names, 2, 1, WHEN_LIVE, "amiga.crop_apply", 0, 0, "video" });     // T364: MiSTer's crop; the F5 Video page, below Picture (desc.toml [[place]])
 
     // T190: the mouse's scaling, applied by the base operations mouse.sens (the value is the sensitivity itself: base 1) and mouse.accel
     add(Setting{ "Mouse Sensitivity", mouse_sens_names, 16, 7, WHEN_LIVE, "mouse.sens", 0, 1, "input", 0, 0, "Mouse sensitivity" });
@@ -528,7 +581,7 @@ static CoreDesc make(int v)
     d.store = a.store;
     d.min_contract = 1;
     d.settings = s; d.nsettings = ns;
-    d.tasks = tasks; d.ntasks = 15;
+    d.tasks = tasks; d.ntasks = 16;
     d.filetypes = filetypes; d.nfiletypes = 2;
     d.media = media; d.nmedia = 7;
     d.machine_info = "Chipset,Chip RAM,Slow RAM,Fast RAM";

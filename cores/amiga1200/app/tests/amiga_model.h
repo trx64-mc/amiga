@@ -69,8 +69,22 @@ struct AmigaIo : FakeIo {
     }
     bool pending() const { return regs[AM_MBOX_STATUS] & 1; }
 
+    // T362: the shared folder's window, 8 KB of memory behind the registers (amiga_share.v); the bell is regs[AM_SHARE_STATUS] b0, an acknowledgement takes it back
+    uint8_t share[0x2000] = { 0 };
+    void wr(uint32_t reg, uint8_t v)
+    {
+        if (reg >= AM_SHARE_WIN && reg < AM_SHARE_WIN + sizeof(share)) {
+            share[reg - AM_SHARE_WIN] = v;
+        } else {
+            FakeIo::wr(reg, v);
+        }
+    }
+
     uint8_t rd(uint32_t reg)
     {
+        if (reg >= AM_SHARE_WIN && reg < AM_SHARE_WIN + sizeof(share)) {
+            return share[reg - AM_SHARE_WIN];
+        }
         rdlog.push_back(reg);
         if (reg == AM_RTC_STAT) {
             return (uint8_t)(rtc_loaded ? 1 : 0);
@@ -118,6 +132,10 @@ struct AmigaIo : FakeIo {
             if (rk_depth > rk_max) {
                 rk_max = rk_depth;
             }
+            return;
+        }
+        if (reg == AM_SHARE_ACK) {
+            regs[AM_SHARE_STATUS] = 0;
             return;
         }
         if (reg == AM_DLOG_POP) {

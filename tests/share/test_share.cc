@@ -91,16 +91,38 @@ static void test_all()
     Driver d;
     d.sh = &sh;
 
-    // S5: no folder chosen: an error, not a wait; the volume does not hang
-    auto r = d.locate(0, "", -2);
-    CHECK(r.res1 == 0 && r.res2 == 226);
-    CHECK(d.examine(0).err == 226);
-    CHECK(d.find(1005, 0, "x").res2 == 226);
+    // no folder chosen: an empty root in memory. AmigaVision's S:mount-misterfs and avs-vadjust go through: Disk.info is not there and is copied into nothing, ags_boot is not there
+    int32_t er;
+    uint8_t tab[1024], got1[1024];
+    for (int i = 0; i < 1024; i++) tab[i] = (uint8_t)(i * 3 + 1);
+    uint32_t gen0, gen;
+    CHECK(sh.number() == 0 && !sh.crop_table(&gen0));
+    auto r = d.locate(0, "MiSTer:", -2);
+    CHECK(r.res1 == 1 && r.key == SHARE_ROOT_KEY);
+    CHECK(d.locate(0, "MiSTer:Disk.info", -2).res2 == 205 && d.locate(0, "MiSTer:ags_boot", -2).res2 == 205 && d.find(1005, 0, "MiSTer:ags_boot").res2 == 205);
+    auto e0 = d.examine(r.key);
+    CHECK(e0.ok && e0.type == 2 && e0.name == "Shared" && d.examine_next(r.key, e0.disk_key).err == 232);
+    r = d.find(1006, 0, "MiSTer:Disk.info");
+    CHECK(r.res1 == 1 && d.write(r.key, tab, 296, &er) == 296);
+    CHECK(d.seek(r.key, 0, -1).res1 == 296 && d.read(r.key, got1, 10, &er) == 0 && d.examine_fh(r.key).size == 296 && d.end(r.key).res1 == 1);
+    CHECK(d.locate(0, "MiSTer:Disk.info", -2).res2 == 205);              // written into nothing
+    CHECK(d.mkdir(0, "x").res2 == 214 && d.del(0, "x").res2 == 205 && d.rename(0, "x", 0, "y").res2 == 205);
+    { uint32_t tt, uu; d.info(&tt, &uu); CHECK(tt == 10); }
+    r = d.find(1006, 0, "MiSTer:Amiga_vadjust.dat");
+    CHECK(r.res1 == 1);
+    for (int i = 0; i < 1024; i += 16) CHECK(d.write(r.key, tab + i, 16, &er) == 16);
+    CHECK(!sh.crop_table(&gen) && gen == gen0);                            // not before the file is closed
+    CHECK(d.end(r.key).res1 == 1);
+    { const uint8_t *t = sh.crop_table(&gen); CHECK(t && gen != gen0 && !memcmp(t, tab, 1024)); }
+    r = d.find(1004, 0, "MINIMIG_VADJUST.DAT");                          // an update writes into the table that is there
+    CHECK(r.res1 == 1 && d.seek(r.key, 0, -1).res1 == 0);
+    { const uint8_t nine[2] = { 9, 9 }; CHECK(d.write(r.key, nine, 2, &er) == 2 && d.end(r.key).res1 == 1); }
+    { const uint8_t *t = sh.crop_table(&gen); CHECK(t && t[0] == 9 && t[1] == 9 && t[2] == tab[2]); }
     CHECK(d.free_lock(5).res1 == 1 && d.end(5).res1 == 1);               // closing is always answered with success
     sh.set_root("/usb0/nothing");                              // kept: its medium may come later; until then "no disk"
     CHECK(!strcmp(sh.root(), "/usb0/nothing") && d.locate(0, "one.txt", -2).res2 == 226);
     sh.set_root("/usb0/share");
-    CHECK(!strcmp(sh.root(), "/usb0/share"));
+    CHECK(!strcmp(sh.root(), "/usb0/share") && sh.number() == 2 && sh.crop_table(&gen));   // the table stays when the folder changes
 
     // S1: the volume lists the folder; S2: a file that appears between two listings
     fs.put("/usb0/share/one.txt", "hello");
@@ -110,7 +132,7 @@ static void test_all()
     CHECK(r.res1 == 1 && r.key);
     uint32_t root = r.key;
     auto e = d.examine(root);
-    CHECK(e.ok && e.type == 2 && e.name == "MiSTer" && e.disk_key == 666);
+    CHECK(e.ok && e.type == 2 && e.name == "Shared" && e.disk_key == 666);
     std::vector<std::string> names;
     uint32_t dk = e.disk_key;
     for (;;) { auto n = d.examine_next(root, dk); if (!n.ok) { CHECK(n.err == 232); break; } names.push_back(n.name); dk = n.disk_key; if (names.size() == 1) CHECK(n.date[0] > 17000 && n.date[1] == 10 * 60 + 30 && n.date[2] == 10 * 50); }
@@ -133,7 +155,7 @@ static void test_all()
     Bytes big(10000); for (size_t i = 0; i < big.size(); i++) big[i] = (uint8_t)(i * 7 + (i >> 8));
     fs.files["/usb0/share/big.bin"] = big;
     r = d.find(1005, 0, "share:big.bin"); CHECK(r.res1 == 1);
-    uint32_t fh = r.key; Bytes got(10000); int32_t er;
+    uint32_t fh = r.key; Bytes got(10000);
     CHECK(d.read(fh, got.data(), 10000, &er) == 10000 && got == big);
     CHECK(d.read(fh, got.data(), 10, &er) == 0);                          // the end
     CHECK(d.seek(fh, 0, -1).res1 == 10000);                              // the old position, to the beginning
@@ -184,8 +206,9 @@ static void test_all()
     CHECK(d.locate(root, "Sub//..", -2).res2 == 205);
     CHECK(d.locate(root, "..", -2).res2 == 205);
     CHECK(d.locate(sub, "/", -2).res1 == 1 && d.locate(root, "Sub/", -2).res1 == 1);
-    CHECK(d.locate(sub, "SHARE:", -2).res1 == 1 && d.locate(sub, "MiSTer:Sub", -2).res1 == 1 && d.locate(sub, ":Sub", -2).res1 == 1);
-    CHECK(d.locate(sub, "DH0:x", -2).res1 == 0);
+    // what stands before a ":" AmigaDOS has resolved: a volume or device comes with no lock (the root), an assign to a drawer with that drawer's lock; ":" alone is the root
+    CHECK(d.locate(0, "SHARE:", -2).key == SHARE_ROOT_KEY && d.locate(0, "Shared:Sub", -2).res1 == 1 && d.locate(root, "MiSTer:Sub", -2).res1 == 1 && d.locate(sub, ":Sub", -2).res1 == 1);
+    CHECK(d.locate(sub, "WORK:f001.dat", -2).res1 == 1 && d.locate(sub, "WORK:Sub", -2).res2 == 205);
     CHECK(d.locate(7777, "x", -2).res2 == 211);                           // a lock that is none
     std::string longn(200, 'n'); r = d.find(1006, root, longn.c_str()); CHECK(r.res1 == 1); d.end(r.key);
     fs.put("/usb0/share/\xD0\x96.txt", "cyrillic");                       // a name that is not Latin-1 is left out of the listing
@@ -198,7 +221,8 @@ static void test_all()
     fs.gone = true;
     CHECK(d.locate(root, "one.txt", -2).res2 == 226);
     CHECK(d.examine(root).err == 226);
-    CHECK(d.read(fh, got.data(), 100, &er) == 0);
+    CHECK(d.read(fh, got.data(), 100, &er) == 0 && Driver::resp_err(d.req()) == 226);      // MiSTer's driver sees a short read, ours the error beside it
+    CHECK(d.locate(0, "", -2).res2 == 226);
     CHECK(d.find(1006, root, "q").res1 == 0);
     CHECK(d.del(root, "one.txt").res1 == 0);
     CHECK(d.mkdir(root, "zz").res1 == 0);
@@ -208,7 +232,7 @@ static void test_all()
     r = d.find(1006, root, "ro.txt"); CHECK(r.res1 == 0 && r.res2 == 214);
     CHECK(d.del(root, "one.txt").res1 == 0 && d.mkdir(root, "zz").res1 == 0);
     r = d.find(1004, root, "one.txt"); CHECK(r.res1 == 0 && r.res2 == 214);   // read write on a read only medium
-    r = d.find(1005, root, "one.txt"); CHECK(r.res1 == 1); CHECK(d.write(r.key, pat, 3, &er) == 0); d.end(r.key);   // written: 0 bytes
+    r = d.find(1005, root, "one.txt"); CHECK(r.res1 == 1); CHECK(d.write(r.key, pat, 3, &er) == 0 && Driver::resp_err(d.req()) == 214); d.end(r.key);   // written: 0 bytes
     fs.ro = false;
 
     // bad packets are answered
@@ -225,7 +249,7 @@ static void test_all()
     // bounds: locks and files
     const int base_locks = sh.nlocks();
     std::vector<uint32_t> keys; int full = 0;
-    for (int i = 0; i < 40; i++) { auto l = d.locate(root, "", -2); if (l.res1) keys.push_back(l.key); else { CHECK(l.res2 == 103); full++; } }
+    for (int i = 0; i < 40; i++) { auto l = d.locate(root, "Sub", -2); if (l.res1) keys.push_back(l.key); else { CHECK(l.res2 == 103); full++; } }
     CHECK(sh.nlocks() == SHARE_MAX_LOCKS && full > 0);
     for (size_t i = 0; i < keys.size(); i++) d.free_lock(keys[i]);
     CHECK(sh.nlocks() == base_locks);
@@ -237,11 +261,12 @@ static void test_all()
     int closes0 = fs.closes;
     sh.reset();
     CHECK(sh.nfiles() == 0 && sh.nlocks() == 0 && fs.closes - closes0 == SHARE_MAX_FILES);
-    CHECK(d.locate(root, "one.txt", -2).res2 == 211);                     // the old lock key is forgotten
+    CHECK(d.locate(sub, "one.txt", -2).res2 == 211);                      // the old lock key is forgotten,
+    CHECK(d.locate(root, "one.txt", -2).res1 == 1);                       // the root's never is: MiSTer: stands on it
     r = d.locate(0, "", -2); CHECK(r.res1 == 1);
     r = d.find(1005, 0, "one.txt"); CHECK(r.res1 == 1);
     sh.clear_root(); CHECK(sh.nfiles() == 0 && sh.nlocks() == 0 && !sh.root()[0]);
-    CHECK(d.locate(0, "", -2).res2 == 226);
+    CHECK(d.locate(0, "", -2).res1 == 1 && d.locate(root, "one.txt", -2).res2 == 205 && sh.number() == 0);
     fs.dirs.insert("/usb0/other");
     sh.set_root("/usb0/share");
     CHECK(!strcmp(sh.root(), "/usb0/share"));

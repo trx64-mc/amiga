@@ -1,148 +1,394 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// T362: L:trxshare-handler, the shared folder of the TRX64 Amiga cores. The file holds this program and, behind it, MiSTer's file system driver, unchanged (vendor/misterfs, NOTICE there).
-// MiSTer's driver writes to the window at $DD4000 and waits for the answer for ever; in a machine without that window (another emulator, a real Amiga) the first question to the
-// volume would hang the system. So this program runs first and only reads: "TRXSHARE" at $DD4400 is written there by the core's application, and the byte behind the version is 1
-// while a folder is set. Without the name it is an empty drive for good. With the name and no folder it looks again every two seconds. With a folder MiSTer's driver takes over: it
-// adds the volume Shared: and never returns. Nothing here waits for the core.
+// T362: L:trxshare-handler, the file system of the shared folder of the TRX64 Amiga cores. The requests and the way they pass the window are MiSTer's (vendor/misterfs: MiSTerFileSystem.c by
+// Alexey Melnikov after Niklas Ekstrom's a314 driver, and messages.h); this is that driver written again for a volume that comes and goes:
+//   another machine    without the name "TRXSHARE" at $DD4400 nothing is ever written to the window and no request is made: SHARE: is an empty drive for good
+//   no folder chosen   SHARE: is an empty drive, there is no volume and no icon; MiSTer: exists, and the application answers for it from its own memory (AmigaVision writes the crop table there)
+//   a folder chosen    the volume Shared: is in the list of the system, and the Workbench hears of a disk that was put in; without a folder again it hears of a disk that was taken out
+// MiSTer: is an assign to the root of SHARE:, made when nothing has that name yet; a program written for MiSTer finds it with and without a folder.
 #include "amiga.h"
 
-#define LOOK_S 2
-enum { ACTION_DISK_INFO = 25, ACTION_INFO = 26, ACTION_IS_FILESYSTEM = 1027, ERROR_NO_DISK = 226, ERROR_ACTION_NOT_KNOWN = 209, ID_NO_DISK_PRESENT = -1, ID_VALIDATED = 82 };
-enum { TR_ADDREQUEST = 9, IND_WRITEEVENT = 11, IECLASS_DISKINSERTED = 0x10 };
+enum { ACTION_CURRENT_VOLUME = 7, ACTION_LOCATE_OBJECT = 8, ACTION_FREE_LOCK = 15, ACTION_DELETE_OBJECT = 16, ACTION_RENAME_OBJECT = 17, ACTION_COPY_DIR = 19, ACTION_SET_PROTECT = 21,
+       ACTION_CREATE_DIR = 22, ACTION_EXAMINE_OBJECT = 23, ACTION_EXAMINE_NEXT = 24, ACTION_DISK_INFO = 25, ACTION_INFO = 26, ACTION_FLUSH = 27, ACTION_SET_COMMENT = 28, ACTION_PARENT = 29,
+       ACTION_SET_DATE = 34, ACTION_SAME_LOCK = 40, ACTION_READ = 82, ACTION_WRITE = 87, ACTION_FINDUPDATE = 1004, ACTION_FINDINPUT = 1005, ACTION_FINDOUTPUT = 1006, ACTION_END = 1007,
+       ACTION_SEEK = 1008, ACTION_IS_FILESYSTEM = 1027, ACTION_EXAMINE_FH = 1034 };
+enum { ERROR_NO_FREE_STORE = 103, ERROR_OBJECT_NOT_FOUND = 205, ERROR_ACTION_NOT_KNOWN = 209, ERROR_NO_DISK = 226 };
+enum { SHARED_LOCK = -2, ID_NO_DISK_PRESENT = -1, ID_VALIDATED = 82, ID_FFS_DISK = 0x444F5301 };
+enum { TR_ADDREQUEST = 9, UNIT_MICROHZ = 0, IND_WRITEEVENT = 11, IECLASS_DISKREMOVED = 0x0F, IECLASS_DISKINSERTED = 0x10 };
+#define BLOCK 4096                                             // the data part of the window
+#define LOOK_US 500000                                         // how often the folder's number is read,
+#define RETRY_US 20000                                         // and how soon again when somebody else holds the list of the volumes
 
-extern const LONG mister_driver[];                             // its BCPL segment: the length in longs, then the entry; the program that packs the file puts it behind this one
+struct Handler {
+    void *dos;                                                 // first: the calls of dos.library go through it (amiga.h)
+    struct MsgPort *mine;
+    struct IORequest *tick, *nap, *input;                      // the next look; the wait for an answer; the messages to the Workbench
+    struct Volume *volume;
+    int shown;                                                 // the folder's number whose volume is in the list, 0: none is
+    int alias;                                                 // MiSTer: was looked for
+    int told;                                                  // `input` was sent at least once
+    struct { void *next; UBYTE cls, sub; UWORD code, qual; ULONG addr, secs, micro; } __attribute__((packed)) event;       // struct InputEvent
+};
 
-static int here(void)                                          // 0 another machine, 1 this one without a folder, 2 with one
+static int folder(void)                                        // -1 another machine, 0 no folder, else the folder's number
 {
     const char *name = WINDOW_NAME;
     for (int i = 0; i < 8; i++) {
-        if (WINDOW[i] != (UBYTE)name[i]) return 0;
+        if (WINDOW[i] != (UBYTE)name[i]) return -1;
     }
-    return WINDOW[9] == 1 ? 2 : 1;
+    return WINDOW[9];
 }
-static void answer(struct DosPacket *p, struct MsgPort *mine, LONG r1, LONG r2)
+
+static void answer(struct Handler *e, struct DosPacket *p, LONG r1, LONG r2)
 {
     struct MsgPort *to = p->port;
     p->res1 = r1;
     p->res2 = r2;
-    p->port = mine;
+    p->port = e->mine;
     PutMsg(to, p->link);
 }
-static void empty_drive(struct DosPacket *p, struct MsgPort *mine)
+
+static void copy(void *to, const void *from, ULONG n)
 {
-    if (p->type == ACTION_IS_FILESYSTEM) {
-        answer(p, mine, -1, 0);
-    } else if (p->type == ACTION_DISK_INFO) {
-        struct InfoData *i = BADDR(p->arg[0]);
-        i->errors = i->unit = i->blocks = i->used = i->volume = i->inuse = 0;
-        i->state = ID_VALIDATED;
-        i->bpb = 512;
-        i->type = ID_NO_DISK_PRESENT;
-        answer(p, mine, -1, 0);
-    } else {
-        answer(p, mine, 0, ERROR_NO_DISK);
+    UBYTE *d = to;
+    const UBYTE *s = from;
+    if (!(((ULONG)d | (ULONG)s) & 1)) {
+        ULONG *dl = (ULONG *)d;
+        const ULONG *sl = (const ULONG *)s;
+        for (; n >= 16; n -= 16) {
+            *dl++ = *sl++; *dl++ = *sl++; *dl++ = *sl++; *dl++ = *sl++;
+        }
+        d = (UBYTE *)dl;
+        s = (const UBYTE *)sl;
     }
+    while (n--) *d++ = *s++;
 }
 
-// A process of its own, started when the volume comes: it may wait for the list of dos.library, which a handler must not. The Workbench looks for new volumes when a disk is put in: tell
-// it so. And MiSTer: becomes another name of the volume for programs written for MiSTer (AmigaVision asks for it), when nothing has that name: an assign that is resolved at its first use.
-static void helper(void)
+// ---- one request ------------------------------------------------------------------------------------------------------------------------------------------------
+#define REQ(at) (*(volatile LONG *)(WINDOW_REQ + (at)))
+
+// The request of `len` bytes is in the window: ring the bell and wait for the answer. 0 or the error. Most answers are there in less than a millisecond; a slow medium must not hold the
+// processor for the programs of a lower priority, so after a short look the wait is the timer's.
+static LONG ask(struct Handler *e, LONG type, LONG len)
 {
-    struct Env env, *e = &env;
-    struct MsgPort *port = CreateMsgPort();
-    struct IORequest *r = port ? CreateIORequest(port, sizeof(*r)) : 0;
-    struct { void *next; UBYTE cls, rest[17]; } ev;
-    e->dos = OpenLibrary("dos.library", 37);
-    if (e->dos) {
-        LONG l = LockDosList(29);                              // LDF_READ | LDF_DEVICES | LDF_VOLUMES | LDF_ASSIGNS
-        LONG taken = FindDosEntry(l, "MiSTer", 28);
-        UnLockDosList(29);
-        if (!taken) AssignLate("MiSTer", "Shared:");
+    REQ(0) = len;
+    REQ(4) = type;
+    __asm__ volatile("" : : : "memory");
+    volatile UWORD *f = WINDOW_FLAG;
+    f[1] = 0xA55A;
+    UWORD n = f[0] + 1;
+    n = (UWORD)((n + 77) << 8 | (n & 0xFF));
+    f[0] = n;
+    for (int i = 0; f[1] != n; i++) {
+        if (i >= 500) {
+            e->nap->cmd = TR_ADDREQUEST;
+            e->nap->a = 0;
+            e->nap->len = 2000;
+            DoIO(e->nap);
+        }
     }
-    if (r && !OpenDevice("input.device", 0, r)) {
-        for (unsigned i = 0; i < sizeof(ev); i++) ((UBYTE *)&ev)[i] = 0;
-        ev.cls = IECLASS_DISKINSERTED;
-        r->cmd = IND_WRITEEVENT;
-        r->data = &ev;
-        r->len = 22;                                           // struct InputEvent
-        DoIO(r);
-        CloseDevice(r);
-    }
-}
-static void start_helper(void)
-{
-    struct Env env, *e = &env;
-    ULONG tags[11];
-    e->dos = OpenLibrary("dos.library", 37);
-    if (!e->dos) return;
-    tags[0] = 0x800003EB; tags[1] = (ULONG)helper;             // NP_Entry
-    tags[2] = 0x800003F3; tags[3] = 4096;                      // NP_StackSize
-    tags[4] = 0x800003F4; tags[5] = (ULONG)"trxshare";         // NP_Name
-    tags[6] = 0x800003F5; tags[7] = 4;                         // NP_Priority: below the handler's 5, above the shell's
-    tags[8] = 0x800003F7; tags[9] = (ULONG)-1;                 // NP_WindowPtr: no requester
-    tags[10] = 0;
-    CreateNewProc(tags);
+    __asm__ volatile("" : : : "memory");
+    if (REQ(4)) return 0;
+    return REQ(8) ? REQ(8) : ERROR_OBJECT_NOT_FOUND;
 }
 
-static void take_over(LONG name, struct DeviceNode *node) __attribute__((noreturn));
-static void take_over(LONG name, struct DeviceNode *node)
+static LONG key_of(LONG lock)
 {
-    struct { struct Message m; struct DosPacket p; } __attribute__((aligned(4))) *s = AllocMem(sizeof(*s));
-    struct MsgPort *port = CreateMsgPort();                    // where MiSTer's driver answers its start: nobody reads it
-    s->m.node.name = (char *)&s->p;
-    s->p.link = &s->m;
-    s->p.port = port;
-    s->p.arg[0] = name;
-    s->p.arg[1] = 0;
-    s->p.arg[2] = BPTR(node);
-    start_helper();                                            // it has the lower priority: it runs when the volume is there
-    register LONG d1 __asm__("d1") = BPTR(&s->p);
-    register const LONG *a0 __asm__("a0") = mister_driver + 1;
-    __asm__ volatile("lea 0f(%%pc),%%a6\n jmp (%%a0)\n0:" : : "r"(d1), "r"(a0) : "memory");
-    __builtin_unreachable();
+    return lock ? ((struct FileLock *)BADDR(lock))->key : 0;   // no lock and key 0 are the root
+}
+static LONG name_at(LONG at, LONG bstr)                         // a name goes into the request; the length of the request with it
+{
+    const UBYTE *s = BADDR(bstr);
+    copy(WINDOW_REQ + at, s, *s + 1u);
+    return at + 1 + *s;
+}
+static struct FileLock *new_lock(struct Handler *e, LONG key, LONG access)
+{
+    struct FileLock *l = AllocMem(sizeof(*l));
+    if (l) {
+        l->key = key;
+        l->access = access;
+        l->task = e->mine;
+        l->volume = BPTR(e->volume);
+    }
+    return l;
+}
+static LONG lock_result(struct Handler *e, LONG access, LONG *err)      // the key of the answer as a lock
+{
+    const LONG key = REQ(12);
+    struct FileLock *l = new_lock(e, key, access);
+    if (!l) {
+        REQ(8) = key;
+        ask(e, ACTION_FREE_LOCK, 12);
+        *err = ERROR_NO_FREE_STORE;
+    }
+    return BPTR(l);
+}
+static void fill_fib(LONG bptr)                                 // struct FileInfoBlock from the answer to an examine
+{
+    LONG *f = BADDR(bptr);
+    const UBYTE *name = WINDOW_REQ + 40;
+    f[0] = REQ(12);                                             // fib_DiskKey
+    f[1] = f[30] = REQ(16);                                     // fib_DirEntryType, fib_EntryType
+    copy(f + 2, name, *name + 1u);                              // fib_FileName
+    ((UBYTE *)(f + 2))[*name + 1] = 0;
+    f[29] = REQ(24);                                            // fib_Protection
+    f[31] = REQ(20);                                            // fib_Size
+    f[32] = (LONG)(((ULONG)REQ(20) + 511) >> 9);                // fib_NumBlocks
+    f[33] = REQ(28);                                            // fib_Date
+    f[34] = REQ(32);
+    f[35] = REQ(36);
+    f[36] = 0;                                                  // fib_Comment
+}
+
+static LONG transfer(struct Handler *e, struct DosPacket *p, LONG *err)     // ACTION_READ, ACTION_WRITE
+{
+    UBYTE *mem = (UBYTE *)p->arg[1];
+    LONG left = p->arg[2], done = 0;
+    while (left > 0) {
+        const LONG n = left > BLOCK ? BLOCK : left;
+        if (p->type == ACTION_WRITE) copy(WINDOW_DATA, mem, n);
+        REQ(8) = p->arg[0];
+        REQ(12) = (LONG)WINDOW_DATA;
+        REQ(16) = n;
+        *err = ask(e, p->type, 20);
+        if (*err) return -1;
+        const LONG got = REQ(12);
+        *err = REQ(8);                                          // the medium failed: success with an error, which MiSTer's own driver does not look at
+        if (p->type == ACTION_READ) copy(mem, WINDOW_DATA, got);
+        mem += got;
+        done += got;
+        left -= got;
+        if (*err) return -1;
+        if (got < n) break;
+    }
+    return done;
+}
+
+static void packet(struct Handler *e, struct DosPacket *p)
+{
+    LONG *a = p->arg, r1 = 0, err = 0, len;
+    switch (p->type) {
+    case ACTION_IS_FILESYSTEM: case ACTION_FLUSH:
+    case ACTION_SET_PROTECT: case ACTION_SET_COMMENT: case ACTION_SET_DATE:        // answered, not kept
+        r1 = -1;
+        break;
+    case ACTION_CURRENT_VOLUME:
+        r1 = e->shown ? BPTR(e->volume) : 0;
+        break;
+    case ACTION_DISK_INFO: case ACTION_INFO: {
+        LONG *i = BADDR(a[p->type == ACTION_INFO]);
+        for (int k = 0; k < 9; k++) i[k] = 0;
+        struct InfoData *id = (struct InfoData *)i;
+        id->state = ID_VALIDATED;
+        id->bpb = 512;
+        id->type = ID_NO_DISK_PRESENT;
+        r1 = -1;
+        if (e->shown || p->type == ACTION_INFO) {
+            REQ(8) = REQ(12) = REQ(16) = 0;
+            if (!ask(e, p->type, 20)) {
+                id->blocks = REQ(12);
+                id->used = REQ(16);
+            }
+            id->type = ID_FFS_DISK;
+            id->volume = BPTR(e->volume);
+            id->inuse = -1;
+        }
+        break;
+    }
+    case ACTION_LOCATE_OBJECT:
+        REQ(8) = key_of(a[0]);
+        REQ(12) = a[2];
+        len = name_at(16, a[1]);
+        err = ask(e, p->type, len);
+        if (!err) r1 = lock_result(e, a[2], &err);
+        break;
+    case ACTION_FREE_LOCK:
+        if (a[0]) {
+            REQ(8) = key_of(a[0]);
+            ask(e, p->type, 12);
+            FreeMem(BADDR(a[0]), sizeof(struct FileLock));
+        }
+        r1 = -1;
+        break;
+    case ACTION_COPY_DIR: case ACTION_PARENT:
+        if (!a[0]) break;                                       // the root: its copy and its parent are "no lock"
+        REQ(8) = key_of(a[0]);
+        err = ask(e, p->type, 12);
+        if (!err && (REQ(12) || p->type == ACTION_COPY_DIR)) r1 = lock_result(e, SHARED_LOCK, &err);
+        break;
+    case ACTION_EXAMINE_OBJECT: case ACTION_EXAMINE_NEXT:
+        REQ(8) = key_of(a[0]);
+        REQ(12) = p->type == ACTION_EXAMINE_NEXT ? *(LONG *)BADDR(a[1]) : 0;
+        err = ask(e, p->type, 16);
+        goto examined;
+    case ACTION_EXAMINE_FH:
+        REQ(8) = a[0];
+        err = ask(e, p->type, 12);
+    examined:
+        if (!err) {
+            fill_fib(a[1]);
+            r1 = -1;
+        }
+        break;
+    case ACTION_FINDUPDATE: case ACTION_FINDINPUT: case ACTION_FINDOUTPUT:
+        REQ(8) = key_of(a[1]);
+        len = name_at(12, a[2]);
+        err = ask(e, p->type, len);
+        if (!err) {
+            LONG *fh = BADDR(a[0]);                             // struct FileHandle: fh_Port 0 (no console), fh_Type our port, fh_Arg1 what comes back with every call
+            fh[1] = 0;
+            fh[2] = (LONG)e->mine;
+            fh[9] = REQ(12);
+            r1 = -1;
+        }
+        break;
+    case ACTION_READ: case ACTION_WRITE:
+        r1 = transfer(e, p, &err);
+        break;
+    case ACTION_SEEK:
+        REQ(8) = a[0];
+        REQ(12) = a[1];
+        REQ(16) = a[2];
+        err = ask(e, p->type, 20);
+        r1 = err ? -1 : REQ(12);
+        break;
+    case ACTION_END:
+        REQ(8) = a[0];
+        err = ask(e, p->type, 12);
+        if (!err) err = REQ(8);
+        r1 = err ? 0 : -1;
+        break;
+    case ACTION_DELETE_OBJECT: case ACTION_CREATE_DIR:
+        REQ(8) = key_of(a[0]);
+        len = name_at(12, a[1]);
+        err = ask(e, p->type, len);
+        if (!err) r1 = p->type == ACTION_CREATE_DIR ? lock_result(e, SHARED_LOCK, &err) : -1;
+        break;
+    case ACTION_RENAME_OBJECT: {
+        const UBYTE *from = BADDR(a[1]), *to = BADDR(a[3]);
+        REQ(8) = key_of(a[0]);
+        REQ(12) = key_of(a[2]);
+        WINDOW_REQ[16] = *from;
+        WINDOW_REQ[17] = *to;
+        copy(WINDOW_REQ + 18, from + 1, *from);
+        copy(WINDOW_REQ + 18 + *from, to + 1, *to);
+        err = ask(e, p->type, 18 + *from + *to);
+        r1 = err ? 0 : -1;
+        break;
+    }
+    case ACTION_SAME_LOCK:
+        REQ(8) = key_of(a[0]);
+        REQ(12) = key_of(a[1]);
+        r1 = ask(e, p->type, 16) ? 0 : -1;
+        err = REQ(8);                                           // not an error here: LOCK_SAME_VOLUME or LOCK_DIFFERENT
+        break;
+    default:
+        err = ERROR_ACTION_NOT_KNOWN;
+        break;
+    }
+    answer(e, p, r1, err);
+}
+
+// ---- the volume --------------------------------------------------------------------------------------------------------------------------------------------------
+static void tell_workbench(struct Handler *e, UBYTE cls)        // as trackdisk's disk change does: the Workbench looks at every drive then
+{
+    if (!e->input) return;
+    if (e->told) WaitIO(e->input);
+    for (unsigned i = 0; i < sizeof(e->event); i++) ((UBYTE *)&e->event)[i] = 0;
+    e->event.cls = cls;
+    e->input->cmd = IND_WRITEEVENT;
+    e->input->data = &e->event;
+    e->input->len = sizeof(e->event);
+    SendIO(e->input);
+    e->told = 1;
+}
+
+// The list of the system follows the folder. False when somebody else has the list: a file system must not wait for it, because who has it may be waiting for the file system.
+static int follow(struct Handler *e)
+{
+    int want = folder();
+    if (want < 0) want = 0;
+    if (want == e->shown && e->alias) return 1;
+    const ULONG l = AttemptLockDosList(LDF_WRITE | LDF_DEVICES | LDF_VOLUMES | LDF_ASSIGNS);
+    if (l <= 1) return 0;                                       // 0 or, before V39, 1
+    UBYTE cls = 0;
+    if (!e->alias) {
+        e->alias = 1;
+        if (!FindDosEntry(l, "MiSTer", LDF_DEVICES | LDF_VOLUMES | LDF_ASSIGNS)) {
+            struct FileLock *root = new_lock(e, 0, SHARED_LOCK);
+            struct Volume *n = root ? MakeDosEntry("MiSTer", DLT_DIRECTORY) : 0;
+            if (n) {
+                n->task = e->mine;
+                n->lock = BPTR(root);
+                AddDosEntry(n);
+            }
+        }
+    }
+    if (e->shown && want != e->shown) {                         // another folder: the disk goes now and comes with the next look
+        RemDosEntry(e->volume);
+        e->shown = 0;
+        cls = IECLASS_DISKREMOVED;
+    } else if (want && !e->shown) {
+        DateStamp(&e->volume->days);
+        if (AddDosEntry(e->volume)) {                           // refused while an assign or a device has the name: asked again with every look
+            e->shown = want;
+            cls = IECLASS_DISKINSERTED;
+        }
+    }
+    UnLockDosList(LDF_WRITE | LDF_DEVICES | LDF_VOLUMES | LDF_ASSIGNS);
+    if (cls) tell_workbench(e, cls);
+    return 1;
 }
 
 __attribute__((section(".entry"))) void entry(void)
 {
     struct { UBYTE x[92]; struct MsgPort port; } __attribute__((packed)) *me = FindTask();     // struct Process: pr_MsgPort behind the task
+    struct Handler h, *e = &h;
+    for (unsigned i = 0; i < sizeof(h); i++) ((UBYTE *)e)[i] = 0;
     WaitPort(&me->port);
     struct DosPacket *start = (struct DosPacket *)GetMsg(&me->port)->node.name;
-    LONG name = start->arg[0];
     struct DeviceNode *node = BADDR(start->arg[2]);
-    struct MsgPort *mine = CreateMsgPort(), *tport = CreateMsgPort();
-    struct IORequest *t = tport ? CreateIORequest(tport, sizeof(*t)) : 0;
-    if (!mine || !t) {
-        answer(start, &me->port, 0, 103);                       // ERROR_NO_FREE_STORE
+    struct MsgPort *tport = CreateMsgPort(), *nport = CreateMsgPort(), *iport = CreateMsgPort();
+    e->mine = CreateMsgPort();
+    e->dos = OpenLibrary("dos.library", 37);
+    if (tport && nport && iport) {
+        e->tick = CreateIORequest(tport, sizeof(struct IORequest));
+        e->nap = CreateIORequest(nport, sizeof(struct IORequest));
+        e->input = CreateIORequest(iport, sizeof(struct IORequest));
+    }
+    if (e->dos) e->volume = MakeDosEntry("Shared", DLT_VOLUME);
+    if (!e->mine || !e->tick || !e->nap || !e->input || !e->volume) {
+        e->mine = &me->port;
+        answer(e, start, 0, ERROR_NO_FREE_STORE);
         return;
     }
-    node->task = mine;                                          // one process for all, now and later
-    answer(start, mine, -1, 0);
-    int look = here() != 0 && !OpenDevice("timer.device", 1, t);     // UNIT_VBLANK
+    e->volume->task = e->mine;
+    e->volume->disk_type = ID_FFS_DISK;
+    node->task = e->mine;                                       // one process for all, now and later
+    const int here = folder() >= 0 && !OpenDevice("timer.device", UNIT_MICROHZ, e->tick) && !OpenDevice("timer.device", UNIT_MICROHZ, e->nap);
+    if (here && OpenDevice("input.device", 0, e->input)) e->input = 0;
+    answer(e, start, -1, 0);
     int asked = 0;
     for (;;) {
-        for (struct Message *m; (m = GetMsg(mine)) != 0;) {
-            empty_drive((struct DosPacket *)m->node.name, mine);
-        }
-        if (here() == 2) {
-            if (asked) {
-                AbortIO(t);
-                WaitIO(t);
+        for (struct Message *m; (m = GetMsg(e->mine)) != 0;) {
+            struct DosPacket *p = (struct DosPacket *)m->node.name;
+            if (here || p->type == ACTION_IS_FILESYSTEM || p->type == ACTION_DISK_INFO) {
+                packet(e, p);                                   // in another machine nothing is shown: these two ask nobody
+            } else {
+                answer(e, p, 0, ERROR_NO_DISK);
             }
-            for (struct Message *m; (m = GetMsg(mine)) != 0;) {
-                empty_drive((struct DosPacket *)m->node.name, mine);
+        }
+        if (here) {
+            const int free = follow(e);
+            if (!asked) {
+                e->tick->cmd = TR_ADDREQUEST;
+                e->tick->a = 0;
+                e->tick->len = free ? LOOK_US : RETRY_US;
+                SendIO(e->tick);
+                asked = 1;
             }
-            take_over(name, node);
         }
-        if (look && !asked) {
-            t->cmd = TR_ADDREQUEST;
-            t->a = LOOK_S;
-            t->len = 0;
-            SendIO(t);
-            asked = 1;
-        }
-        Wait(1u << mine->sigbit | (look ? 1u << tport->sigbit : 0));
-        if (asked && GetMsg(tport)) {
-            asked = 0;
-        }
+        Wait(1u << e->mine->sigbit | 1u << tport->sigbit);
+        if (asked && GetMsg(tport)) asked = 0;
     }
 }

@@ -1,6 +1,7 @@
 // T364 S5-S7: MiSTer's crop (amiga_crop.cc). The records are made by the rules of AmigaVision's generator (build/make_vadjust.py: facts written down again here, nothing copied) for PAL and NTSC lores,
-// hires, interlace and the doubled modes; they go through the core's service loop (amiga.poll) on a model of the register block, the SDK's Video on a recorder of the pixel layer and a folder on
-// a model of the medium, for 720p, 1080p and 480p. The window registers, the layer's size and place, the file's states and the setting are what is checked.
+// hires, interlace and the doubled modes; the table comes as the Amiga writes it, by the requests of the file system driver in the shared folder's window, with and without a folder, and goes
+// through the core's service loop (amiga.poll) on a model of the register block and the SDK's Video on a recorder of the pixel layer, for 720p, 1080p and 480p. The window registers, the layer's size
+// and place, the table's states, the setting and what the driver reads about the folder are what is checked.
 #include "check.h"
 #include "amiga_model.h"
 #include "engines.h"
@@ -64,13 +65,11 @@ static std::vector<uint8_t> make_vadjust(int scale, bool ntsc_corr)
 }
 
 // ---- the rig ----------------------------------------------------------------------------------------------------------------------------------
-static const char *FILE_PATH = "/share/" CROP_FILE;
-
 struct Rig {
     FakeFs fs;
     AmigaRig r;
     Video vid;
-    Rig() : r(&fs, &AM_REC), vid(AM_REC.video, &r.px, &r.io)
+    explicit Rig(bool folder = true) : r(&fs, &AM_REC), vid(AM_REC.video, &r.px, &r.io)
     {
         crop_reset();
         r.io.regs[AM_FEAT] = AM_FEAT_CROP;
@@ -80,7 +79,13 @@ struct Rig {
         vid.init();
         vid.set_mode(VID_HDMI_1080P, VID_SYS_PAL50);
         vid.show();
-        share_set_folder(&r.c, "/share");
+        fs.put_size("/share/other.txt", 5);
+        share_set_folder(&r.c, "");
+        share_reset(&r.c);
+        run(5);
+        del(CROP_FILE);                                           // the table is a static of the application: none at the start
+        r.io.log.clear();
+        share_set_folder(&r.c, folder ? "/share" : "");
         crop_set(&r.c, 1);
         ntsc(0);                                                  // the machine's standard is a static of the application
         key(0x0011F5E4, false);
@@ -98,7 +103,41 @@ struct Rig {
             ops_call(&r.c, "amiga.poll", 0, 0, &pr);
         }
     }
-    void file(const std::vector<uint8_t> &d) { fs.put(FILE_PATH, d); }
+    // ---- the Amiga's side: one request in the window, served by the next poll; the answer's error (0: success) and its first word
+    uint32_t answer_word = 0;
+    static void be(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+    static uint32_t rbe(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+    int ask(uint32_t type, uint32_t a, uint32_t b, uint32_t c, const char *name, int name_at, int len)
+    {
+        uint8_t *q = r.io.share + 4;
+        be(q + 4, type); be(q + 8, a);
+        if (name) {
+            q[name_at] = (uint8_t)strlen(name);
+            memcpy(q + name_at + 1, name, strlen(name));
+            len = name_at + 1 + (int)strlen(name);
+        } else {
+            be(q + 12, b); be(q + 16, c);
+        }
+        be(q, (uint32_t)len);
+        r.io.regs[AM_SHARE_STATUS] = 1;
+        run(5);
+        CHECK_EQ(r.io.regs[AM_SHARE_STATUS], 0);
+        answer_word = rbe(q + 12);
+        return rbe(q + 4) ? 0 : (int)rbe(q + 8);
+    }
+    void del(const char *name) { ask(16, 0, 0, 0, name, 12, 0); }
+    // the table as AmigaVision writes it: a new file, its records one after the other, closed
+    void file(const std::vector<uint8_t> &d, const char *name = "MiSTer:" CROP_FILE)
+    {
+        CHECK_EQ(ask(1006, 0, 0, 0, name, 12, 0), 0);
+        const uint32_t fh = answer_word;
+        for (size_t o = 0; o < d.size(); o += 256) {
+            memcpy(r.io.share + 0x1000, &d[o], 256);
+            CHECK_EQ(ask(87, fh, 0xDD5000, 256, 0, 0, 20), 0);
+            CHECK_EQ(answer_word, 256u);
+        }
+        CHECK_EQ(ask(1007, fh, 0, 0, 0, 0, 12), 0);
+    }
     void ntsc(int on) { OpResult pr; OpIn in[1] = { in_int("value", on) }; ops_call(&r.c, "amiga.set_sysmode", in, 1, &pr); }
     int rd16(uint32_t reg) const { return r.io.regs[reg] | (r.io.regs[reg + 1] << 8); }
     int skip_x() const { return rd16(AM_FB_SKIP_X); }
@@ -177,17 +216,17 @@ int main()
             CHECK_EQ(g.ox(), c[1]); CHECK_EQ(g.oy(), 1080);
         }
     }
-    // ---- no file, no folder, a broken file: the whole picture as today ----
-    {
-        Rig g;
+    // ---- no table, a broken one: the whole picture as today; with and without a folder ----
+    for (int folder = 0; folder < 2; folder++) {
+        Rig g(folder != 0);
         g.run(500);
         CHECK(g.whole()); CHECK_EQ(g.vh(), 540); CHECK_EQ(g.ox(), 1440); CHECK(!crop_holds_early());
         g.file(std::vector<uint8_t>(512, 0xFF));                                  // short
-        g.run(3200);
+        g.run(500);
         CHECK(g.whole()); CHECK(!crop_holds_early());
         std::vector<uint8_t> junk(1024, 0x5A);                                    // no record for the mode
         g.file(junk);
-        g.run(3500);
+        g.run(1000);
         CHECK(g.whole()); CHECK_EQ(g.vh(), 540); CHECK_EQ(g.ox(), 1440);
         CHECK(!(g.r.io.regs[AM_LACE_CFG] & AM_LACE_EARLY));
     }
@@ -207,8 +246,8 @@ int main()
         { "PAL lores default 720p", def, 0x0011F5E4, false, VID_HDMI_720P, VID_SYS_PAL50, { 16, 10, 90, 270, 0, 720, 540 }, 960, 720, 160, 0 },
         { "NTSC lores 5x 480p", pal5, 0x000F25E4, false, VID_HDMI_480_576, VID_SYS_NTSC60, { 82, 15, 80, 216, 0, 640, 432 }, 568, 384, 35, 48 },     // 480p is 640 x 480 and the SDK's layout is the 720-wide buffer: at most 0.89 per pixel
     };
-    for (const Case &c : cases) {
-        Rig g;
+    for (const Case &c : cases) for (int folder = 0; folder < 2; folder++) {
+        Rig g(folder != 0);
         g.file(c.file);
         g.hdmi(c.hdmi, c.sys);
         g.key(c.key, c.dbl);
@@ -250,36 +289,75 @@ int main()
         g.key(0x000F25E4, false); g.run(600);
         CHECK(crop_in_force());
     }
-    // ---- the file changes (from outside: within 3 s; with the Amiga's own write: at once), vanishes, comes back; the folder goes and comes back ----
+    // ---- the table changes: taken when the Amiga closes the file; the medium has no say in it, nor has the folder ----
     {
         Rig g;
         g.file(pal5);
+        CHECK(g.fs.has("/share/" CROP_FILE));                                                          // a file like any other in the folder
+        CHECK(g.fs.files["/share/amiga_vadjust.dat"] == pal5);
         g.run(600);
         CHECK_EQ(g.cols(), 80);
-        g.file(def);                                                                                   // replaced from outside: same size
-        g.run(3300);
+        g.file(def);                                                                                   // the next game's
+        g.run(150);
         CHECK_EQ(g.cols(), 90); CHECK_EQ(g.ox(), 1440);
-        g.fs.files.erase("/share/amiga_vadjust.dat");
-        g.run(3300);
-        CHECK(g.whole()); CHECK(!crop_in_force()); CHECK_EQ(g.vh(), 540);
-        g.fs.put("/share/" CROP_FILE_2, def);                                                          // the second name alone
-        g.run(3300);
+        g.fs.put("/share/" CROP_FILE, pal5);                                                           // changed from outside: not looked at
+        g.run(4000);
+        CHECK_EQ(g.cols(), 90);
+        g.fs.gone = true;                                                                              // the stick is pulled: the table is in memory, and a new one still gets there
+        g.run(4000);
         CHECK(crop_in_force()); CHECK_EQ(g.cols(), 90);
         g.file(pal5);
-        g.run(3300);
-        CHECK(crop_in_force()); CHECK_EQ(g.cols(), 80);
-        g.fs.gone = true;                                                                              // the stick is pulled
-        g.run(3300);
-        CHECK(g.whole()); CHECK(!crop_in_force());
-        g.fs.gone = false;
-        g.run(3300);
-        CHECK(crop_in_force()); CHECK_EQ(g.cols(), 80);
-        share_set_folder(&g.r.c, "");                                                                  // no shared folder
         g.run(300);
-        CHECK(g.whole()); CHECK(!crop_in_force()); CHECK(!crop_holds_early());
+        CHECK_EQ(g.cols(), 80);
+        g.fs.gone = false;
+        g.fs.read_only = true;                                                                         // a write protected card
+        g.file(def, "Minimig_vadjust.dat");                                                            // the second name
+        g.run(300);
+        CHECK_EQ(g.cols(), 90);
+        g.fs.read_only = false;
+        g.file(pal5);
+        g.run(300);
+        CHECK_EQ(g.cols(), 80);
+        share_set_folder(&g.r.c, "");                                                                  // the folder goes, the table stays
+        g.run(300);
+        CHECK(crop_in_force()); CHECK_EQ(g.cols(), 80);
+        CHECK_EQ(g.ask(8, 0, 0, 0, CROP_FILE, 16, 0), 205);                                             // without a folder no file is there
+        g.file(def);
+        g.run(300);
+        CHECK_EQ(g.cols(), 90);
+        share_reset(&g.r.c);                                                                           // a reset of the Amiga
+        g.run(300);
+        CHECK(crop_in_force());
+        g.file(std::vector<uint8_t>(256, 1));                                                          // a short one is none
+        g.run(300);
+        CHECK(g.whole()); CHECK(!crop_in_force()); CHECK_EQ(g.vh(), 540); CHECK(!crop_holds_early());
         share_set_folder(&g.r.c, "/share");
+        g.file(pal5);
         g.run(600);
         CHECK(crop_in_force());
+        g.del(CROP_FILE);                                                                              // deleted on the Amiga
+        g.run(300);
+        CHECK(g.whole()); CHECK(!crop_in_force()); CHECK(!g.fs.has("/share/" CROP_FILE));
+    }
+    // ---- what the driver on the Amiga reads at $DD4400: the name, the version, the folder's number ----
+    {
+        Rig g(false);
+        g.run(10);
+        CHECK(!memcmp(g.r.io.share + 0x400, "TRXSHARE\1", 9));
+        CHECK_EQ(g.r.io.share[0x409], 0);
+        share_set_folder(&g.r.c, "/share");
+        g.run(10);
+        const int n = g.r.io.share[0x409];
+        CHECK(n > 0);
+        share_set_folder(&g.r.c, "/share/");                                                           // the same folder again: the same disk
+        g.run(10);
+        CHECK_EQ(g.r.io.share[0x409], n);
+        share_set_folder(&g.r.c, "/usb0/b");
+        g.run(10);
+        CHECK(g.r.io.share[0x409] > 0 && g.r.io.share[0x409] != n);
+        share_set_folder(&g.r.c, " ");
+        g.run(10);
+        CHECK_EQ(g.r.io.share[0x409], 0);
     }
     // ---- the setting, switched while running ----
     {
@@ -298,9 +376,10 @@ int main()
         g.hdmi(VID_HDMI_1080P, VID_SYS_NTSC60);
         CHECK_EQ(g.ox(), 1600);
     }
-    // ---- a gateware without the crop registers: nothing is written, nothing is read ----
+    // ---- a gateware without the crop registers: nothing is written ----
     {
         Rig g;
+        g.r.io.log.clear();
         g.r.io.regs[AM_FEAT] = 0;
         g.file(pal5);
         g.run(600);

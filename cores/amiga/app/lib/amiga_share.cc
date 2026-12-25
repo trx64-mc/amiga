@@ -1,7 +1,7 @@
 // T362: the host side of MiSTer's Amiga file system driver on the SDK's file services. Port of Main_MiSTer support/minimig/minimig_share.cpp (GPL-3.0), see amiga_share.h.
 // The driver's requests are 32-bit big endian words after a 4 byte size (messages.h); the answer goes back into the same bytes. Every request is answered, an error too.
 // What differs from MiSTer's host: nothing is cached but one directory listing; locks and open files are bounded; a name leaves the shared folder never (no "..", the
-// Amiga's "/" alone is the parent and stops at the root, ":" names the volume); names are Latin-1 on the Amiga and UTF-8 on the medium by the folder disk's rule (FS-UAE's).
+// Amiga's "/" alone is the parent and stops at the root); without a folder the root is an empty one in memory; the crop table is taken from the writes (amiga_share.h); names are Latin-1 on the Amiga and UTF-8 on the medium by the folder disk's rule (FS-UAE's).
 #include "amiga_share.h"
 #include "ctx.h"
 #include <stdio.h>
@@ -26,7 +26,7 @@ enum {
 static const int32_t ST_FILE = -3, ST_USERDIR = 2, SHARED_LOCK = -2, OFFSET_BEGINNING = -1, OFFSET_CURRENT = 0, OFFSET_END = 1;
 static const uint32_t KEY_BASE = 666;                       // the disk key of an examine, as MiSTer's host: the index of the next entry plus this
 static const uint32_t AMIGA_NAME_MAX = 106;                 // the driver copies a name into a FileInfoBlock of 108 bytes
-static const uint32_t WIN_REQ = 4, WIN_DATA = 0x1000;
+static const uint32_t WIN_REQ = 4, WIN_MARK = 0x400, WIN_DATA = 0x1000;     // a request ends below 0x3F0: the mark is in nobody's way
 
 static uint32_t rd32(const uint8_t *p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
 static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
@@ -51,9 +51,18 @@ static void amiga_date(uint16_t fdate, uint16_t ftime, uint32_t out[3])
     out[2] = (uint32_t)((ftime & 31) * 2 * 50);
 }
 
-Share::Share() : fs_(0), next_key_(1), next_fp_(1), gen_(0), list_key_(0), ents_(0), nents_(0), nlisted_(0)
+static bool crop_file(const char *rel)                        // the names of Main_MiSTer's table: the core's name there is Amiga (AmigaVision) or Minimig
+{
+    return !strcasecmp(rel, "Amiga_vadjust.dat") || !strcasecmp(rel, "Minimig_vadjust.dat");
+}
+
+Share::Share() : fs_(0), next_key_(1), next_fp_(1), note_(0), number_(0), crop_have_(false), crop_gen_(0), cap_key_(0), cap_len_(0), list_key_(0), ents_(0), nents_(0), nlisted_(0)
 {
     root_[0] = 0;
+    memset(crop_, 0, sizeof(crop_));
+    memset(&root_lock_, 0, sizeof(root_lock_));
+    root_lock_.key = SHARE_ROOT_KEY;
+    root_lock_.mode = (uint8_t)SHARED_LOCK;
     locks_ = (Lock *)calloc(SHARE_MAX_LOCKS, sizeof(Lock));
     files_ = (File *)calloc(SHARE_MAX_FILES, sizeof(File));
 }
@@ -74,6 +83,7 @@ void Share::drop_listing()
 }
 void Share::close_all()
 {
+    cap_key_ = 0;
     for (int i = 0; files_ && i < SHARE_MAX_FILES; i++) {
         if (files_[i].key && files_[i].f && fs_) {
             fs_->close(files_[i].f);
@@ -93,7 +103,6 @@ void Share::reset()
 void Share::clear_root()
 {
     reset();
-    gen_++;
     root_[0] = 0;
 }
 void Share::set_root(const char *folder)
@@ -106,14 +115,14 @@ void Share::set_root(const char *folder)
         n--;
     }
     if (folder[0] != '/' || n >= sizeof(root_)) {
-        clear_root();                               // no folder: the volume answers "no disk"
+        clear_root();
         return;
     }
     if (strlen(root_) == n && !memcmp(root_, folder, n)) {
         return;                                     // the same folder again (the settings are applied at every reset): what is open stays open
     }
     reset();                                        // a changed folder starts from nothing
-    gen_++;
+    number_ = number_ == 255 ? 1 : number_ + 1;
     memcpy(root_, folder, n);                       // not looked at here: its medium may come later (a stick, a network drive); every request looks (ERR_NO_DISK)
     root_[n] = 0;
 }
@@ -129,9 +138,10 @@ int Share::nfiles() const
     for (int i = 0; files_ && i < SHARE_MAX_FILES; i++) n += files_[i].key != 0;
     return n;
 }
-Share::Lock *Share::lock_of(uint32_t key)
+Share::Lock *Share::lock_of(uint32_t key)                       // 0 is the driver's "no lock", the root
 {
-    for (int i = 0; key && i < SHARE_MAX_LOCKS; i++) {
+    if (key == 0 || key == SHARE_ROOT_KEY) return &root_lock_;
+    for (int i = 0; i < SHARE_MAX_LOCKS; i++) {
         if (locks_[i].key == key) return &locks_[i];
     }
     return 0;
@@ -145,11 +155,12 @@ Share::File *Share::file_of(uint32_t key)
 }
 Share::Lock *Share::add_lock(uint8_t mode, const char *rel, int *err)
 {
+    if (!rel[0]) return &root_lock_;
     for (int i = 0; i < SHARE_MAX_LOCKS; i++) {
         if (!locks_[i].key) {
             do {
                 locks_[i].key = next_key_;
-                next_key_ = next_key_ >= 0x7FFFFFFFu ? 1 : next_key_ + 1;
+                next_key_ = next_key_ >= SHARE_ROOT_KEY - 1 ? 1 : next_key_ + 1;
             } while (lock_of(locks_[i].key) != &locks_[i]);
             locks_[i].mode = mode;
             snprintf(locks_[i].rel, sizeof(locks_[i].rel), "%s", rel);
@@ -168,6 +179,12 @@ bool Share::kind(const char *rel, bool *dir, uint64_t *size)
     char p[FS_PATH_MAX];
     uint64_t sz = 0;
     bool d = false;
+    if (!root_[0]) {                                // no folder: the root and nothing in it
+        if (rel[0]) return false;
+        if (dir) *dir = true;
+        if (size) *size = 0;
+        return true;
+    }
     host_path(rel, p, sizeof(p));
     if (!fs_->stat(p, &sz, &d)) return false;
     if (dir) *dir = d;
@@ -175,24 +192,20 @@ bool Share::kind(const char *rel, bool *dir, uint64_t *size)
     return true;
 }
 
-// The Amiga's name (BSTR bytes) below the lock `key` (0: the root) as a path of the shared folder, without ".." and without a way out: "share:a/b", "a//b" (the empty part is the
-// parent), "/x" (the parent), ":" (the root). Latin-1 into UTF-8 by the folder disk's rule. 0 or an AmigaDOS error.
+// The Amiga's name (BSTR bytes) below the lock `key` (0: the root) as a path of the shared folder, without ".." and without a way out: "a//b" (the empty part is the
+// parent), "/x" (the parent), ":x" (from the root). What stands before a ":" is a name AmigaDOS has resolved already, a volume, a device or an assign: the lock that comes with it is
+// where the rest begins. Latin-1 into UTF-8 by the folder disk's rule. 0 or an AmigaDOS error.
 int Share::resolve(uint32_t key, const uint8_t *an, int alen, char *rel, bool *is_root)
 {
     char cur[SHARE_REL_MAX];
     cur[0] = 0;
-    if (key) {
-        Lock *l = lock_of(key);
-        if (!l) return ERR_INVALID_LOCK;
-        snprintf(cur, sizeof(cur), "%s", l->rel);
-    }
+    Lock *l = lock_of(key);
+    if (!l) return ERR_INVALID_LOCK;
+    snprintf(cur, sizeof(cur), "%s", l->rel);
     int i = 0;
     for (int k = 0; k < alen; k++) {
         if (an[k] == ':') {
-            int v = k;
-            bool ours = v == 0 || (v == 5 && !strncasecmp((const char *)an, "SHARE", 5)) || (v == 6 && !strncasecmp((const char *)an, "MiSTer", 6));
-            if (!ours) return ERR_OBJECT_NOT_FOUND;
-            cur[0] = 0;
+            if (k == 0) cur[0] = 0;
             i = k + 1;
             break;
         }
@@ -233,7 +246,7 @@ int Share::list_dir(uint32_t key, const char *rel)
     }
     char p[FS_PATH_MAX];
     host_path(rel, p, sizeof(p));
-    int n = fs_->list_short(p, ents_, SHARE_MAX_ENTRIES);
+    int n = root_[0] ? fs_->list_short(p, ents_, SHARE_MAX_ENTRIES) : 0;
     list_key_ = 0;
     nents_ = 0;
     if (n < 0) {
@@ -291,9 +304,6 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         *p = rq + off + 1;
         return off + 1 + (uint32_t)*n <= sz;
     };
-    if (!root_[0] && type != ACTION_FREE_LOCK && type != ACTION_END) {
-        return ERR_NO_DISK;                                         // no folder chosen: an error, never a wait
-    }
     auto missing = [&]() -> int { return kind("", &dir, 0) && dir ? ERR_OBJECT_NOT_FOUND : ERR_NO_DISK; };   // the medium is gone: that is the error
     switch (type) {
     case ACTION_LOCATE_OBJECT: {
@@ -311,8 +321,8 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         if (sz < 12) return ERR_BAD_NUMBER;
         uint32_t k = rd32(rq + 8);
         if (Lock *l = lock_of(k)) {
-            memset(l, 0, sizeof(*l));
-            if (list_key_ == k) drop_listing();
+            if (l != &root_lock_) memset(l, 0, sizeof(*l));
+            if (k && list_key_ == k) drop_listing();
         }
         return 0;
     }
@@ -347,24 +357,24 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
     case ACTION_EXAMINE_OBJECT: {
         if (sz < 12) return ERR_BAD_NUMBER;
         uint32_t k = rd32(rq + 8);
-        Lock *l = k ? lock_of(k) : 0;
-        if (k && !l) return ERR_INVALID_LOCK;
-        const char *r = l ? l->rel : "";
+        Lock *l = lock_of(k);
+        if (!l) return ERR_INVALID_LOCK;
+        const char *r = l->rel;
         if (!kind(r, &dir, &size)) return missing();
         uint32_t date[3] = { 0, 0, 0 };
         if (dir && (err = list_dir(k, r)) != 0) return err;
-        fill_exam(rs, KEY_BASE, dir, dir ? 0 : size, date, r[0] ? last_part(r) : "MiSTer", rlen);
+        fill_exam(rs, KEY_BASE, dir, dir ? 0 : size, date, r[0] ? last_part(r) : "Shared", rlen);
         return 0;
     }
     case ACTION_EXAMINE_NEXT: {
         if (sz < 16) return ERR_BAD_NUMBER;
         uint32_t k = rd32(rq + 8), dk = rd32(rq + 12);
-        Lock *l = k ? lock_of(k) : 0;
-        if (k && !l) return ERR_INVALID_LOCK;
+        Lock *l = lock_of(k);
+        if (!l) return ERR_INVALID_LOCK;
         if (dk < KEY_BASE) return ERR_NO_MORE_ENTRIES;
         uint32_t idx = dk - KEY_BASE;
         if (list_key_ != k || !ents_) {                             // another directory was listed in between (or a reset): this one again
-            if ((err = list_dir(k, l ? l->rel : "")) != 0) return err;
+            if ((err = list_dir(k, l->rel)) != 0) return err;
         }
         if (idx >= (uint32_t)nents_) {
             drop_listing();                                         // the end of the listing frees it
@@ -397,9 +407,10 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         for (int i = 0; i < SHARE_MAX_FILES && !f; i++) if (!files_[i].key) f = &files_[i];
         if (!f) return ERR_NO_FREE_STORE;
         host_path(rel, path, sizeof(path));
-        bool wr = type != ACTION_FINDINPUT;
-        if (type == ACTION_FINDOUTPUT || (type == ACTION_FINDUPDATE && !exists)) {
-            if (!fs_->save(path, "", 0)) {                          // a new empty file (FINDOUTPUT: the old one is replaced); the parent folder has to be there
+        const bool wr = type != ACTION_FINDINPUT, crop = wr && crop_file(rel);
+        CoreFile *cf = 0;                                           // null: the file is written into nothing (no folder; the crop table when the medium does not take it)
+        if (root_[0] && (type == ACTION_FINDOUTPUT || (type == ACTION_FINDUPDATE && !exists))) {
+            if (!fs_->save(path, "", 0) && !crop) {                 // a new empty file (FINDOUTPUT: the old one is replaced); the parent folder has to be there
                 bool pd = false;
                 char par[SHARE_REL_MAX];
                 snprintf(par, sizeof(par), "%s", rel);
@@ -408,11 +419,14 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
                 return kind(par, &pd, 0) && pd ? ERR_DISK_WRITE_PROTECTED : ERR_DIR_NOT_FOUND;
             }
         }
-        CoreFile *cf = fs_->open(path, wr);
-        if (!cf) return missing();
-        if (wr && !cf->writable()) {
-            fs_->close(cf);
-            return ERR_DISK_WRITE_PROTECTED;
+        if (root_[0]) {
+            cf = fs_->open(path, wr);
+            if (!cf && !crop) return missing();
+            if (cf && wr && !cf->writable()) {
+                fs_->close(cf);
+                cf = 0;
+                if (!crop) return ERR_DISK_WRITE_PROTECTED;
+            }
         }
         do {
             f->key = next_fp_;
@@ -420,9 +434,14 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         } while (file_of(f->key) != f);
         f->f = cf;
         f->pos = 0;
-        f->size = cf->size();
+        f->size = cf ? cf->size() : 0;
         f->wr = wr;
         snprintf(f->rel, sizeof(f->rel), "%s", rel);
+        if (crop) {                                                 // an update changes the table that is there
+            cap_key_ = f->key;
+            cap_len_ = type == ACTION_FINDUPDATE && crop_have_ ? SHARE_CROP_BYTES : 0;
+            memcpy(cap_, crop_, sizeof(cap_));
+        }
         wr32(rs + 12, f->key);
         *rlen = 16;
         return 0;
@@ -432,8 +451,8 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         uint32_t want = rd32(rq + 16), got = 0;
         if (want > SHARE_BUF) want = SHARE_BUF;
         File *f = file_of(rd32(rq + 8));
-        // a failure of the driver's read is no answer it can take (it never replies to its caller): a failed or short read is a read of fewer bytes, 0 at the end
-        if (f && f->pos < f->size) {
+        // MiSTer's driver never replies to its caller after an answer without success: a failed read is a read of fewer bytes, and the error stands beside it for a driver that looks
+        if (f && f->f && f->pos < f->size) {
             uint64_t left = f->size - f->pos;
             uint32_t n = left < want ? (uint32_t)left : want;
             uint8_t *buf = (uint8_t *)rs + 64;                      // the reply is short; the data goes to the window from the work area behind it
@@ -443,6 +462,7 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
                 got = n;
             } else {
                 printf("[share] read of %s at %u failed\n", f->rel, (unsigned)f->pos);
+                note_ = (uint32_t)(missing() == ERR_NO_DISK ? ERR_NO_DISK : ERR_SEEK_ERROR);
             }
         }
         wr32(rs + 12, got);
@@ -457,13 +477,22 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         if (f && f->wr && want) {
             uint8_t *buf = (uint8_t *)rs + 64;
             w.read(WIN_DATA, buf, want);
-            if (f->f->write(f->pos, buf, want)) {
+            if (f->key == cap_key_ && f->pos < SHARE_CROP_BYTES) {   // the crop table on its way to the medium
+                const uint32_t at = (uint32_t)f->pos, n = want < SHARE_CROP_BYTES - at ? want : SHARE_CROP_BYTES - at;
+                if (at > cap_len_) memset(cap_ + cap_len_, 0, at - cap_len_);
+                memcpy(cap_ + at, buf, n);
+                if (at + n > cap_len_) cap_len_ = at + n;
+            }
+            if (!f->f || f->f->write(f->pos, buf, want)) {
                 f->pos += want;
                 if (f->pos > f->size) f->size = f->pos;
                 put = want;
             } else {
                 printf("[share] write of %s at %u failed\n", f->rel, (unsigned)f->pos);
+                note_ = (uint32_t)(missing() == ERR_NO_DISK ? ERR_NO_DISK : ERR_DISK_FULL);
             }
+        } else if (want) {
+            note_ = (uint32_t)(f ? ERR_DISK_WRITE_PROTECTED : ERR_OBJECT_NOT_FOUND);
         }
         wr32(rs + 12, put);
         *rlen = 16;
@@ -488,8 +517,13 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
     case ACTION_END: {
         if (sz < 12) return ERR_BAD_NUMBER;
         if (File *f = file_of(rd32(rq + 8))) {
-            if (f->wr) gen_++;                                           // a file the Amiga wrote is complete
-            fs_->close(f->f);
+            if (f->key == cap_key_) {                                    // the table is complete; a shorter one is none
+                cap_key_ = 0;
+                crop_have_ = cap_len_ == SHARE_CROP_BYTES;
+                memcpy(crop_, cap_, sizeof(crop_));
+                crop_gen_++;
+            }
+            if (f->f) fs_->close(f->f);
             memset(f, 0, sizeof(*f));
         }
         return 0;
@@ -510,7 +544,10 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         }
         if (!fs_->remove(path)) return fs_->writable(path) ? ERR_DELETE_PROTECTED : ERR_DISK_WRITE_PROTECTED;
         if (list_key_) drop_listing();
-        gen_++;
+        if (crop_file(rel)) {
+            crop_have_ = false;
+            crop_gen_++;
+        }
         return 0;
     }
     case ACTION_RENAME_OBJECT: {
@@ -528,7 +565,6 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         host_path(rel, path, sizeof(path));
         host_path(rel2, p2, sizeof(p2));
         if (!fs_->rename(path, p2)) return fs_->writable(path) ? ERR_DIR_NOT_FOUND : ERR_DISK_WRITE_PROTECTED;
-        gen_++;
         for (int i = 0; i < SHARE_MAX_LOCKS; i++) {                 // a lock of the renamed object follows it
             if (locks_[i].key && !strcmp(locks_[i].rel, rel)) snprintf(locks_[i].rel, sizeof(locks_[i].rel), "%s", rel2);
         }
@@ -548,7 +584,7 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         bool pd = false;
         if (!kind(par, &pd, 0) || !pd) return missing() == ERR_NO_DISK ? ERR_NO_DISK : ERR_DIR_NOT_FOUND;
         host_path(rel, path, sizeof(path));
-        if (!fs_->mkdir(path)) return ERR_DISK_WRITE_PROTECTED;
+        if (!root_[0] || !fs_->mkdir(path)) return ERR_DISK_WRITE_PROTECTED;
         Lock *l = add_lock((uint8_t)SHARED_LOCK, rel, &err);
         if (!l) return err;
         wr32(rs + 12, l->key);
@@ -557,8 +593,8 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
     }
     case ACTION_DISK_INFO: case ACTION_INFO: {
         uint64_t freeb = 0;
-        uint32_t total = 10, used = 1;                               // as MiSTer's host when the medium cannot say
-        if (fs_->free_bytes(root_, &freeb)) {
+        uint32_t total = 10, used = 1;                               // as MiSTer's host when the medium cannot say, and when there is none
+        if (root_[0] && fs_->free_bytes(root_, &freeb)) {
             total = (uint32_t)(freeb / 512 > 0xFFFFFFFFull ? 0xFFFFFFFFu : freeb / 512);                // the medium says what is free, not its size: the disk shows that much, all of it free
             used = 0;
         }
@@ -591,6 +627,7 @@ void Share::serve(ShareWin &w)
     memset(rs, 0, 64);
     uint32_t rlen = 12;
     int err;
+    note_ = 0;
     if (sz < 8 || sz > SHARE_REQ_MAX) {
         err = ERR_BAD_NUMBER;                                        // a bad packet is answered with an error, not left to the driver's wait
     } else {
@@ -600,7 +637,7 @@ void Share::serve(ShareWin &w)
         err = fs_ ? do_request(rd32(rq + 4), rq, sz, rs, &rlen, w) : ERR_NO_DISK;
     }
     wr32(rs + 4, err ? 0 : 1);
-    wr32(rs + 8, (uint32_t)err);
+    wr32(rs + 8, err ? (uint32_t)err : note_);
     w.write(WIN_REQ, rs, rlen);
 }
 
@@ -617,6 +654,7 @@ private:
 };
 Share *g_share;
 bool g_in_reset;
+int g_mark = -1;                                                     // the folder's number the Amiga sees, -1: the mark was not written
 Share &share_of(CoreCtx *c)
 {
     if (!g_share) {
@@ -627,9 +665,23 @@ Share &share_of(CoreCtx *c)
 }
 }
 
+// What the driver on the Amiga looks at before it asks anything: the name (without it the machine is another one), a version, the folder's number last.
+static void share_mark(CoreCtx *c, const ShareSpec &s, int number)
+{
+    static const char name[9] = "TRXSHARE";
+    for (uint32_t i = 0; g_mark < 0 && i < 9; i++) {
+        c->io->wr(s.win + WIN_MARK + i, i < 8 ? (uint8_t)name[i] : 1);
+    }
+    c->io->wr(s.win + WIN_MARK + 9, (uint8_t)number);
+    g_mark = number;
+}
+
 bool share_poll(CoreCtx *c, const ShareSpec &s)
 {
     Share &sh = share_of(c);
+    if (g_mark != sh.number()) {
+        share_mark(c, s, sh.number());
+    }
     const bool rst = (c->io->rd(s.machine_status) & s.reset_mask) != 0;
     if (rst && !g_in_reset) {
         sh.reset();                                                  // the Amiga was reset: its driver starts again, nothing it had open is
@@ -649,13 +701,9 @@ void share_set_folder(CoreCtx *c, const char *folder)
 {
     share_of(c).set_root(folder);
 }
-const char *share_root(CoreCtx *c)
+const uint8_t *share_crop_table(CoreCtx *c, uint32_t *gen)
 {
-    return share_of(c).root();
-}
-uint32_t share_gen(CoreCtx *c)
-{
-    return share_of(c).gen();
+    return share_of(c).crop_table(gen);
 }
 void share_reset(CoreCtx *c)
 {
