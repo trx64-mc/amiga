@@ -79,7 +79,8 @@ module tb_share;
             begin repeat (60) @(posedge cpu_clk); app_wr(14'h1E2, 8'h00); end
         join
         check("no half reply", bad, 0); check("the reply arrived", r0, 1);
-        cpu(0, 12'h002, 2'b11, 0); check("the answer word kept", q, 16'h1111);
+        cpu(0, 12'h002, 2'b11, 0); check("the answer words are the application's", q, 16'h0000);
+        cpu(0, 12'h003, 2'b11, 0); check("the answer words are the application's (2)", q, 16'h0001);
         app_rd(14'h1E0); check("a reply rings no bell", b, 0);
         app_rd(14'h2002); check("copy hi", b, 8'hB0);
         app_rd(14'h2003); check("copy lo", b, 8'h7C);
