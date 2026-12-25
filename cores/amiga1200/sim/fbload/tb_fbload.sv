@@ -4,12 +4,11 @@
 // amiga_fb (A1200) on the e_ port, pix_layer (HDMI line fetches, still capture) and av_rgb (the A/V scan-out, D30) on the v_ port.
 // Stimulus: a PAL Denise raster at ce28 (1816 ticks a line, 310 of them hblank, 313 lines, 26 of them vblank), a 1080p50 HDMI raster
 // (148.5 MHz, 2640 x 1125) with the layer at Fit (720 x 540 format 2 -> 1440 x 1080, smoothing off), the Amiga's dummy raster for the still,
-// and a chip bus load per 7 MHz bus cycle (LOAD, below). The bench MEASURES the writer's lost lines (amiga_fb `overruns`), its queue depth,
+// and a chip bus load per 7 MHz bus cycle (LOAD, below). The bench MEASURES the writer's lost lines (amiga_fb `losses`), its queue depth,
 // its time per line, the HDMI underruns (pix_layer under_tgl), the A/V lines not in in time and the DDR2 command mix; it checks every word
 // the writer hands the arbiter (row and line data) and every A/V word (T316: from its line's address, in order, also across a pause);
 // FAIL_ON_LOSS = 1 makes a lost line or an underrun red as well.
-// Measured 2026-12-05 on integration a7c61fc07 (one Amiga frame, 285 lines): LOAD 3 with A/V on loses 7 lines (queue 3 of 3, the writer
-// needs 5,448 ui_clk a line on average, 7,849 at most, against 4,800 for 64 us); A/V off or LOAD 2 lose none (queue max 1 / 2).
+// Measured with the writer of T364, two frames: LOAD 3 with A/V on loses no line, the queue holds 1 of 3, a line takes 2,156 ui_clk on average and 4,222 at most of the 4,800 there are (6 a word).
 //   LOAD 0: no chip traffic. 1: Workbench-like (30 % stream reads, 5 % random reads, 3 % writes). 2: blitter fill (25 % D writes in a stream,
 //   25 % A reads, 25 % bitplane reads, 8 % CPU reads, 4 % CPU writes). 3: heavy writes (45 % D writes, 30 % bitplane reads, 10 % CPU reads,
 //   5 % CPU writes).  AV: the A/V port's mode (1 RGB = the register's power-on value, 0 off).
