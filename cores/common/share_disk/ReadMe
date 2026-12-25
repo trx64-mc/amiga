@@ -1,0 +1,26 @@
+SHARED FOLDER FOR THE AMIGA
+
+A folder of the SD card, a USB stick or a network drive as the
+volume Shared on the Workbench. For the TRX64 cores Amiga 500 and
+Amiga 1200, with Workbench 2.1 or later.
+
+ 1. In the core's menu, F5: pick the folder, row "Shared folder".
+ 2. Double-click Install on this disk. The volume appears at once
+    and at every start.
+
+Install writes three files on the system disk and nothing else:
+   L/trxshare-handler
+   Devs/DOSDrivers/SHARE
+   Devs/DOSDrivers/SHARE.info
+Remove deletes them again.
+
+With no folder chosen, and in any other machine, the driver sleeps.
+
+A file that arrives in the folder later is in the next listing.
+Names are Latin-1 on the Amiga; protection bits and comments are
+not stored.
+
+Licence: the file system is MiSTer's (Alexey Melnikov, Niklas
+Ekstrom) with the volume's name changed; this disk and what starts
+the driver are of the TRX64 project. GPL-3.0. Source:
+https://github.com/trx64-mc/amiga

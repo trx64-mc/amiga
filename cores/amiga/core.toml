@@ -13,8 +13,8 @@ features     = "jtag"
 defs         = "INFER_DPRAM"
 # every Verilog file of the Amiga, layer2_amiga.v too, is read as SystemVerilog (MultiCore read them all with read_verilog -sv)
 sv           = true
-# T362: the driver of the shared folder (MiSTer's MiSTerFileSystem, unchanged; PROVENANCE.md): the core writes this folder into its own folder on the stick at its start (record 8)
-install_dir  = "install"
+# T362: the driver disk of the shared folder (tools/share_disk.py): the core writes it into its own folder on the stick at its start (record 8), share-disk/Shared folder.adf
+install_stage = "share_disk_stage.py"
 # the files of rtl in the order MultiCore's build read them: Minimig-AGA (without the floppy buffer and fifo of rtl/a500), a500/, NanoMig, our glue, fx68k.
 # Most are copies of blocks (cores/amiga/rtl/src/..., rtl/a500/), the glue (rtl/trx/) is in this folder. fx68k reads its microcode with
 # $readmemb("microrom.mem"): stage.toml puts microrom.mem and nanorom.mem into host/, Vivado's working directory.
