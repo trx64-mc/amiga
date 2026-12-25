@@ -109,7 +109,6 @@ static const OpBind new_adf[] = { B_TEXT("path"), B_STR("format", "adf"), B_STR(
 // T128: a folder as a hard disk. The menu asks for the folder (the browser of a Create task), then for the size in GB; the text it hands over is "<folder>/<GB>".
 static const OpBind mfold0[] = { B_TEXT("path"), B_INT("unit", 0) }, mfold1[] = { B_TEXT("path"), B_INT("unit", 1) }, mfold2[] = { B_TEXT("path"), B_INT("unit", 2) };
 
-static const OpBind sharefold[] = { B_TEXT("path") };                   // T362
 static const Task tasks[] = {
     { "Reset Amiga",             "machine.cold_reset",  0, 0,    true },      // reloads the Kickstart when the choice names another file
     { "Reload Kickstart, Reset", "machine.reload_roms", 0, 0,    true },
@@ -121,9 +120,6 @@ static const Task tasks[] = {
     { "Mount folder as HD0", "sectors.mount_folder", mfold0, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Mount folder as HD1", "sectors.mount_folder", mfold1, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Mount folder as HD2", "sectors.mount_folder", mfold2, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
-    // T362: the shared folder: the folder picker, then a name below it (empty: the folder itself); the text handed over is "<folder>/<name>"
-    { "Choose shared folder", "amiga.share_set", sharefold, 1, false, "Folder below it (empty: this one)", 0, true, "Use this folder" },
-    { "Eject shared folder", "amiga.share_eject", 0, 0, false, 0, 0, false, 0, 0, 0, "amiga.share.folder" },   // listed while a folder is shared (SDK 0.8.1: the record holds 7 media, DF0-DF3 and HD0-HD2, so this is no media row)
     { "Map buttons, port 2", "menu.pad_map_port", 0, 0, false, 0, 0, false, 0, "input" },   // T225 D3: a task (shown on the Input tab, T226), not a setting: it opens a dialog
 };
 
@@ -249,10 +245,15 @@ static void look_place(CoreCtx *c)
 
 // T362: the shared folder's window, its bell and the machine's reset bit (amiga_share.cc)
 static const ShareSpec share_spec = { AM_SHARE_WIN, AM_SHARE_STATUS, AM_SHARE_ACK, AM_SHARE_REPLY, AM_STATUS, AM_ST_RESET };
-static int op_share_set(CoreCtx *c, const OpArgs &a, OpOut &o) { return share_set_folder(c, a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
-static int op_share_eject(CoreCtx *c, const OpArgs &, OpOut &o) { return share_eject(c, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
-static const ArgSpec share_set_arg[] = { ARG_STRING("path", 255) };
-static const char *share_state_fn(CoreCtx *c) { return share_state(c); }
+#define SHARE_KEY "Shared folder"
+static const char *const share_text[] = { " ", "Not set" };         // a folder row (Setting::kind 4): the default (a blank stands for none), and what the row shows while it is empty
+static const ArgSpec share_arg[] = { ARG_INT("value", -2000, 2000) };
+static int op_share_apply(CoreCtx *c, const OpArgs &, OpOut &)      // the row's text is the folder; empty: nothing is shared
+{
+    const int i = c->settings ? c->settings->find(SHARE_KEY) : -1;
+    share_set_folder(c, i >= 0 ? c->settings->text(i) : "");
+    return OPE_OK;
+}
 
 static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
 {
@@ -360,9 +361,7 @@ static void amiga_register(OpRegistry &r)
     r.contributor("amiga");
     MEM_OPS(r, amiga_mem, 0xFFFFFF);
     r.add_op("amiga.poll", 0, 0, op_am_poll);
-    r.add_op("amiga.share_set", share_set_arg, 1, op_share_set);          // T362
-    r.add_op("amiga.share_eject", 0, 0, op_share_eject);
-    r.add_state("amiga.share.folder", share_state_fn);
+    r.add_op("amiga.share_apply", share_arg, 1, op_share_apply);          // T362
     r.add_op("amiga.mount_reset", mount_reset_arg, 1, op_mount_reset);
     r.add_op("amiga.set_sysmode", sysmode_arg, 1, op_sysmode);      // T316 P1
     r.add_op("amiga.pad2_on", pad2_on_arg, 1, op_pad2_on);          // T225
@@ -438,7 +437,7 @@ static int am_release(CoreCtx *c, char *, int)
 static const char *const caps[] = { "floppy", "hdf", "mouse", "pad" };
 
 // ---- the record (the A500; the A1200 has its own app since T213.3), built from the common part and the override list ------------------------------------------------------------------
-static Setting g_settings[1][16];
+static Setting g_settings[1][17];
 static RomSetLabels g_labels[1];
 static RomSetSpec g_romset[1];
 
@@ -486,11 +485,13 @@ static CoreDesc make(int v)
     s[9] = Setting{ "Joystick ports", joy_names, 2, 0, WHEN_LIVE, 0, &b_joy, 0, "input" };
     s[10] = Setting{ "Interlace", lace_names, 3, 2, WHEN_LIVE, 0, &b_lace, 0, "video" };   // T270 D4, D12
     int ns = 11;
-    // g_settings holds 16 rows and is full since T316 P1: a row more without a bigger array traps here (descgen and keywalk build every variant)
+    // g_settings holds 17 rows and is full since T362: a row more without a bigger array traps here (descgen and keywalk build every variant)
     auto add = [&](const Setting &x) { if (ns >= (int)(sizeof g_settings[0] / sizeof g_settings[0][0])) __builtin_trap(); s[ns++] = x; };
     if (a.led_load) {                            // T159: applied by the base operation led.load (engines.cc); the selector write is ledload.cc
         add(Setting{ "LED Load Indicator", led_names, 2, 0, WHEN_LIVE, "led.load", 0 });
     }
+
+    add(Setting{ SHARE_KEY, share_text, 2, 0, WHEN_LIVE, "amiga.share_apply", 0, 60, 0, 4 });   // T362: the folder the Amiga's driver shows as SHARE:
 
     // T190: the mouse's scaling, applied by the base operations mouse.sens (the value is the sensitivity itself: base 1) and mouse.accel
     add(Setting{ "Mouse Sensitivity", mouse_sens_names, 16, 7, WHEN_LIVE, "mouse.sens", 0, 1, "input", 0, 0, "Mouse sensitivity" });
@@ -510,7 +511,7 @@ static CoreDesc make(int v)
     d.store = a.store;
     d.min_contract = 1;
     d.settings = s; d.nsettings = ns;
-    d.tasks = tasks; d.ntasks = 17;
+    d.tasks = tasks; d.ntasks = 15;
     d.filetypes = filetypes; d.nfiletypes = 2;
     d.media = media; d.nmedia = 7;
     d.machine_info = "Chipset,Chip RAM,Slow RAM,Fast RAM";

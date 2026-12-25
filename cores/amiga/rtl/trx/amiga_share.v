@@ -88,12 +88,16 @@ module amiga_share (
     wire [7:0]  wd_h = rep == 2'd2 ? qb_h : a_wdata;
     wire [7:0]  wd_l = rep == 2'd2 ? qb_l : a_wdata;
     always @(posedge cpu_clk) begin
-        if (wb_h) mem_h[b_addr] <= wd_h;
-        if (b_rd | rep == 2'd1) qb_h <= mem_h[b_addr];
+        if (wb_h | b_rd | rep == 2'd1) begin      // one enable for the port, the form of a true dual port block RAM (read first)
+            if (wb_h) mem_h[b_addr] <= wd_h;
+            qb_h <= mem_h[b_addr];
+        end
     end
     always @(posedge cpu_clk) begin
-        if (wb_l) mem_l[b_addr] <= wd_l;
-        if (b_rd | rep == 2'd1) qb_l <= mem_l[b_addr];
+        if (wb_l | b_rd | rep == 2'd1) begin      // one enable for the port, the form of a true dual port block RAM (read first)
+            if (wb_l) mem_l[b_addr] <= wd_l;
+            qb_l <= mem_l[b_addr];
+        end
     end
     reg lane = 1'b0;
     reg c_q = 1'b0;

@@ -27,7 +27,7 @@ first on the A1200. Both cores read the same files.
 
 - Settings (F5): Kickstart file, Chip / Slow / Fast RAM, Chipset, Floppy drives, Floppy write protect, Real-time clock, mouse sensitivity and
   acceleration, button map for port 2. Reset rows: `Reset Amiga`, `Reload Kickstart, Reset`.
-- Media: `.adf` into `DF0:` to `DF3:` (`Create blank ADF`), `.hdf` into `HD0:` to `HD2:`, or `Mount folder as HD0` to `HD2`, and the tasks `Choose shared folder` / `Eject shared folder` (below).
+- Media: `.adf` into `DF0:` to `DF3:` (`Create blank ADF`), `.hdf` into `HD0:` to `HD2:`, or `Mount folder as HD0` to `HD2`, and the setting `Shared folder` (below).
 - `Create blank HDF` at an empty hard disk slot makes a formatted, bootable hard disk image. Type name and size, `work 250MB` (10 MB to 4095 MB); without a
   size it gets 500 MB. Then mount it, and install Workbench on it.
 - Screen modes: PAL and NTSC, interlaced screens woven, and the doubled modes of the monitor drivers (DBLPAL, DBLNTSC, Multiscan) up to 720 x 540 pixels.
@@ -43,13 +43,13 @@ and shows it as a finished hard disk, so later files are not in it.)
 - Install the driver once. The core writes MiSTer's file system driver (unchanged, [vendor/misterfs/NOTICE](vendor/misterfs/NOTICE)) to `share-driver/` in its own folder
   on the stick at its first start. Mount that folder as a hard disk (`Mount folder as HD0`), boot the Amiga from another disk and copy `L/MiSTerFileSystem` to `SYS:L/`,
   `DEVS/dummy.device` and `DEVS/MountList` to `SYS:DEVS/`, `DEVS/DOSDrivers/SHARE` and `SHARE.info` to `SYS:DEVS/DOSDrivers/`, then reboot. `share-driver/README.txt` says the same.
-- Use: the task `Choose shared folder`: pick the folder (`Use this folder`; the text asked for after it is a folder below it, empty is the folder itself). It is no row beside HD0-HD2:
-  the SDK's record holds seven media. `Eject shared folder` (listed while a folder is shared) and nothing is shared (the default): the volume answers every access with `no disk in drive`, the Amiga does not wait.
+- Use: F5, `Shared folder`: pick the folder. It is kept over a restart like every setting. `No folder` ends it (the default): the volume answers every access with
+  `no disk in drive`, the Amiga does not wait. The same answer comes while the folder's stick or network drive is not there.
 - Limits: names are Latin-1 on the Amiga, UTF-8 on the medium (characters AmigaDOS cannot hold, and `% \ * ? " | < > :` as FS-UAE writes them: `%2a`); a name that is not
   Latin-1, longer than 106 bytes or longer than 54 bytes in UTF-8 stays out of a listing. At most 2048 entries of a folder are listed, 24 locks and 8 files are open at a time.
   Protection bits and comments are answered, not stored. Dates of files are shown in the listing, not for a file opened by name. The free space is what the medium has free, all of the disk.
   A read or write that fails on the medium (a stick pulled) is a short read or write, not an error: the driver does not answer its caller after an error of those two.
-  A reset of the Amiga, a restart of the core, an eject and a changed folder close every file and forget every lock. The folder is not stored over a restart of the core.
+  A reset of the Amiga, a restart of the core and a changed folder close every file and forget every lock.
   The window is 8 KB of block RAM at `$DD4000-$DD5FFF`; nothing else of `$DDxxxx` changes, and without the driver the Amiga never looks at it.
 
 ## Issues

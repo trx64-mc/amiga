@@ -135,6 +135,15 @@ key = "LED Load Indicator"
 values = ["On", "Off"]
 apply = "led.load"
 
+# T362: the folder the Amiga's driver (MiSTerFileSystem) shows as SHARE:, picked in the folder picker and kept like every setting
+[[core_setting]]
+key = "Shared folder"
+folder = true
+maxlen = 60
+default = ""
+empty = "Not set"
+apply = "amiga.share_apply"
+
 [[core_setting]]
 key = "Mouse Sensitivity"
 label = "Mouse sensitivity"
@@ -255,20 +264,6 @@ ask = "Size of the disk in GB"
 ask_state = "sectors.folder.offer"
 pick_dir = true
 pick_label = "Use this folder"
-
-# T362: the shared folder (MiSTer's file system driver on the Amiga, `mount share:`): the folder picker, then a name below it (empty: the folder itself); the text handed over is "<folder>/<name>"
-[[task]]
-label = "Choose shared folder"
-op = "amiga.share_set"
-bind = [ { arg = "path", text = true } ]
-ask = "Folder below it (empty: this one)"
-pick_dir = true
-pick_label = "Use this folder"
-
-[[task]]
-label = "Eject shared folder"
-op = "amiga.share_eject"
-show_state = "amiga.share.folder"
 
 [[task]]
 label = "Map buttons, port 2"

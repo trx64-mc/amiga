@@ -90,7 +90,6 @@ static void test_all()
     sh.bind(&fs);
     Driver d;
     d.sh = &sh;
-    char msg[160];
 
     // S5: no folder chosen: an error, not a wait; the volume does not hang
     auto r = d.locate(0, "", -2);
@@ -98,8 +97,10 @@ static void test_all()
     CHECK(d.examine(0).err == 226);
     CHECK(d.find(1005, 0, "x").res2 == 226);
     CHECK(d.free_lock(5).res1 == 1 && d.end(5).res1 == 1);               // closing is always answered with success
-    CHECK(!sh.set_root("/usb0/nothing", msg, sizeof msg));
-    CHECK(sh.set_root("/usb0/share", msg, sizeof msg));
+    sh.set_root("/usb0/nothing");                              // kept: its medium may come later; until then "no disk"
+    CHECK(!strcmp(sh.root(), "/usb0/nothing") && d.locate(0, "one.txt", -2).res2 == 226);
+    sh.set_root("/usb0/share");
+    CHECK(!strcmp(sh.root(), "/usb0/share"));
 
     // S1: the volume lists the folder; S2: a file that appears between two listings
     fs.put("/usb0/share/one.txt", "hello");
@@ -242,9 +243,11 @@ static void test_all()
     sh.clear_root(); CHECK(sh.nfiles() == 0 && sh.nlocks() == 0 && !sh.root()[0]);
     CHECK(d.locate(0, "", -2).res2 == 226);
     fs.dirs.insert("/usb0/other");
-    CHECK(sh.set_root("/usb0/share", msg, sizeof msg));
+    sh.set_root("/usb0/share");
+    CHECK(!strcmp(sh.root(), "/usb0/share"));
     r = d.locate(0, "", -2); CHECK(r.res1 == 1);
-    CHECK(sh.set_root("/usb0/other", msg, sizeof msg) && sh.nlocks() == 0 && d.locate(0, "one.txt", -2).res2 == 205);
+    sh.set_root("/usb0/other");
+    CHECK(sh.nlocks() == 0 && d.locate(0, "one.txt", -2).res2 == 205);
     printf("the bell rang %d times\n", d.bells);
 }
 

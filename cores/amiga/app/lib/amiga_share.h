@@ -29,7 +29,7 @@ public:
     ~Share();
     void bind(CoreFs *fs) { fs_ = fs; }
     // The shared folder: a directory of the medium. False and the reason when it is none. A new folder closes everything of the old one (D: "a changed folder").
-    bool set_root(const char *folder, char *msg, int msglen);
+    void set_root(const char *folder);         // empty or no path: nothing is shared
     void clear_root();                      // eject: nothing is shared, every file is closed and every lock forgotten
     void reset();                           // the Amiga reset, the core's restart: every file closed, every lock forgotten, the folder stays
     const char *root() const { return root_; }
@@ -74,10 +74,8 @@ struct ShareSpec {
 };
 // One look at the bell (a single register read when nothing was asked); a request is served and answered. True: a request was served, call again at once.
 bool share_poll(CoreCtx *c, const ShareSpec &s);
-// The operation behind the media row: "<folder>/<text>" from the folder picker, the folder alone when the text is empty. Empty text and no slash: ejects.
-int share_set_folder(CoreCtx *c, const char *spec, char *msg, int msglen);
-int share_eject(CoreCtx *c, char *msg, int msglen);
+// The setting "Shared folder": the folder, or empty for none.
+void share_set_folder(CoreCtx *c, const char *folder);
 void share_reset(CoreCtx *c);               // the machine is held or reset: files closed, locks forgotten
-const char *share_state(CoreCtx *c);        // the media row's text: the folder's name, empty when nothing is shared
 
 #endif

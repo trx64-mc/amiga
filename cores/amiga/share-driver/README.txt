@@ -14,6 +14,6 @@ Install once:
     Copy  DEVS/DOSDrivers/SHARE and SHARE.info  to  SYS:DEVS/DOSDrivers/
  3. Reboot the Amiga. The icon SHARE: appears on the Workbench (or type  mount share:  in a shell).
 
-Use: in the core's menu the task "Choose shared folder" picks the folder to show; "Eject shared folder" ends it and the volume answers with an error.
+Use: in the core's menu, F5, the row "Shared folder" picks the folder to show. It is kept. "No folder" ends it and the volume answers with an error.
 Limits: file names are Latin-1 on the Amiga (a name that is not stays out of the listing), at most 2048 entries of a folder are listed, 24 locks and
 8 open files at a time, protection bits and comments are not stored.

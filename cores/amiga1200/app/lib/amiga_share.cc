@@ -95,28 +95,25 @@ void Share::clear_root()
     reset();
     root_[0] = 0;
 }
-bool Share::set_root(const char *folder, char *msg, int msglen)
+void Share::set_root(const char *folder)
 {
-    uint64_t size;
-    bool dir = false;
+    while (*folder == ' ') {
+        folder++;
+    }
     size_t n = strlen(folder);
     while (n > 1 && folder[n - 1] == '/') {
         n--;
     }
-    if (!fs_ || n == 0 || n >= sizeof(root_) - 1) {
-        snprintf(msg, msglen, "Choose a folder on a medium.");
-        return false;
+    if (folder[0] != '/' || n >= sizeof(root_)) {
+        clear_root();                               // no folder: the volume answers "no disk"
+        return;
     }
-    char path[FS_PATH_MAX];
-    memcpy(path, folder, n);
-    path[n] = 0;
-    if (!fs_->stat(path, &size, &dir) || !dir) {
-        snprintf(msg, msglen, "%s is not a folder.", path);
-        return false;
+    if (strlen(root_) == n && !memcmp(root_, folder, n)) {
+        return;                                     // the same folder again (the settings are applied at every reset): what is open stays open
     }
-    reset();                                        // a changed folder (or the same one again) starts from nothing
-    memcpy(root_, path, n + 1);
-    return true;
+    reset();                                        // a changed folder starts from nothing
+    memcpy(root_, folder, n);                       // not looked at here: its medium may come later (a stick, a network drive); every request looks (ERR_NO_DISK)
+    root_[n] = 0;
 }
 int Share::nlocks() const
 {
@@ -643,44 +640,11 @@ bool share_poll(CoreCtx *c, const ShareSpec &s)
     return true;
 }
 
-int share_set_folder(CoreCtx *c, const char *spec, char *msg, int msglen)
+void share_set_folder(CoreCtx *c, const char *folder)
 {
-    char folder[FS_PATH_MAX];
-    const char *slash = strrchr(spec, '/');
-    if (!slash || slash == spec) {
-        snprintf(msg, msglen, "Choose a folder on a medium.");
-        return 1;
-    }
-    size_t n = (size_t)(slash - spec);
-    if (n >= sizeof(folder)) {
-        snprintf(msg, msglen, "The path is too long.");
-        return 1;
-    }
-    memcpy(folder, spec, n);
-    folder[n] = 0;
-    if (slash[1]) {                                                  // a name typed after the picked folder: a folder below it
-        size_t m = strlen(slash + 1);
-        if (n + 1 + m >= sizeof(folder)) {
-            snprintf(msg, msglen, "The path is too long.");
-            return 1;
-        }
-        folder[n] = '/';
-        memcpy(folder + n + 1, slash + 1, m + 1);
-    }
-    return share_of(c).set_root(folder, msg, msglen) ? 0 : 2;
-}
-int share_eject(CoreCtx *c, char *, int)
-{
-    share_of(c).clear_root();
-    return 0;
+    share_of(c).set_root(folder);
 }
 void share_reset(CoreCtx *c)
 {
     share_of(c).reset();
-}
-const char *share_state(CoreCtx *c)
-{
-    const char *r = share_of(c).root();
-    const char *s = strrchr(r, '/');
-    return r[0] ? (s && s[1] ? s + 1 : r) : "";
 }
