@@ -259,6 +259,15 @@ ask_state = "sectors.folder.offer"
 pick_dir = true
 pick_label = "Use this folder"
 
+# T362: the shared folder (MiSTer's file system driver on the Amiga, `mount share:`): the folder picker, then a name below it (empty: the folder itself); the text handed over is "<folder>/<name>"
+[[task]]
+label = "Choose shared folder"
+op = "amiga.share_set"
+bind = [ { arg = "path", text = true } ]
+ask = "Folder below it (empty: this one)"
+pick_dir = true
+pick_label = "Use this folder"
+
 [[task]]
 label = "Map buttons, port 2"
 op = "menu.pad_map_port"
@@ -330,6 +339,13 @@ exts = ".hdf"
 mount = "Mount HD2"
 empty_tasks = "Mount folder as HD2,Create blank HDF"
 mounted_tasks = "Mount folder as HD2"
+
+[[media]]
+name = "Shared folder"
+state = "amiga.share.folder"
+eject_op = "amiga.share_eject"
+empty_tasks = "Choose shared folder"
+mounted_tasks = "Choose shared folder"
 
 # ---- file types
 [[filetype]]

@@ -21,8 +21,8 @@ base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count",
 # of the shared app's (every core holds its own copy, T239 D17). The Amiga 1200's app has its own copy of this descriptor (cores/amiga1200/app/lib/amiga1200.cc).
 [[library]]
 name = "amiga"
-sources = ["amiga.cc", "newhdf.cc"]
-headers = ["amiga_regs.h", "amiga_keys.h", "hk_defaults.h", "newhdf.h"]
+sources = ["amiga.cc", "newhdf.cc", "amiga_share.cc"]
+headers = ["amiga_regs.h", "amiga_keys.h", "hk_defaults.h", "newhdf.h", "amiga_share.h"]
 # newdisk: amiga.cc calls newdisk_register (the task Create blank ADF); pad: pad2_apply calls pad_ensure and pad_set_target (the gamepad as game port 2)
 needs = ["newdisk", "newfile", "folderhd", "pad"]   # newhdf.cc (T343) places its file by newfile and builds its blocks with folderhd's amiga_ffs.cc
 # T239.5 D4: the tests of the library, by the step of the matrix (units of tests/coreapp/run.sh, built as this app: amigaapp, the group amiga): unit = 2 unit tests (amiga500 the record against the register decode of the A500's gateware, amiga_regset the

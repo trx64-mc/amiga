@@ -11,6 +11,7 @@
 #include "winslot.h"
 #include "newdisk.h"
 #include "newhdf.h"
+#include "amiga_share.h"
 #include "picture.h"
 #include "video.h"
 #include "videomode.h"
@@ -111,6 +112,7 @@ static const OpBind new_adf[] = { B_TEXT("path"), B_STR("format", "adf"), B_STR(
 // T128: a folder as a hard disk. The menu asks for the folder (the browser of a Create task), then for the size in GB; the text it hands over is "<folder>/<GB>".
 static const OpBind mfold0[] = { B_TEXT("path"), B_INT("unit", 0) }, mfold1[] = { B_TEXT("path"), B_INT("unit", 1) }, mfold2[] = { B_TEXT("path"), B_INT("unit", 2) };
 
+static const OpBind sharefold[] = { B_TEXT("path") };                   // T362
 static const Task tasks[] = {
     { "Reset Amiga",             "machine.cold_reset",  0, 0,    true },      // reloads the Kickstart when the choice names another file
     { "Reload Kickstart, Reset", "machine.reload_roms", 0, 0,    true },
@@ -122,6 +124,8 @@ static const Task tasks[] = {
     { "Mount folder as HD0", "sectors.mount_folder", mfold0, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Mount folder as HD1", "sectors.mount_folder", mfold1, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Mount folder as HD2", "sectors.mount_folder", mfold2, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
+    // T362: the shared folder: the folder picker, then a name below it (empty: the folder itself); the text handed over is "<folder>/<name>"
+    { "Choose shared folder", "amiga.share_set", sharefold, 1, false, "Folder below it (empty: this one)", 0, true, "Use this folder" },
     { "Map buttons, port 2", "menu.pad_map_port", 0, 0, false, 0, 0, false, 0, "input" },   // T225 D3: a task (shown on the Input tab, T226), not a setting: it opens a dialog
 };
 
@@ -145,6 +149,7 @@ static const MediaSlot media[] = {
     { "HD0", "amiga.hd0.image", "sectors.eject", hd0, 1, 0, ".hdf", "Mount HD0", "Mount folder as HD0,Create blank HDF", "Mount folder as HD0" },
     { "HD1", "amiga.hd1.image", "sectors.eject", hd1, 1, 0, ".hdf", "Mount HD1", "Mount folder as HD1,Create blank HDF", "Mount folder as HD1" },
     { "HD2", "amiga.hd2.image", "sectors.eject", hd2, 1, 0, ".hdf", "Mount HD2", "Mount folder as HD2,Create blank HDF", "Mount folder as HD2" },
+    { "Shared folder", "amiga.share.folder", "amiga.share_eject", 0, 0, 0, 0, 0, "Choose shared folder", "Choose shared folder" },   // T362: MiSTer's driver (`mount share:`) shows this folder; default: nothing
 };
 
 // The contributor: the names of the slots as state values. Nothing else is the core's own.
@@ -245,11 +250,19 @@ static void look_place(CoreCtx *c)
     }
 }
 
+// T362: the shared folder's window, its bell and the machine's reset bit (amiga_share.cc)
+static const ShareSpec share_spec = { AM_SHARE_WIN, AM_SHARE_STATUS, AM_SHARE_ACK, AM_SHARE_REPLY, AM_STATUS, AM_ST_RESET };
+static int op_share_set(CoreCtx *c, const OpArgs &a, OpOut &o) { return share_set_folder(c, a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
+static int op_share_eject(CoreCtx *c, const OpArgs &, OpOut &o) { return share_eject(c, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
+static const ArgSpec share_set_arg[] = { ARG_STRING("path", 255) };
+static const char *share_state_fn(CoreCtx *c) { return share_state(c); }
+
 static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     static uint32_t last;
     look_place(c);
     o.more = engines_poll(c);
+    o.more = share_poll(c, share_spec) || o.more;           // the same loop as the sectors: a request is served as soon as the bell is seen, and the loop stays hot for the next
     uint32_t now = c->io->now_ms();
     if (c->started && !c->frozen && now - last >= 10000) {
         last = now;
@@ -347,6 +360,9 @@ static void amiga_register(OpRegistry &r)
     r.contributor("amiga");
     MEM_OPS(r, amiga_mem, 0xFFFFFF);
     r.add_op("amiga.poll", 0, 0, op_am_poll);
+    r.add_op("amiga.share_set", share_set_arg, 1, op_share_set);          // T362
+    r.add_op("amiga.share_eject", 0, 0, op_share_eject);
+    r.add_state("amiga.share.folder", share_state_fn);
     r.add_op("amiga.mount_reset", mount_reset_arg, 1, op_mount_reset);
     r.add_op("amiga.set_sysmode", sysmode_arg, 1, op_sysmode);      // T316 P1
     r.add_op("amiga.pad2_on", pad2_on_arg, 1, op_pad2_on);          // T225
@@ -403,6 +419,7 @@ static void rtc_load(CoreCtx *c)
 static int am_init(CoreCtx *c, char *, int)
 {
     engines_before_hold(c);
+    share_reset(c);                              // T362: the Amiga's driver starts again: no file stays open, no lock stays
     c->io->wr(AM_CTRL, AM_HOLD);
     c->io->mode_reset(true);
     engines_after_hold(c);
@@ -493,9 +510,9 @@ static CoreDesc make(int v)
     d.store = a.store;
     d.min_contract = 1;
     d.settings = s; d.nsettings = ns;
-    d.tasks = tasks; d.ntasks = 15;
+    d.tasks = tasks; d.ntasks = 16;
     d.filetypes = filetypes; d.nfiletypes = 2;
-    d.media = media; d.nmedia = 7;
+    d.media = media; d.nmedia = 8;
     d.machine_info = "Chipset,Chip RAM,Slow RAM,Fast RAM";
     // 720 x 540 at scale 2 on 1920 x 1080; the three buffers are gateware parameters (FB_BUFS, FB_BYTE0): no FB_BASE / FB_STRIDE register
     d.video = { 720, 540, 2, 240, 0, 0x01000000u + AM_W_FB, 0x100000u, 3, AM_FB_LATEST, AM_FRAME_SEQ, 0, 0, 2 };

@@ -54,6 +54,10 @@
 #define AM_DLOG_STATUS  AM_OFS(DRV_dlog_status_ADDR)            // b0 not empty, b1 overflow (write 0x02 clears)
 #define AM_DLOG_TRACK   AM_OFS(DRV_dlog_track_ADDR)
 #define AM_DLOG_DRIVE   AM_OFS(DRV_dlog_drive_ADDR)
+#define AM_SHARE_STATUS AM_OFS(DRV_am_share_status_ADDR)          // T362: b0 the Amiga's driver rang the bell (amiga_share.v)
+#define AM_SHARE_ACK    AM_OFS(DRV_am_share_ack_ADDR)             // W: the bell is seen
+#define AM_SHARE_REPLY  AM_OFS(DRV_am_share_reply_ADDR)           // W: the word at offset 0 of the window is copied to offset 2 (the driver's wait ends)
+#define AM_SHARE_WIN    0x2000u                                   // the 8 KB of the Amiga's $DD4000-$DD5FFF, bytes at 0x2000-0x3FFF of the core window (memory, not registers)
 #define AM_DLOG_POP     AM_OFS(DRV_dlog_pop_ADDR)
 
 // the decoded display window and the picture's crop window

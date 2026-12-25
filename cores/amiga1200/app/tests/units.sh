@@ -12,7 +12,7 @@ for i in "${INC[@]}"; do case "$i" in "-I$T/drv"|-DGOLDEN_DIR=*) ;; *) INC_A1200
 a12app() { local INC=("${INC_A1200[@]}") CORE_TESTS="$TESTS_A1200" CA_APP=amiga1200 APPLIB="$A1200LIB"; "$@"; }
 # T213.3 P3, T239.5 D4: the Amiga 1200's units, built as its app (a12app: its library cores/amiga1200/app/lib and its own table, the group amiga1200) - the units its TOML B
 # (cores/amiga1200/app/sdk.toml) names for the steps 2 and 8 to 10 of its lane. The sources are the app's own: amiga1200.cc and the base's (no amiga.cc, no other core).
-A12="amiga1200.cc newhdf.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
+A12="amiga1200.cc newhdf.cc amiga_share.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
 A12D="desc_check.cc overlay.cc descrec.cc $A12"
 a12app run a12 test_amiga500.cc $A12
 a12app run a12_memops test_memops.cc $SVC $A12D

@@ -4,7 +4,7 @@
 id           = "amiga"
 name         = "Amiga (OCS/ECS, 68000)"                 # the .cor manifest's name; app/desc.toml [core] name is the same text
 short        = "AMIG"
-version      = "0.8.0"
+version      = "0.9.0"
 experimental = false
 # the host files the gateware reads are the rows of stage.toml, not a key of this file.
 # the host's build switches (MultiCore's mono_env TRX_FEATURES=jtag): TRX_FEATURES = the host blocks besides the core (uci, jtag, streams),
@@ -13,6 +13,8 @@ features     = "jtag"
 defs         = "INFER_DPRAM"
 # every Verilog file of the Amiga, layer2_amiga.v too, is read as SystemVerilog (MultiCore read them all with read_verilog -sv)
 sv           = true
+# T362: the driver of the shared folder (MiSTer's MiSTerFileSystem, unchanged; PROVENANCE.md): the core writes this folder into its own folder on the stick at its start (record 8)
+install_dir  = "share-driver"
 # the files of rtl in the order MultiCore's build read them: Minimig-AGA (without the floppy buffer and fifo of rtl/a500), a500/, NanoMig, our glue, fx68k.
 # Most are copies of blocks (cores/amiga/rtl/src/..., rtl/a500/), the glue (rtl/trx/) is in this folder. fx68k reads its microcode with
 # $readmemb("microrom.mem"): stage.toml puts microrom.mem and nanorom.mem into host/, Vivado's working directory.

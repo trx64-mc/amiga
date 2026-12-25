@@ -9,6 +9,6 @@ cmp "$root/cores/amiga/app/lib/amiga_share.cc" "$root/cores/amiga1200/app/lib/am
 cmp "$root/cores/amiga/app/lib/amiga_share.h" "$root/cores/amiga1200/app/lib/amiga_share.h"
 out=${TMPDIR:-/tmp}/share-test; mkdir -p "$out"
 b=$sdk/base
-${CXX:-c++} -std=gnu++11 -Wall -Wno-unused-function -fno-exceptions -I"$b/inc/coreapp/src" -I"$b/inc/uicore" -I"$sdk/include" -I"$root/cores/amiga/app/lib" -I"$here" \
+${CXX:-c++} -std=gnu++11 -Wall -Wno-unused-function -fno-exceptions -I"$b/inc/coreapp/src" -I"$b/inc/uicore" -I"$sdk/include" -I"$root/cores/amiga/app/lib" -I"$here" -I"$root/vendor/misterfs" \
   "$here/test_share.cc" "$root/cores/amiga/app/lib/amiga_share.cc" "$b/src/coreapp/src/folderhd.cc" "$b/src/coreapp/src/folderhd_fold.cc" "$b/src/coreapp/src/amiga_ffs.cc" -o "$out/test_share"
 "$out/test_share"

@@ -10,7 +10,7 @@ INC_AMIGA=(-DTEST_APP_AMIGA=1 -I"$TESTS_AMIGA" -DGOLDEN_DIR=\"$TESTS_AMIGA/golde
 for i in "${INC[@]}"; do case "$i" in "-I$T/drv"|-DGOLDEN_DIR=*) ;; *) INC_AMIGA+=("$i") ;; esac; done
 amigaapp() { local INC=("${INC_AMIGA[@]}") CORE_TESTS="$TESTS_AMIGA" CA_APP=amiga APPLIB="$AMLIB"; "$@"; }
 # T104 5 (the Amiga and the A1200 on the generic application): the engines the records are served by, each against a model of the core
-AM="amiga.cc newhdf.cc $BASEL"
+AM="amiga.cc newhdf.cc amiga_share.cc $BASEL"
 amigaapp run amiga_regset test_regset.cc $AM
 # T141: the USB keyboard as raw Amiga key events (S3 the keys, S4 each key once / the menu / the register's room)
 amigaapp run amiga_rawkeys test_rawkeys.cc $AM
@@ -18,10 +18,10 @@ amigaapp run amiga_rawkeys test_rawkeys.cc $AM
 # T159 S1/S2: case LED 1 = the machine's drive LED (the selector written once)
 amigaapp run amiga_ledload test_ledload.cc $AM
 # T190 (#51): Mouse sensitivity / acceleration in the Amiga cores: the rows, a +10 report scaled as each setting says, the restart applying the stored values
-amigaapp run amiga_mousescale test_mousescale.cc amiga.cc newhdf.cc $BASEL
-amigaapp control scale_store settings.cc 's/^    return write_cfg();$/    return true;/' test_mousescale.cc amiga.cc newhdf.cc $BASEL
+amigaapp run amiga_mousescale test_mousescale.cc amiga.cc newhdf.cc amiga_share.cc $BASEL
+amigaapp control scale_store settings.cc 's/^    return write_cfg();$/    return true;/' test_mousescale.cc amiga.cc newhdf.cc amiga_share.cc $BASEL
 # T104.1 5.6: the mouse library, a report stream into the Amiga's counters and the C64's 1351, and the keys-only UI
-amigaapp run amiga_mouselib test_mouselib.cc amiga.cc newhdf.cc $BASEL
+amigaapp run amiga_mouselib test_mouselib.cc amiga.cc newhdf.cc amiga_share.cc $BASEL
 amigaapp run amiga_romset test_romset.cc $AM
 # T104 5.15: the Amiga 500 runs the generic application; its record against the register decode of the A500 gateware
 amigaapp run amiga500 test_amiga500.cc $AM
@@ -30,7 +30,7 @@ amigaapp run amiga_fbwin test_fbwin.cc $AM
 # T239.5 D15: the Amiga 500's units built as its app (amigaapp: its library cores/amiga/app/lib and its own table, the group amiga): amiga500 (its record against the decode of its gateware), amiga_regset, amiga_rawkeys, amiga_ledload,
 # amiga_mousescale (with its control), amiga_mouselib, amiga_romset and amiga_fbwin, run above where they were the shared units on the A500's record, and the units below, which the
 # TOML B (cores/amiga/app/sdk.toml) names for the steps 2 and 8 to 10 of its lane. The sources are the app's own: amiga.cc and the base's (no other core).
-AMD="desc_check.cc overlay.cc descrec.cc amiga.cc newhdf.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
+AMD="desc_check.cc overlay.cc descrec.cc amiga.cc newhdf.cc amiga_share.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
 amigaapp run amiga_joyswap test_joyswap.cc $AMD
 amigaapp run amiga_memops test_memops.cc $SVC $AMD
 RARGS="$BUN/app" amigaapp run amiga_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc freeze.cc $AMD
@@ -53,9 +53,9 @@ if ca_in amiga && ca_unit amiga_romreq; then t_romreq_amiga; PASS=$((PASS + 1));
 # T239.5 D13: the Amiga 500's cases of the shared tests, built as its app (amigaapp, the group amiga; the shared units name no Amiga any more). The units whose every case stands on the
 # A500's record (the engines of its media, the folder disk, the mouse sink, the home folder, the reopen, the UI service), with their controls, and the A500's cases of the files that
 # serve several cores (TEST_APP_AMIGA there). AMA: the app's sources with the menu; AMD with the descriptor check and the record reader (above).
-AMA="amiga.cc newhdf.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
-amigaapp run amiga_start test_start.cc start.cc handover.cc amiga.cc newhdf.cc $BASEL
-amigaapp run amiga_video test_video.cc amiga.cc newhdf.cc $BASEL
+AMA="amiga.cc newhdf.cc amiga_share.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
+amigaapp run amiga_start test_start.cc start.cc handover.cc amiga.cc newhdf.cc amiga_share.cc $BASEL
+amigaapp run amiga_video test_video.cc amiga.cc newhdf.cc amiga_share.cc $BASEL
 RARGS="$T/bundles/desc_own.bin" amigaapp run amiga_desc test_desc.cc $AMD
 amigaapp run amiga_hotkeys test_hotkeys.cc $AMD
 # every key of its menu against its golden (amiga_keywalk: golden/keywalk_amiga.txt, ids_amiga.txt) and every row, setting value and operation of its declaration over the API (amiga_uicover)
@@ -63,19 +63,19 @@ amigaapp run amiga_keywalk test_keywalk.cc libfiles.cc instfiles.cc instcore.cc 
 amigaapp run amiga_uicover test_uicover.cc uiapp.cc libfiles.cc $SVC $AMD
 amigaapp run amiga_volume test_volume.cc $AMA
 amigaapp run amiga_tone test_tone.cc $AMA
-amigaapp run amiga_baseset test_baseset.cc amiga.cc newhdf.cc $BASEL
+amigaapp run amiga_baseset test_baseset.cc amiga.cc newhdf.cc amiga_share.cc $BASEL
 amigaapp run amiga_scale test_scale.cc desc_check.cc $AMA
 amigaapp run amiga_newdisk test_newdisk.cc $AMD
 amigaapp run amiga_newhdf test_newhdf.cc $AMD   # T343: Create blank HDF
 amigaapp run amiga_createflow test_createflow.cc $AMD
 amigaapp run amiga_corereport test_corereport.cc $SVC corereport.cc iectrace.cc bugreport.cc board.cc $AMD   # board.cc: board_name, which the report calls
-amigaapp run amiga_corefolder test_corefolder.cc start.cc handover.cc amiga.cc newhdf.cc $BASEL
+amigaapp run amiga_corefolder test_corefolder.cc start.cc handover.cc amiga.cc newhdf.cc amiga_share.cc $BASEL
 # T180 D10 (#40): the home folder of every core (the Amiga 500 here): Set as home folder lands in its .cfg, Enter Home on Startup decides where F3 opens
-amigaapp run amiga_home test_home.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc newhdf.cc libfiles.cc $BASEL
-amigaapp control home_not_stored libfiles.cc 's/    ops_call(c, "settings.set", in, 2, &r);/    (void)r;/' test_home.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc newhdf.cc libfiles.cc $BASEL
+amigaapp run amiga_home test_home.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc newhdf.cc amiga_share.cc libfiles.cc $BASEL
+amigaapp control home_not_stored libfiles.cc 's/    ops_call(c, "settings.set", in, 2, &r);/    (void)r;/' test_home.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc newhdf.cc amiga_share.cc libfiles.cc $BASEL
 # T192.3 D30: the menu opens where it was left ("Menu opens at" = Last screen): area, tab, row, Library folder and file, scroll; Home (F1) as before; what is gone falls back
-amigaapp run amiga_reopen test_reopen.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc newhdf.cc libfiles.cc $BASEL
-amigaapp run amiga_uiapp test_uiapp.cc uiapp.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc newhdf.cc libfiles.cc $SVC $BASEL
+amigaapp run amiga_reopen test_reopen.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc newhdf.cc amiga_share.cc libfiles.cc $BASEL
+amigaapp run amiga_uiapp test_uiapp.cc uiapp.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc newhdf.cc amiga_share.cc libfiles.cc $SVC $BASEL
 amigaapp run amiga_winslot test_winslot.cc $AM
 amigaapp control win_overflow winslot.cc 's/if (c->io->rd(w->dlog_status) \& 2) {/if (false) {/' test_winslot.cc $AM
 amigaapp control win_idle winslot.cc 's/now - f.last_ms >= w->idle_flush_ms || //' test_winslot.cc $AM
