@@ -99,6 +99,7 @@ module amiga_fb #(
     wire [2:0] inflight = sent - done_c;
     reg [127:0] lb [0:1023];
     reg        ln_tgl = 1'b0;
+    reg [3:0]  ln_gap = 4'd0;                         // sys_clk clocks since ln_tgl last moved (15 = long ago): the ui side samples ln_tgl, two moves closer than its clock are lost, and the writer waits for ever
     // T270 D13: the sprite mask, a bit per pixel
     reg        f_dbl = 1'b0;                          // T344: a doubled mode as this frame started
     reg [9:0]  f_dx = 10'd0, f_dy = 10'd0, f_dt = 10'd0;
@@ -175,6 +176,7 @@ module amiga_fb #(
         ack_d <= ack_s[1];
         if (ack_s[1] != ack_d) done_c <= done_c + 3'd1;     // the ui side toggles once for every line it has written
         hd <= {hd[4:0], 1'b0};
+        if (ln_gap != 4'd15) ln_gap <= ln_gap + 4'd1;
         mb1 <= 1'b0; mb2 <= mb1; mb_d2 <= mb_d1; mb_ok2 <= mb_ok1; mk_s2 <= mk_s1; mk_i2 <= mk_i1;
         kw_r <= k_w;                                  // 90 * the window line: the first byte of the line in sa, ready four clocks after the line starts (a byte is 16 ticks away at the least)
         kt1 <= {kw_r[8:0], 6'd0} + {kw_r[8:0], 4'd0}; kt2 <= {kw_r[8:0], 3'd0} + {kw_r[8:0], 1'b0}; kb <= kt1 + kt2;
@@ -258,17 +260,17 @@ module amiga_fb #(
                 q_dbl[wp] <= ~f_lace & ~f_dbl;
                 q_wb[wp] <= fwb;
                 q_last[wp] <= (words == 8'd0) ? 8'd0 : words - 8'd1;
-                ln_tgl <= ~ln_tgl; sent <= sent + 3'd1; wp <= wp + 2'd1;
+                ln_tgl <= ~ln_tgl; ln_gap <= 4'd0; sent <= sent + 3'd1; wp <= wp + 2'd1;
             end
         end
         // T344: the rows the frame has no line for, black, after the last line (every mode, since the bottom fill; the slot wp holds no line then; the rows above the first line of a doubled mode come first: before the first line there is no time: 66 rows take longer than the queue holds)
-        if ((fl_top || fl_bot) && !cap && !tail && hd == 6'd0 && inflight != 3'd3) begin
+        if ((fl_top || fl_bot) && !cap && !tail && hd == 6'd0 && ln_gap == 4'd15 && inflight != 3'd3) begin
           if (!fl_top && (nrow >= fb_n || (!f_dbl && words == 8'd0))) fl_bot <= 1'b0;                 // the last row is there, or the window has no width (looked at here: the last line may be handed over after the frame's end)
           else begin
             q_fill[wp] <= 1'b1; q_corr[wp] <= 1'b0; q_dbl[wp] <= 1'b0; q_wb[wp] <= fwb; q_step[wp] <= second; q_last[wp] <= words - 8'd1;
             q_row[wp] <= fl_top ? 10'd0 : nrow; q_fend[wp] <= fl_top ? f_dt - 10'd1 : fb_n - 10'd1;
             if (fl_top) fl_top <= 1'b0; else fl_bot <= 1'b0;
-            ln_tgl <= ~ln_tgl; sent <= sent + 3'd1; wp <= wp + 2'd1;
+            ln_tgl <= ~ln_tgl; ln_gap <= 4'd0; sent <= sent + 3'd1; wp <= wp + 2'd1;
           end
         end
         // frame done: all lines written (acknowledged by the ui side)

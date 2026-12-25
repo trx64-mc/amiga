@@ -9,7 +9,7 @@ Source: https://github.com/MiSTer-devel/Minimig-AGA_MiSTer, folder `extra/`, tak
   build.bat           sha256 3c3b06727ef0e9e41e88dd49b450b25249c39033e44a815877560e5140b8fc4e
 
 The built driver is the content of `extra/MiSTer_share.lha` (last changed in commit da7632e44498840850e78966947f8770166e6e77, 2026-09-10; the archive sha256
-ef7c56314326adacf2efbbdb4c49e44a740e95ac9b092d6582b50306bf0dd97f), unpacked and unchanged, in `cores/<id>/share-driver/`:
+ef7c56314326adacf2efbbdb4c49e44a740e95ac9b092d6582b50306bf0dd97f), unpacked and unchanged, in `cores/<id>/install/share-driver/`:
   L/MiSTerFileSystem               sha256 51af6ecaff488c996b946fec9f239f8832a1c5fcc3d4dfd1f79de2a13d16e71e
   DEVS/dummy.device                sha256 4949338ffeed529c85744928b350ed8c22926dd4b1198bef762ddbbda8616d97
   DEVS/MountList                   sha256 7bb43673fbe06261ee34d8d74696c78cbc05751db47067581b06532523488d8e
