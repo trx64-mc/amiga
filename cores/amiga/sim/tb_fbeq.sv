@@ -82,7 +82,7 @@ module tb_fbeq;
         wb_idx = 2'd1; frame(1560, 285);
 `ifdef A1200
         wb_idx = 2'd2; sx = 9'd56; sy = 8'd8; cw = 7'd60; ln_n = 9'd100; frame(1500, 285);
-        wb_idx = 2'd0; sx = 9'd20; sy = 8'd30; cw = 7'd90; ln_n = 9'd270; frame(1500, 285);
+        wb_idx = 2'd0; sx = 9'd20; sy = 8'd15; cw = 7'd90; ln_n = 9'd270; frame(1500, 285);      // sy 15: the window's 270 lines are all there (a shorter frame gets the bottom fill, which the old file does not write)
 `else
         wb_idx = 2'd2; frame(1500, 285);
         wb_idx = 2'd0; frame(1540, 285);

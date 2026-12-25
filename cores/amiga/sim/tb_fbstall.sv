@@ -47,7 +47,7 @@ module tb_fbstall;
     wire [31:0] ev = col(rowi / 2, wlace & rowi[0]);
     wire [127:0] expw = {8{ev[15:0]}};
 `endif
-    always @(posedge ui_clk) if (a_valid && a_ready && a_data !== expw) wrongw = wrongw + 1;
+    always @(posedge ui_clk) if (a_valid && a_ready && a_data !== expw && !(a_data === 128'd0 && wlace && rowi == 539)) wrongw = wrongw + 1;      // row 539 of a woven pair is written black by the even field's bottom fill, then with its line
     always @(posedge ui_clk) if (a_valid && a_ready && (bufw % RW) == 0) begin
 `ifdef A1200
         pix0[bufn * 540 + bufw / RW] <= a_data[31:0];
@@ -142,7 +142,7 @@ module tb_fbstall;
         settle;
         count(2, 1'b1, m, t2, w);
         $display("lace, a stall of 2 lines in each field: rows missing %0d, written twice %0d, wrong %0d, overruns %0d, dones %0d", m, t2, w, overruns - ov0, fds - f0);
-        if (m != 0 || t2 != 0 || w != 0 || overruns != ov0 || fds - f0 != 1) begin errors = errors + 1; $display("FAIL lace stall of 2 lines"); end
+        if (m != 0 || t2 != 1 || wcnt[2 * 540 + 539] != 2 || w != 0 || overruns != ov0 || fds - f0 != 1) begin errors = errors + 1; $display("FAIL lace stall of 2 lines"); end      // t2 = 1: row 539 (the bottom fill)
         wlace = 1'b0;
         // 4. a stall of 6 lines: lines are lost; every loss is counted, nothing is written twice, the lines around it are right
         for (i = 0; i < 3 * 540; i = i + 1) begin wcnt[i] = 0; pix0[i] = 32'd0; end

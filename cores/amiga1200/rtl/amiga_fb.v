@@ -11,7 +11,7 @@
 // to two rows (the layer scales both axes alike, so the lines are doubled here). In an interlaced screen (lace) the two fields are woven
 // into one frame (T259 D30, discussion 172): a line of the field with field1 = f is written to the one row 2 y + f only, both fields go into the same
 // buffer (the first field of a pair takes wb_idx and toggles frame_start_tgl, the second keeps the buffer and, with its lines written, toggles
-// frame_done_tgl), so the layer shows the 2 x 270 rows steady. The rows of the field not yet written hold the previous frame's.
+// frame_done_tgl), so the layer shows the 2 x 270 rows steady. The rows of the field not yet written hold the previous frame's, until the first field of the pair ends: then every row of the window below its last line is written black (the bottom fill, below), and the second field writes black the rows of its own parity below its last line, so a field with fewer lines than the one before leaves no old lines.
 // T270 D6-D8, D11-D13 (motion-adaptive weave, motion = the sprite, the correction per pixel): where Denise shows a sprite pixel (input spr, beside r/g/b, after the sprite / playfield priority), the first field's
 // rows are corrected while the second field is written; everywhere else the buffer is the plain weave. sys_clk side: the sprite bits of an interlaced field line are collected 8 to a byte (the 8 pixels of one
 // cols_w unit) and the bytes of a first field's line are kept in sa (90 bytes a line, 270 lines). When a second field's line is assembled, each of its bytes meets the byte of the first field's row above it (sa) and
@@ -27,7 +27,7 @@
 // pixels after hblank, skip_y lines after vblank) and how big it is (cols_w words of 8 pixels, lines) are registers the application writes
 // (it lands at the top left of the 720 x 540 buffer; the application sizes and positions the pixel layer) (amiga_regs 0D0..), quasi static in sys_clk; their defaults are the numbers of
 // the fixed window, so a core application that writes none sees the Amiga core's picture. Nothing outside the window is written: the application
-// clears the buffers when it moves the window. A line the source ends before the window is full is padded with black.
+// clears the buffers when it moves the window. A line the source ends before the window is full is padded with black. The rows below the last line of a frame are written black too, inside the window only (rows up to 2 x lines, cols_w words), in every mode (the bottom fill).
 // T136 (this copy): Lisa's 8 bits per channel, one 32-bit pixel {8'h00, R, G, B} (the A1200 pixel layer's format 2), 4 pixels to a
 // 128-bit word, 180 words to a row of 720 (cols_w stays in units of 8 pixels: two words); the line buffer holds two rows of up to 256 words.
 `timescale 1ns / 1ps
@@ -106,7 +106,9 @@ module amiga_fb #(
     reg        fl_top = 1'b0, fl_bot = 1'b0;         // the black rows above / below are to be queued
     reg        q_fill [0:3];                          // the slot is no line: the rows q_row .. q_fend are written black
     reg [9:0]  q_fend [0:3];
+    reg        q_step [0:3];                          // the fill writes every second row (the rows of the second field of a woven pair: its own parity)
     wire       lace_e = lace & weave & ~dbl;                 // an interlaced field that is woven
+    wire       sec_n = lace_e && pair_open && (field1 != first_f1);   // the field that starts now is the second of the open pair
     reg        f_fix = 1'b0;                          // the motion fix as this field started
     reg        sp_ok = 1'b0;                          // this line is an interlaced window line (line 0 .. 269) with the motion fix: its sprite bits are kept and meet the mask of the other lines
     reg [7:0]  msh = 8'd0;                            // the sprite bits of the last pixels (the oldest in bit 0)
@@ -138,7 +140,7 @@ module amiga_fb #(
     (* ASYNC_REG = "TRUE" *) reg [1:0] ack_s = 2'b00;
     reg        waiting_last = 1'b0;
 
-    assign quiet = (sent == done_c) && (hd == 6'd0);  // every line handed over is written (acknowledged)
+    assign quiet = (sent == done_c) && (hd == 6'd0) && !fl_bot && !fl_top;  // every line handed over is written (acknowledged), and no black fill is still to be queued
 
     wire [31:0] px32 = {8'h00, r, g, b};
     wire        ls = hb_d & ~hblank;                  // line start (this tick ends the blanking)
@@ -155,6 +157,7 @@ module amiga_fb #(
     wire [7:0]  words = f_dbl ? 8'd180 : {cols_w, 1'b0};               // words of 4 pixels in the window
     wire        row_full = (pk == 2'd0) && (grp == words);    // the window is complete
     wire [9:0]  k_w = cap_ly - y0;        // the window line of the line being handed over
+    wire [9:0]  fb_n = (f_dbl || lines >= 9'd270) ? 10'd540 : {lines, 1'b0};   // the rows of the window end here (exclusive): the bottom fill stops before it
     wire        k0 = (k_w == 10'd0);
     wire        a_none = ~f_f1 & k0;                  // no first-field row above the first line of an even second field
     wire [7:0] msh_px = {sp_ok & spr, msh[7:1]};      // the byte if this pixel is its last
@@ -184,7 +187,7 @@ module amiga_fb #(
             if (vb_d && !vblank) begin                // frame start
                 in_frame <= enable; ly <= 10'h3FF; cap <= 1'b0; tail <= 1'b0;
                 f_lace <= lace_e; f_f1 <= field1; f_fix <= mfix;
-                f_dbl <= dbl; f_dx <= dbl_x; f_dy <= dbl_y; f_dt <= dbl_top; nrow <= dbl_top;
+                f_dbl <= dbl; f_dx <= dbl_x; f_dy <= dbl_y; f_dt <= dbl_top; nrow <= dbl ? dbl_top : (sec_n ? {9'd0, field1} : 10'd0);
                 fl_top <= 1'b0; fl_bot <= 1'b0;
                 if (lace_e && pair_open && field1 != first_f1) begin     // the opposite field of the open pair: the same buffer
                     second <= 1'b1; pair_open <= 1'b0;
@@ -195,7 +198,7 @@ module amiga_fb #(
                 end
                 waiting_last <= 1'b0;
             end else if (!vb_d && vblank) begin       // frame end: the last line may still be on its way
-                if (in_frame) begin waiting_last <= 1'b1; fl_bot <= f_dbl; fl_top <= f_dbl & (f_dt != 10'd0); end
+                if (in_frame) begin waiting_last <= 1'b1; fl_bot <= 1'b1; fl_top <= f_dbl & (f_dt != 10'd0); end
                 in_frame <= 1'b0; cap <= 1'b0;
             end
             if (ls) begin
@@ -249,7 +252,7 @@ module amiga_fb #(
             if (inflight == 3'd3) overruns <= overruns + 16'd1;     // three lines wait for the DDR2: this one is lost (the slot is written again by the next line)
             else begin
                 q_row[wp] <= f_dbl ? k_w + f_dt : {k_w[8:0], 1'b0} + ((f_lace && f_f1) ? 10'd1 : 10'd0);
-                if (f_dbl) nrow <= k_w + f_dt + 10'd1;
+                nrow <= f_dbl ? k_w + f_dt + 10'd1 : {k_w[8:0], 1'b0} + (f_lace ? (second ? (f_f1 ? 10'd3 : 10'd2) : (f_f1 ? 10'd2 : 10'd1)) : 10'd2);   // the next row that is not this line's: the row after its pair; woven: after its own row (a first field's fill takes every row from there, the second field's its own parity)
                 q_fill[wp] <= 1'b0;
                 q_crow[wp] <= {k_w[8:0], 1'b0} + (f_f1 ? 10'd0 : 10'h3FF);
                 q_dbl[wp] <= ~f_lace & ~f_dbl;
@@ -258,12 +261,12 @@ module amiga_fb #(
                 ln_tgl <= ~ln_tgl; sent <= sent + 3'd1; wp <= wp + 2'd1;
             end
         end
-        // T344: the rows a doubled mode has no line for, black, after the last line, in the vertical blanking (the slot wp holds no line then; before the first line there is no time: 66 rows take longer than the queue holds)
+        // T344: the rows the frame has no line for, black, after the last line (every mode, since the bottom fill; the slot wp holds no line then; the rows above the first line of a doubled mode come first: before the first line there is no time: 66 rows take longer than the queue holds)
         if ((fl_top || fl_bot) && !cap && !tail && hd == 6'd0 && inflight != 3'd3) begin
-          if (!fl_top && nrow == 10'd540) fl_bot <= 1'b0;                 // the last row is there (looked at here: the last line may be handed over after the frame's end)
+          if (!fl_top && (nrow >= fb_n || (!f_dbl && words == 8'd0))) fl_bot <= 1'b0;                 // the last row is there, or the window has no width (looked at here: the last line may be handed over after the frame's end)
           else begin
-            q_fill[wp] <= 1'b1; q_corr[wp] <= 1'b0; q_dbl[wp] <= 1'b0; q_wb[wp] <= fwb; q_last[wp] <= 8'd179;
-            q_row[wp] <= fl_top ? 10'd0 : nrow; q_fend[wp] <= fl_top ? f_dt - 10'd1 : 10'd539;
+            q_fill[wp] <= 1'b1; q_corr[wp] <= 1'b0; q_dbl[wp] <= 1'b0; q_wb[wp] <= fwb; q_step[wp] <= second; q_last[wp] <= words - 8'd1;
+            q_row[wp] <= fl_top ? 10'd0 : nrow; q_fend[wp] <= fl_top ? f_dt - 10'd1 : fb_n - 10'd1;
             if (fl_top) fl_top <= 1'b0; else fl_bot <= 1'b0;
             ln_tgl <= ~ln_tgl; sent <= sent + 3'd1; wp <= wp + 2'd1;
           end
@@ -306,6 +309,7 @@ module amiga_fb #(
     reg        fin = 1'b0;
     reg        u_fill = 1'b0;                         // T344: the rows crow .. u_fend are written black
     reg [9:0]  u_fend = 10'd0;
+    reg        u_step = 1'b0;                         // the fill writes every second row
     reg        p1_z = 1'b0, p2_z = 1'b0;             // the word is black
     wire       ln_edge = ln_s[2] != ln_s[1];
     reg [7:0]  u_last = 8'd179;
@@ -365,7 +369,7 @@ module amiga_fb #(
         U_IDLE: if (pend != 3'd0 && !fin) begin
             u_row <= q_row[rp]; u_wb <= q_wb[rp]; u_slot <= rp; u_dbl <= q_dbl[rp]; rep <= 1'b0; ug <= 8'd0;
             u_last <= q_last[rp]; iss_done <= 1'b0;
-            u_fill <= q_fill[rp]; u_fend <= q_fend[rp];
+            u_fill <= q_fill[rp]; u_fend <= q_fend[rp]; u_step <= q_step[rp];
             pre <= q_corr[rp]; u_first <= q_first[rp];
             crow <= q_corr[rp] ? q_crow[rp] : q_row[rp];
             us <= U_RUN;
@@ -388,7 +392,7 @@ module amiga_fb #(
                     end
                     if (ug == u_last) begin
                         ug <= 8'd0;
-                        if (u_fill && crow != u_fend) crow <= crow + 10'd1;
+                        if (u_fill && (crow + (u_step ? 10'd2 : 10'd1)) <= u_fend) crow <= crow + (u_step ? 10'd2 : 10'd1);
                         else if (!rep && u_dbl) begin rep <= 1'b1; crow <= crow + 10'd1; end else iss_done <= 1'b1;
                     end else ug <= ug + 8'd1;
                 end

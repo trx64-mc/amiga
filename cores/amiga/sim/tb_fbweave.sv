@@ -107,7 +107,7 @@ module tb_fbweave;
         check_buf(1, 1'b1, 0, "lace pair 1: even field on even rows, odd on odd");
         w0 = 0; for (i = 0; i < 540; i = i + 1) w0 = w0 + wcnt[2 * 540 + i];
         check(w0 == 0, "lace pair 1: nothing written to the buffer wb_idx moved to");
-        for (i = 0; i < 540; i = i + 1) check(wcnt[540 + i] == 1, "lace pair 1: every row of the pair written exactly once");
+        for (i = 0; i < 540; i = i + 1) check(wcnt[540 + i] == ((i == 539) ? 2 : 1), "lace pair 1: every row of the pair written once (row 539 twice: black by the first field's bottom fill, then its line)");
         // 3. interlace, the odd field first, buffer 2
         s0 = starts; d0 = dones;
         field(1'b1, 1'b1); wb_idx = 2'd0; settle;
