@@ -20,6 +20,7 @@ Amiga (OCS/ECS, 68000) F5/settings 7 set:Floppy write protect (next reset)
 Amiga (OCS/ECS, 68000) F5/settings 8 set:Real-time clock (at next reset)
 Amiga (OCS/ECS, 68000) F5/settings 9 set:LED Load Indicator
 Amiga (OCS/ECS, 68000) F5/settings 10 set:Shared folder
+Amiga (OCS/ECS, 68000) F5/settings 11 task:Insert driver disk
 Amiga (OCS/ECS, 68000) F5/video 0 set:Interlace
 Amiga (OCS/ECS, 68000) F5/video 1 set:MiSTer crop
 Amiga (OCS/ECS, 68000) F5/input 0 set:Joystick ports

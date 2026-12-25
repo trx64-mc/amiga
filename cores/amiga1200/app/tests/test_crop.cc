@@ -10,6 +10,7 @@
 #include "videomode.h"
 #include "amiga_crop.h"
 #include "amiga_share.h"
+#include "winslot.h"
 
 // ---- the generator's rules ------------------------------------------------------------------------------------------------------------------
 struct Mode { uint32_t key; bool ntsc, lace; };
@@ -387,6 +388,32 @@ int main()
         int n = 0;
         for (auto &w : g.r.io.log) n += w.reg >= AM_FB_SKIP_X && w.reg <= AM_FB_LINES + 1;
         CHECK_EQ(n, 0);
+    }
+    // ---- "Insert driver disk": the packed disk becomes the ADF and goes into the first empty drive that is switched on ----
+    {
+        Rig g;
+        OpResult pr;
+        auto put_in = [&]() { pr.msg[0] = 0; return ops_call(&g.r.c, "amiga.share_disk", 0, 0, &pr); };
+        g.r.io.regs[AM_FLOPPY_CFG] = 1 << 2;                                                           // two drives
+        CHECK(put_in() != 0 && pr.msg[0]);                                                             // no core folder
+        snprintf(g.r.c.cor_path, sizeof(g.r.c.cor_path), "/usb0/cores/amiga.cor");
+        CHECK(put_in() != 0 && strstr(pr.msg, "disk.bin is missing"));
+        std::vector<uint8_t> pk(8 + 514 + 2, 0x33);
+        memcpy(&pk[0], "TRXDISK1", 8);
+        pk[8] = 880 >> 8; pk[9] = 880 & 255; pk[522] = pk[523] = 0xFF;
+        g.fs.put("/usb0/cores/amiga/share-disk/disk.bin", pk);
+        g.fs.put_size("/usb0/x.adf", 901120);
+        char msg[200];
+        CHECK_EQ(win_mount(&g.r.c, 0, "/usb0/x.adf", msg, sizeof(msg)), 0);
+        CHECK_EQ(put_in(), 0);
+        CHECK(strstr(pr.msg, "DF1") && !strncmp(win_name(&g.r.c, 1), "Shared folder.adf", 17));
+        const std::vector<uint8_t> &a = g.fs.files["/usb0/cores/amiga/share-disk/shared folder.adf"];
+        CHECK(a.size() == 901120 && a[880 * 512] == 0x33 && a[880 * 512 - 1] == 0 && a[881 * 512] == 0);
+        CHECK_EQ(g.r.io.ddr[AM_W_ADF + AM_ADF_STRIDE + 880 * 512 + 5], 0x33);
+        CHECK(put_in() == 0 && strstr(pr.msg, "DF1"));                                                 // it is in already
+        CHECK_EQ(win_eject(&g.r.c, 1, msg, sizeof(msg)), 0);
+        CHECK_EQ(win_mount(&g.r.c, 1, "/usb0/x.adf", msg, sizeof(msg)), 0);
+        CHECK(put_in() != 0 && strstr(pr.msg, "DF0 to DF1 are in use"));
     }
     DONE("crop");
 }

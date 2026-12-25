@@ -89,5 +89,8 @@ bool share_poll(CoreCtx *c, const ShareSpec &s);
 void share_set_folder(CoreCtx *c, const char *folder);
 const uint8_t *share_crop_table(CoreCtx *c, uint32_t *gen);      // Share::crop_table
 void share_reset(CoreCtx *c);               // the machine is held or reset: files closed, locks forgotten
+// The driver disk as the .cor carries it (record 8 takes no file of 880 KB): "TRXDISK1", then for each block that is not empty its number (16 bit, big endian, ascending) and its 512 bytes, then
+// 0xFFFF (tools/share_disk.py pack). Writes the whole ADF. False when the packed file is not there or not one, or when the medium does not take the ADF.
+bool share_disk_make(CoreFs *fs, const char *packed, const char *adf);
 
 #endif

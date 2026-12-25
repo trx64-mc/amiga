@@ -14,6 +14,7 @@
 #include "amiga_share.h"
 #include "amiga_crop.h"
 #include "corefolder.h"
+#include "coredlg.h"
 #include "picture.h"
 #include "video.h"
 #include "videomode.h"
@@ -122,7 +123,7 @@ static const Task tasks[] = {
     { "Mount folder as HD0", "sectors.mount_folder", mfold0, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Mount folder as HD1", "sectors.mount_folder", mfold1, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Mount folder as HD2", "sectors.mount_folder", mfold2, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
-    { "Insert driver disk", "amiga.share_disk", 0, 0, false, 0, 0, false, 0, "machine", 0, 0, true },   // T362: below the settings of F5; `job`: the status line says the drive
+    { "Insert driver disk", "amiga.share_disk", 0, 0, false, 0, 0, false, 0, "machine" },   // T362: below the settings of F5
     { "Map buttons, port 2", "menu.pad_map_port", 0, 0, false, 0, 0, false, 0, "input" },   // T225 D3: a task (shown on the Input tab, T226), not a setting: it opens a dialog
 };
 
@@ -258,13 +259,26 @@ static int op_share_apply(CoreCtx *c, const OpArgs &, OpOut &)      // the row's
     return OPE_OK;
 }
 
-// T362: "Insert driver disk": share-disk/Shared folder.adf of the core's own folder (record 8 of the .cor, tools/share_disk.py) goes into the first empty drive that is switched on; the machine
-// runs on, so a Workbench shows it as any disk put in. A task with `job`: its message is what the status line says.
+// T362: "Insert driver disk": share-disk/Shared folder.adf of the core's own folder, made anew from the packed disk beside it (record 8 of the .cor, tools/share_disk.py), goes into the first empty drive that is switched on; the machine
+// runs on, so a Workbench shows it as any disk put in. A dialog says which drive it is and what comes next (from a task of its own, coredlg.h: a notice waits for OK).
+static char g_disk_text[200];
+static CoreDialogs *g_disk_dlg;
+static void disk_notice(void *) { g_disk_dlg->notice("Shared folder", g_disk_text); }
+static int disk_said(CoreCtx *c, int n, OpOut &o)
+{
+    snprintf(o.msg, o.msglen, "The driver disk is in DF%d", n);
+    snprintf(g_disk_text, sizeof(g_disk_text), "The driver disk is in DF%d. Close the menu, open the disk \"Shared folder\" on the Workbench and double-click Install.", n);
+    if (c->dialogs && c->menu_open) {
+        g_disk_dlg = c->dialogs;
+        g_disk_dlg->spawn(disk_notice, 0);
+    }
+    return OPE_OK;
+}
 static int op_share_disk(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     static const char disk[] = "Shared folder.adf";
     char path[FS_PATH_MAX], dir[FS_PATH_MAX];
-    if (!corefolder_sub(c->cor_path, "share-disk", dir, sizeof(dir)) || (int)(strlen(dir) + 1 + sizeof(disk)) > (int)sizeof(path)) {
+    if (!corefolder_sub(c->cor_path, "share-disk", dir, sizeof(dir)) || strlen(dir) + 1 + sizeof(disk) > sizeof(path)) {
         snprintf(o.msg, o.msglen, "This start has no core folder, and the driver disk lies there");
         return OPE_FAILED;
     }
@@ -274,8 +288,7 @@ static int op_share_disk(CoreCtx *c, const OpArgs &, OpOut &o)
     for (int i = 0; i < drives; i++) {
         const char *in = win_name(c, i);
         if (in && !strncmp(in, disk, sizeof(disk) - 1)) {
-            snprintf(o.msg, o.msglen, "The driver disk is in DF%d. On the Amiga open \"Shared folder\" and double-click Install", i);
-            return OPE_OK;
+            return disk_said(c, i, o);
         }
     }
     while (n < drives && win_name(c, n)) {
@@ -285,10 +298,13 @@ static int op_share_disk(CoreCtx *c, const OpArgs &, OpOut &o)
         snprintf(o.msg, o.msglen, drives == 1 ? "DF0 is in use: eject its disk first" : "DF0 to DF%d are in use: eject one of the disks first", drives - 1);
         return OPE_FAILED;
     }
-    uint64_t size;
-    bool d;
-    if (!c->fs->stat(path, &size, &d)) {
-        snprintf(o.msg, o.msglen, "%s/%s is missing: restart the core, it writes the disk at its start", dir, disk);
+    char packed[FS_PATH_MAX];
+    snprintf(packed, sizeof(packed), "%s/disk.bin", dir);
+    uint64_t size = 0;
+    bool d = false;
+    if (!share_disk_make(c->fs, packed, path) && (!c->fs->stat(path, &size, &d) || size != 901120)) {      // a medium that takes no file can hold the disk already
+        const bool there = c->fs->stat(packed, &size, &d);
+        snprintf(o.msg, o.msglen, there ? "The driver disk cannot be written to %s: is the medium full or read only?" : "%s/disk.bin is missing: restart the core, it writes the file at its start", dir);
         return OPE_FAILED;
     }
 #ifdef WIN_MOUNT_RO                                                  // SDK 0.8.2: what the Amiga writes to it never reaches the file, and it is not in its drive again after a restart
@@ -299,8 +315,7 @@ static int op_share_disk(CoreCtx *c, const OpArgs &, OpOut &o)
     if (rc) {
         return OPE_FAILED;
     }
-    snprintf(o.msg, o.msglen, "The driver disk is in DF%d. On the Amiga open \"Shared folder\" and double-click Install", n);
-    return OPE_OK;
+    return disk_said(c, n, o);
 }
 
 // T364: MiSTer's crop (amiga_crop.cc): the window registers, the screen mode (STAT_SEL 12) and the bits it needs of STATUS

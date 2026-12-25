@@ -31,6 +31,7 @@ area F5 AMIGA
     setting Real-time clock = Off | On (default Off, at next reset)
     setting LED Load Indicator = On | Off (default On, live)
     setting Shared folder = a folder the person selects (none by default, live)
+    task Insert driver disk
   tab 2 Video
     setting Interlace = Off | Weave | Weave + motion fix (default Weave + motion fix, live)
     setting MiSTer crop = Off | On (default On, live)

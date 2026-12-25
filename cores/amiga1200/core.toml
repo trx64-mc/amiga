@@ -13,7 +13,7 @@ features     = "jtag"
 defs         = "INFER_DPRAM ENABLE_TG68K NO_C64VIDEO"
 # every Verilog file of the Amiga, layer2_amiga1200.v too, is read as SystemVerilog (MultiCore read them all with read_verilog -sv)
 sv           = true
-# T362: the driver disk of the shared folder (tools/share_disk.py): the core writes it into its own folder on the stick at its start (record 8), share-disk/Shared folder.adf
+# T362: the driver disk of the shared folder (tools/share_disk.py): the core writes it into its own folder on the stick at its start (record 8), packed, share-disk/disk.bin; "Insert driver disk" makes the ADF of it
 install_stage = "share_disk_stage.py"
 # the files of rtl in the order MultiCore's build read them: Minimig-AGA without the A1200's own forks, the forks (nanomig, minimig, userio), the glue shared
 # with the Amiga 500 (rtl/trx/), the A1200's own sources, then the TG68K VHDL (its package first) and the SD block. Copies of blocks except rtl/trx/,

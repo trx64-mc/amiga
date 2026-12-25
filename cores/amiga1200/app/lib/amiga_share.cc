@@ -684,34 +684,34 @@ private:
 };
 Share *g_share;
 bool g_in_reset;
-int g_mark = -1;                                                     // the folder's number the Amiga sees, -1: the mark was not written
 Share &share_of(CoreCtx *c)
 {
     if (!g_share) {
         g_share = new Share();
-        g_share->bind(c->fs);
     }
+    g_share->bind(c->fs);
     return *g_share;
 }
 }
 
 // What the driver on the Amiga looks at before it asks anything: the name (without it the machine is another one), a version, the folder's number last.
-static void share_mark(CoreCtx *c, const ShareSpec &s, int number)
+static void share_mark(CoreCtx *c, const ShareSpec &s, uint8_t number)
 {
-    static const char name[9] = "TRXSHARE";
-    for (uint32_t i = 0; g_mark < 0 && i < 9; i++) {
-        c->io->wr(s.win + WIN_MARK + i, i < 8 ? (uint8_t)name[i] : 1);
+    static const char mark[] = "TRXSHARE\1";
+    const uint32_t at = s.win + WIN_MARK;
+    if (c->io->rd(at + 9) == number && c->io->rd(at + 8) == 1) {
+        return;
     }
-    c->io->wr(s.win + WIN_MARK + 9, (uint8_t)number);
-    g_mark = number;
+    for (uint32_t i = 0; i < 9; i++) {
+        c->io->wr(at + i, (uint8_t)mark[i]);
+    }
+    c->io->wr(at + 9, number);
 }
 
 bool share_poll(CoreCtx *c, const ShareSpec &s)
 {
     Share &sh = share_of(c);
-    if (g_mark != sh.number()) {
-        share_mark(c, s, sh.number());
-    }
+    share_mark(c, s, sh.number());
     const bool rst = (c->io->rd(s.machine_status) & s.reset_mask) != 0;
     if (rst && !g_in_reset) {
         sh.reset();                                                  // the Amiga was reset: its driver starts again, nothing it had open is
@@ -738,4 +738,40 @@ const uint8_t *share_crop_table(CoreCtx *c, uint32_t *gen)
 void share_reset(CoreCtx *c)
 {
     share_of(c).reset();
+}
+
+bool share_disk_make(CoreFs *fs, const char *packed, const char *adf)
+{
+    enum { DISK = 901120, CHUNK = 32768, BLOCK = 512, REC = 2 + BLOCK };
+    CoreFile *in = fs->open(packed, false);
+    uint8_t head[8], rec[REC];
+    uint8_t *buf = (uint8_t *)malloc(CHUNK);
+    bool ok = in && buf && in->size() >= 10 && in->read(0, head, 8) && !memcmp(head, "TRXDISK1", 8);
+    ok = ok && fs->save(adf, "", 0);
+    CoreFile *out = ok ? fs->open(adf, true) : 0;
+    uint64_t at = 8;
+    int next = -1;                                       // the block `rec` holds; DISK / BLOCK: no more
+    for (uint32_t o = 0; (ok = ok && out) && o < DISK; o += CHUNK) {
+        const uint32_t n = DISK - o < CHUNK ? DISK - o : CHUNK;
+        memset(buf, 0, CHUNK);
+        for (;;) {
+            if (next < 0) {
+                ok = in->read(at, rec, 2);
+                next = ok ? rec[0] << 8 | rec[1] : 0;
+                if (next == 0xFFFF) next = DISK / BLOCK;
+                else ok = ok && next < DISK / BLOCK && (uint32_t)next >= o / BLOCK && in->read(at + 2, rec + 2, BLOCK);
+                at += REC;
+            }
+            if (!ok || (uint32_t)next >= (o + n) / BLOCK) break;
+            memcpy(buf + next * BLOCK - o, rec + 2, BLOCK);
+            next = -1;
+        }
+        ok = ok && out->write(o, buf, n);
+    }
+    ok = ok && out->sync() && next == DISK / BLOCK;
+    if (out) fs->close(out);
+    if (in) fs->close(in);
+    free(buf);
+    if (!ok && out) fs->remove(adf);                     // no half a disk
+    return ok;
 }

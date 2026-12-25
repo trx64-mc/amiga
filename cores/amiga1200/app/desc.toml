@@ -285,7 +285,6 @@ pick_label = "Use this folder"
 label = "Insert driver disk"
 op = "amiga.share_disk"
 group = "machine"
-job = true
 
 [[task]]
 label = "Map buttons, port 2"

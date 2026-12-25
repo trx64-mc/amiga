@@ -4,6 +4,7 @@
 three files Install copies.
 
     tools/share_disk.py disk OUT.adf    the disk, from cores/common/share_disk; needs nothing but Python
+    tools/share_disk.py pack OUT.bin    the same disk without its empty blocks, for the .cor (amiga_share.h, share_disk_make)
     tools/share_disk.py build           the 68000 programs, cores/common/share_disk/bin (needs m68k-linux-gnu-gcc, Debian's gcc-m68k-linux-gnu; M68K names another prefix)
     tools/share_disk.py icon            the C table of the volume's icon in cores/*/app/lib/amiga_share.cc
     tools/share_disk.py check           the programs are the sources': the SHA-256 of the sources always, the bytes where the same compiler is installed; and the disk's structure
@@ -254,6 +255,11 @@ def disk(programs):
     return a.done()
 
 
+def packed(d):
+    blocks = (n for n in range(len(d) // 512) if any(d[n * 512:n * 512 + 512]))
+    return b"TRXDISK1" + b"".join(struct.pack(">H", n) + d[n * 512:n * 512 + 512] for n in blocks) + b"\xff\xff"
+
+
 def built():
     return {n: rd(os.path.join(BIN, n)) for n, _, _ in PROGRAMS}
 
@@ -267,10 +273,10 @@ def main(a):
             print("share_disk: %s %d bytes" % (n, len(d)))
         with open(os.path.join(BIN, "SOURCE"), "w") as f:
             f.write(stamp(compiler()))
-    elif len(a) == 2 and a[0] == "disk":
+    elif len(a) == 2 and a[0] in ("disk", "pack"):
         os.makedirs(os.path.dirname(os.path.abspath(a[1])), exist_ok=True)
         with open(a[1], "wb") as f:
-            f.write(disk(built()))
+            f.write(disk(built()) if a[0] == "disk" else packed(disk(built())))
     elif a == ["icon"]:
         sys.stdout.write(icon_table())
     elif a == ["check"]:
@@ -290,7 +296,7 @@ def main(a):
                     die("disk_info in cores/%s/app/lib/amiga_share.cc is not what `share_disk.py icon` prints" % core)
         print("share_disk: PASS (%s, disk sha256 %s)" % ("compiled again and compared" if same else "the sources' SHA-256", hashlib.sha256(d).hexdigest()[:16]))
     else:
-        die("usage: tools/share_disk.py disk OUT.adf | build | icon | check")
+        die("usage: tools/share_disk.py disk OUT.adf | pack OUT.bin | build | icon | check")
 
 
 main(sys.argv[1:])

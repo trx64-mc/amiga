@@ -290,9 +290,34 @@ static void test_all()
     printf("the bell rang %d times\n", d.bells);
 }
 
-int main()
+static Bytes host_file(const char *p)
+{
+    Bytes b;
+    if (FILE *f = fopen(p, "rb")) { for (int c; (c = fgetc(f)) != EOF;) b.push_back((uint8_t)c); fclose(f); }
+    return b;
+}
+// the driver disk: what the .cor carries becomes the ADF, byte for byte; a file that is none, one that breaks off and a medium that refuses leave no half a disk
+static void test_disk(const char *adf, const char *packed)
+{
+    FakeFs fs;
+    const Bytes want = host_file(adf), p = host_file(packed);
+    CHECK(want.size() == 901120 && p.size() > 1000 && p.size() < 200000);
+    fs.files["/usb0/share/disk.bin"] = p;
+    CHECK(share_disk_make(&fs, "/usb0/share/disk.bin", "/usb0/share/d.adf") && fs.files["/usb0/share/d.adf"] == want && fs.opens == fs.closes);
+    CHECK(share_disk_make(&fs, "/usb0/share/disk.bin", "/usb0/share/d.adf") && fs.files["/usb0/share/d.adf"] == want);
+    CHECK(!share_disk_make(&fs, "/usb0/share/none.bin", "/usb0/share/e.adf") && !fs.files.count("/usb0/share/e.adf"));
+    fs.files["/usb0/share/cut.bin"] = Bytes(p.begin(), p.end() - 600);
+    CHECK(!share_disk_make(&fs, "/usb0/share/cut.bin", "/usb0/share/e.adf") && !fs.files.count("/usb0/share/e.adf"));
+    fs.files["/usb0/share/bad.bin"] = Bytes(1000, 7);
+    CHECK(!share_disk_make(&fs, "/usb0/share/bad.bin", "/usb0/share/e.adf") && fs.opens == fs.closes);
+    fs.ro = true;
+    CHECK(!share_disk_make(&fs, "/usb0/share/disk.bin", "/usb0/share/d.adf") && fs.files["/usb0/share/d.adf"] == want);
+}
+
+int main(int argc, char **argv)
 {
     test_all();
+    if (argc == 3) test_disk(argv[1], argv[2]);
     if (g_fail) { printf("FAIL test_share: %d of %d\n", g_fail, g_n); return 1; }
     printf("PASS test_share (%d checks)\n", g_n);
     return 0;
