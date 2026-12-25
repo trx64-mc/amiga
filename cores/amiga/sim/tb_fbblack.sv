@@ -14,6 +14,8 @@ module tb_fbblack;
     reg sys_clk = 1'b0, ui_clk = 1'b0;
     always #5 sys_clk = ~sys_clk;
     always #3 ui_clk = ~ui_clk;
+    reg slow = 1'b0; reg [3:0] sc = 4'd0; always @(posedge ui_clk) sc <= sc == 4'd12 ? 4'd0 : sc + 4'd1;
+    wire slow_ok = ~slow | (sc < 4'd3);
     reg hblank = 1'b1, vblank = 1'b1, lace = 1'b0, field1 = 1'b0;
     reg [3:0] r = 4'd0, g = 4'd0, b = 4'd0;
     reg [1:0] wb_idx = 2'd0;
@@ -35,8 +37,6 @@ module tb_fbblack;
 `endif
         .enable(1'b1), .quiet(quiet), .wb_idx(wb_idx), .frame_start_tgl(fstart), .frame_done_tgl(fdone), .field_tgl(ftgl), .frames(), .overruns(overruns),
         .dbl(1'b0), .dbl_x(10'd0), .dbl_y(10'd0), .dbl_top(10'd0), .weave(1'b1), .mfix(1'b1), .a_mask(), .ui_clk(ui_clk), .ui_rst(1'b0), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_valid & slow_ok));
-    reg slow = 1'b0; reg [3:0] sc = 4'd0; always @(posedge ui_clk) sc <= sc == 4'd12 ? 4'd0 : sc + 4'd1;
-    wire slow_ok = ~slow | (sc < 4'd3);
     // the buffers
     reg [127:0] mem [0:3*540*WPR-1];
     integer i;
@@ -156,6 +156,7 @@ module tb_fbblack;
         wb_idx = 2'd0; field(1'b0, 1'b0, 270); settle; wb_idx = 2'd1; field(1'b0, 1'b0, 270); settle; wb_idx = 2'd2; field(1'b0, 1'b0, 270); settle;
         slow = 1'b1;
         for (bn = 0; bn < 6; bn = bn + 1) begin wb_idx = bn % 3; field(1'b0, 1'b0, 231); end
+        repeat (31000) @(posedge sys_clk);                   // the done of the frame before, inside its blanking
         d0 = fds; ov0 = overruns;
         for (bn = 0; bn < 9; bn = bn + 1) begin wb_idx = bn % 3; field(1'b0, 1'b0, 231); end
         slow = 1'b0; settle;
