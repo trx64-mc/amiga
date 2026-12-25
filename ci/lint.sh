@@ -58,6 +58,8 @@ PY
     python3 -I tests/tools/test_release_dirs.py || bad "tests/tools/test_release_dirs.py"
     step "the registration at the registry (fake GitHub)"
     python3 -I tests/tools/test_registry_register.py || bad "tests/tools/test_registry_register.py"
+    step "the files the two cores share are the same in both"
+    python3 -I tests/tools/test_same_files.py || bad "tests/tools/test_same_files.py"
     step "syntax"
     while IFS= read -r f; do python3 -m py_compile "$f" 2>&1 || bad "$f"; done < <(git ls-files '*.py')
     while IFS= read -r f; do bash -n "$f" || bad "$f"; done < <(git ls-files '*.sh')

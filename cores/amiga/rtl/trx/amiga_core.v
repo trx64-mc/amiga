@@ -97,7 +97,7 @@ module amiga_core #(
     wire [3:0] r_adf_present, r_adf_tgl; wire [2:0] r_hdf_present, r_hdf_tgl;
     wire [31:0] r_hdf0, r_hdf1, r_hdf2;
     wire [7:0] r_mdx, r_mdy; wire [2:0] r_mbtn; wire r_mtgl, r_mbdone, r_ovfclr;
-    wire [1:0] r_wb;
+    wire [2:0] r_free; wire [34:0] r_fbwin; wire r_wintgl; wire [1:0] fs_buf, fd_buf; wire [25:0] vkey;
     wire dlog_empty; wire [9:0] dlog_head; wire dlog_pop;
     wire fs_tgl, fd_tgl, fld_tgl; wire [15:0] fb_frames, fb_over;
     wire [7:0] status;
@@ -119,20 +119,21 @@ module amiga_core #(
         .hdf_present(r_hdf_present), .hdf_mount_tgl(r_hdf_tgl), .hdf_size0(r_hdf0), .hdf_size1(r_hdf1), .hdf_size2(r_hdf2),
         .mouse_dx(r_mdx), .mouse_dy(r_mdy), .mouse_btn(r_mbtn), .mouse_tgl(r_mtgl), .rk_data(r_rkd), .rk_tgl(r_rkt), .rk_room(rk_room), .pad_word(r_padw), .pad_mode(r_padm), .mb_done_tgl(r_mbdone), .mb_done_tag(r_mbtag),
         .dlog_ovf_clr_tgl(r_ovfclr),
-        .status(status), .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .frames(fb_frames), .overruns(fb_over),
+        .status(status), .frame_start_tgl(fs_tgl), .frame_start_buf(fs_buf), .frame_done_tgl(fd_tgl), .frame_done_buf(fd_buf), .frames(fb_frames), .overruns(fb_over),
         .stat_sel(r_statsel), .stat_val(stat_val), .cfg_tgl(r_cfgtgl),
         .mb_req_tgl(mb_tgl), .mb_req_we(mb_we), .mb_req_drv(mb_drv), .mb_req_lba(mb_lba), .mb_req_tag(mb_tag),
-        .dlog_empty(dlog_empty), .dlog_head(dlog_head), .dlog_ovf(dlog_ovf), .dlog_pop(dlog_pop), .wb_idx(r_wb), .diw(diw));
+        .dlog_empty(dlog_empty), .dlog_head(dlog_head), .dlog_ovf(dlog_ovf), .dlog_pop(dlog_pop), .fb_free(r_free), .fbwin(r_fbwin), .fbwin_tgl(r_wintgl), .diw(diw));
 
     // configuration into sys_clk: one copy of everything at the commit toggle (cfg_tgl), taken after the toggle has crossed;
     // the values were written before the toggle, so they are stable (no wide ASYNC_REG vectors: those pack into slices)
     (* ASYNC_REG = "TRUE" *) reg [2:0] cfg_s = 3'b000;
-    (* ASYNC_REG = "TRUE" *) reg [1:0] wb_a = 0, wb_b = 0;
+    (* ASYNC_REG = "TRUE" *) reg [2:0] free_a = 0, free_b = 0, win_s = 0;
     (* ASYNC_REG = "TRUE" *) reg [2:0] mbd_s = 0, ovf_s = 0;
     reg [7:0] ctrl_b = 8'h01, mem_b = MEM_INIT[7:0], fast_b = 0, cpu_b = 0, chs_b = CHS_INIT[7:0], flp_b = 0, ide_b = 0;
     reg [3:0] adfp_b = 0, adft_b = 0;
     reg [2:0] hdfp_b = 0, hdft_b = 0;
     reg [31:0] h0_b = 0, h1_b = 0, h2_b = 0;
+    reg [34:0] win_b = {1'b0, 10'd270, 7'd90, 8'd10, 9'd36};   // the crop window, as amiga_regs has it at power-up
     always @(posedge sys_clk) begin
         cfg_s <= {cfg_s[1:0], r_cfgtgl};
         if (cfg_s[2] ^ cfg_s[1]) begin
@@ -140,7 +141,9 @@ module amiga_core #(
             ide_b <= r_ide; adfp_b <= r_adf_present; adft_b <= r_adf_tgl; hdfp_b <= r_hdf_present; hdft_b <= r_hdf_tgl;
             h0_b <= r_hdf0; h1_b <= r_hdf1; h2_b <= r_hdf2;
         end
-        wb_a <= r_wb; wb_b <= wb_a;
+        free_a <= r_free; free_b <= free_a;
+        win_s <= {win_s[1:0], r_wintgl};
+        if (win_s[2] ^ win_s[1]) win_b <= r_fbwin;
         mbd_s <= {mbd_s[1:0], r_mbdone}; ovf_s <= {ovf_s[1:0], r_ovfclr};
     end
     // the counters of the memory, one of them chosen by the application (its select is quasi static)
@@ -167,6 +170,7 @@ module amiga_core #(
         4'd9: sv_r <= av_c;
         4'd10: sv_r <= av_c;
         4'd11: sv_r <= s_debt;
+        4'd12: sv_r <= {6'd0, vkey};
         default: sv_r <= s_gap;
         endcase
     end
@@ -273,10 +277,12 @@ module amiga_core #(
 
     amiga_dbl dblm (.clk(sys_clk), .ce28(ce28), .vblank(vbl_o), .varbeam(beam[40]), .htotal(beam[39:31]), .vtotal(beam[30:20]), .hbstop(beam[19:11]), .vbstop(beam[10:0]),
         .diw(diw), .dbl(dbl), .dbl_x(dbl_x), .dbl_y(dbl_y), .dbl_top(dbl_top));
-    amiga_fb #(.FB_BASE_W(BASE + 27'h0E80000 - 27'h0800000 + 27'h0000000), .BUF_STRIDE_W(27'h80000)) fb (
-        .sys_clk(sys_clk), .sys_rst(sys_rst | hold), .ce28(ce28), .r(vr), .g(vg), .b(vb), .spr(spr_w),
-        .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .dbl(dbl), .dbl_x(dbl_x), .dbl_y(dbl_y), .dbl_top(dbl_top), .weave(lace_s[2]), .mfix(lace_s[3]), .enable(~video_off), .quiet(q_fb), .wb_idx(wb_b),
-        .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
+    amiga_vmode vmode (.clk(sys_clk), .ce28(ce28), .hs(hs), .vs(vs), .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .res(hires_o), .key(vkey));
+    amiga_fb #(.FB_BASE_W(BASE + 27'h0680000), .BUF_LOG2(19)) fb (
+        .sys_clk(sys_clk), .sys_rst(sys_rst | hold), .ce28(ce28), .r({vr, vr}), .g({vg, vg}), .b({vb, vb}), .spr(spr_w),
+        .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .weave(lace_s[2]), .mfix(lace_s[3]), .dbl(dbl), .dbl_x(dbl_x), .dbl_y(dbl_y), .dbl_top(dbl_top),
+        .win(win_b), .enable(~video_off), .quiet(q_fb), .free(free_b), .frame_start_tgl(fs_tgl), .start_buf(fs_buf), .frame_done_tgl(fd_tgl), .done_buf(fd_buf),
+        .field_tgl(fld_tgl), .frames(fb_frames), .losses(fb_over),
         .ui_clk(ui_clk), .ui_rst(ui_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_mask(a_mask), .a_ready(a_ready));
 
     // dirty log of floppy sector writes to the application

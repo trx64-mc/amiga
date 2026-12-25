@@ -76,3 +76,38 @@ module amiga_rate (
         else if (hs && !hs_d && n != 10'h3FF) n <= n + 10'd1;
     end
 endmodule
+
+// The screen mode as MiSTer's Minimig core reports it (UIO_GET_VMODE, Minimig.sv scr_*), the key of a record of Minimig_vadjust.dat (T364):
+// [11:0] the ticks of a line between two horizontal blankings, [23:12] the lines between two vertical blankings (interlace: of both fields), [25:24] {superhires, hires}.
+module amiga_vmode (
+    input  wire        clk,
+    input  wire        ce28,
+    input  wire        hs,                            // low = active, as Agnus gives them
+    input  wire        vs,
+    input  wire        hblank,
+    input  wire        vblank,
+    input  wire        lace,
+    input  wire        field1,
+    input  wire [1:0]  res,
+    output reg  [25:0] key = 26'd0                    // changes where a frame starts
+);
+    reg         hb_d = 1'b1, vb_d = 1'b1, hs_d = 1'b1;
+    reg  [10:0] hn = 11'd0, hl = 11'd0;
+    reg  [10:0] vn = 11'd0, v1 = 11'd0;
+    reg  [11:0] vl = 12'd0;
+    wire        vb = vblank | ~vs;
+    wire        ln = hs_d & ~hs;                      // a line begins with its sync
+    always @(posedge clk) if (ce28) begin
+        hb_d <= hblank; vb_d <= vb; hs_d <= hs;
+        hn <= hblank ? 11'd0 : hn + 11'd1;
+        if (hblank & ~hb_d) hl <= hn;
+        if (vb_d & ~vb) begin
+            vn <= {10'd0, ln};
+            key <= {res, vl, 1'b0, hl};
+        end else if (ln) vn <= vn + 11'd1;
+        if (vb & ~vb_d) begin
+            if (lace & field1) v1 <= vn;
+            else begin vl <= {1'b0, vn} + {1'b0, v1}; v1 <= 11'd0; end
+        end
+    end
+endmodule

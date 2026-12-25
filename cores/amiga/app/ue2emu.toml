@@ -5,7 +5,7 @@ id = "AMIG"                  # amiga_regs.v:294, the gateware's one ID word, sha
 board = "multicore"          # the ICAP loader answers 0x7A: the multicore profile, "Return to host menu"
 
 [ro]
-0x00C = 0x36                 # FEATURES (amiga_regs.v:297): b1 audio KPIs, b2 catch-up KPI, b4 RAWKEY, b5 PAD2; b0 HDF_SECT and b3 FBWIN are 0 (the A500)
+0x00C = 0x76                 # FEATURES (amiga_regs.v:297): b1 audio KPIs, b2 catch-up KPI, b4 RAWKEY, b5 PAD2, b6 CROP; b0 HDF_SECT and b3 FBWIN are 0 (the A500)
 
 [regs]
 0x0A0 = 0x01                 # CTRL (amiga_regs.v:62, reset 0x01): b0 HOLD, the machine in reset after power-up

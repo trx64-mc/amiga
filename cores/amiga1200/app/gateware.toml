@@ -75,6 +75,10 @@ size = 0x10
     name = "pad2"
     shift = 5
     bits = 1
+    [[block.property.field]]
+    name = "crop"
+    shift = 6
+    bits = 1
 
 # 010 IRQ_EN, 014 IRQ_CAUSE (write 1 clears)
 [[block]]
@@ -230,9 +234,14 @@ size = 0x07
   width = 8
   dir = "r"
   [[block.property]]
-  name = "fb_overruns"
+  name = "fb_lost"
   offset = 0x04
-  width = 16
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "fb_dropped"
+  offset = 0x05
+  width = 8
   dir = "r"
   [[block.property]]
   name = "lace_cfg"
@@ -270,7 +279,7 @@ size = 0x08
   width = 32
   dir = "r"
 
-# 0C0-0C7 the decoded display window (read), 0D0-0D7 the picture's crop window (write): the A1200 gateware only (FEATURES b3)
+# 0C0-0C7 the decoded display window (read)
 [[block]]
 name = "diw"
 module = "amiga_regs"
@@ -288,6 +297,7 @@ size = 0x08
   width = 32
   dir = "r"
 
+# 0D0-0D7 the picture's crop window (write, FEATURES b6, docs/crop.md): the write of 0D7, the high byte of lines, hands all of it over; the frame writer takes it at the start of a frame
 [[block]]
 name = "crop"
 module = "amiga_regs"
@@ -304,6 +314,15 @@ size = 0x08
   offset = 0x02
   width = 8
   dir = "w"
+  [[block.property]]
+  name = "crop_mode"
+  offset = 0x03
+  width = 8
+  dir = "w"
+    [[block.property.field]]
+    name = "doubled"
+    shift = 0
+    bits = 1
   [[block.property]]
   name = "cols"
   offset = 0x04

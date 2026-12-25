@@ -4,7 +4,7 @@
 // Page 0 (cw_addr[16] = 0, cw_addr[15:12] = 0), byte registers:
 //   000-003 ID "AMIG"            004 CAPS 0xC0 (page 6 = the host's pixel layer, RGB565)   005 CAPS2 0x02 (BUILD)
 //   006 CORE_VER 0x01            008-00B BUILD (USR_ACCESS)
-//   00C FEATURES (R) b2 the catch-up KPI is in STAT_SEL 11. b1 the audio KPIs are in STAT_SEL 8..10. b0 the HDF size registers are in 512-byte sectors, not bytes (HDF_SECT; T102 D1). 0 = bytes (the Amiga core)
+//   00C FEATURES (R) b6 the crop window 0D0 and STAT_SEL 12. b2 the catch-up KPI is in STAT_SEL 11. b1 the audio KPIs are in STAT_SEL 8..10. b0 the HDF size registers are in 512-byte sectors, not bytes (HDF_SECT; T102 D1). 0 = bytes (the Amiga core)
 //   010 IRQ_EN   014 IRQ_CAUSE (write 1 clears)   b0 a frame is complete (FB_LATEST new), b1 a floppy write is in the log,
 //                                b2 an HDF request is posted, b6 output frame start (host), b7 page flip done (host)
 //   020-027 DDR_CAL (the host's DDR2 calibration)
@@ -20,9 +20,10 @@
 //   0A8 STATUS (R) b0 hold b1 running b2 power LED b3 floppy LED b4 hard disk LED b5 CPU reset out
 //                         b6 PAUSED (Freeze: the machine is held, every DDR2 access it began is done)   b7 a doubled mode (T344, amiga_dbl.v)
 //   0AA-0AB FRAMES (R, 16 bit)   0AC FB_LATEST (R) b7 valid, b1:0 buffer   0AD FB_SHOWN (R)   0AE FB_WRITING (R)
-//   0AF FRAME_SEQ (R, 8 bit)      0B0-0B1 FB_OVERRUNS (R)   0B2 LACE_CFG (T270 D12: b0 weave, b1 motion fix; written at once, no commit; reset 3)
+//   0AF FRAME_SEQ (R, 8 bit)      0B0 FB_LOST (R, lines that found the queue full)   0B1 FB_DROPPED (R, frames without a buffer; both wrap)   0B2 LACE_CFG (T270 D12: b0 weave, b1 motion fix; written at once, no commit; reset 3)
 //   0B8 STAT_SEL (RW, 0 reads, 1 misses, 2 writes, 3 prefetches, 4 stall clocks, 5 stall info, 6 longest wait, 7 longest tick gap,
 //               8 audio {over[15:0], under[15:0]}, 9 audio fill {5'd0, max[10:0], 5'd0, min[10:0]} while playing since HOLD, 10 audio fill now, 11 catch-up {lost ticks[15:0], 4'd0, deepest debt[11:0]};
+//               12 the screen mode as MiSTer reports it, the key of a Minimig_vadjust record {6'd0, res[1:0], lines[11:0], ticks[11:0]} (amiga_vmode);
 //               the FIFO target is 480 pairs = 10 ms)   0BC-0BF STAT_VAL (R, 32 bit, the selected counter)
 //   (the counters used to be five 32-bit registers of their own: the read mux of that made the router fail, run 393)
 //   Any write to CTRL, MEM_CFG..IDE_CFG or a MOUNT register also copies all configuration into the core (one commit toggle).
@@ -35,6 +36,9 @@
 //   1C4 RAWKEY (W: {release, raw code} of one Amiga key event, queued in amiga_input; R b0 = room for 8 more events -- write only while it is 1)  (T141, FEATURES b4)
 //   1F0 DLOG_STATUS (R) b0 not empty b1 overflow (write clears b1)   1F1 DLOG_TRACK (R)   1F2 DLOG_DRIVE (R)
 //   1F3 DLOG_POP (W)
+//   0D0-0D7 the crop window, both cores (FEATURES b6; docs/crop.md): 0D0-0D1 SKIP_X (W, 9 bit, pixels after hblank)  0D2 SKIP_Y (W, 8 bit, lines after vblank)  0D3 CROP_MODE (W, b0: also in a
+//         doubled mode, where a pixel is one tick and LINES are rows)  0D4 COLS (W, 7 bit, units of 8 pixels, <= 90)  0D6-0D7 LINES (W, 10 bit, <= 270, in a doubled mode <= 540).
+//         The write of 0D7 hands all of them over; the frame writer takes them at the start of a frame. The window lies at the top left of the 720 x 540 buffer. Power-up: 36, 10, 0, 90, 270
 // Page 6 (0x6000-0x6FFF): forwarded to the host's pixel layer (PX_*), PX_BACK (088-08B) is snooped to know which
 // buffer the application has chosen to show.
 // Everything else reads 0 and is acknowledged.
@@ -99,8 +103,10 @@ module amiga_regs #(
     output reg         cfg_tgl = 1'b0,                // a write that the core has to copy the configuration for
     // from the core (sys_clk values; synchronised here)
     input  wire [7:0]  status,
-    input  wire        frame_start_tgl,
-    input  wire        frame_done_tgl,
+    input  wire        frame_start_tgl,              // the writer took the buffer frame_start_buf; the number is stable since before the toggle, as frame_done_buf
+    input  wire [1:0]  frame_start_buf,
+    input  wire        frame_done_tgl,               // the buffer frame_done_buf is complete
+    input  wire [1:0]  frame_done_buf,
     input  wire [15:0] frames,
     input  wire [15:0] overruns,
     output reg  [3:0]  stat_sel = 4'd0,
@@ -114,8 +120,10 @@ module amiga_regs #(
     input  wire [9:0]  dlog_head,                    // {drive[1:0], track[7:0]}
     input  wire        dlog_ovf,
     input  wire [39:0] diw,                          // T346: {vdiwstop[10:0], vdiwstrt[10:0], hdiwstop[8:0], hdiwstrt[8:0]} (sys_clk, live)
+    output wire [34:0] fbwin,                        // the crop window {mode, lines[9:0], cols[6:0], skip_y[7:0], skip_x[8:0]}, stable from its toggle on
+    output reg         fbwin_tgl = 1'b0,
     output reg         dlog_pop = 1'b0,
-    output reg  [1:0]  wb_idx = 2'd0               // the buffer for the next frame (registered, quasi static)
+    output reg  [2:0]  fb_free = 3'd0              // the buffers a frame may be written to; a bit falls only for the buffer the writer takes
 );
     // >>> generated from cores/amiga/app/gateware.toml (T264 S2): do not edit, `tools/toml_a_gen.py gen` rewrites it
     localparam [11:0] R_IDENT_ID = 12'h000;
@@ -142,12 +150,18 @@ module amiga_regs #(
     localparam [11:0] R_AM_VIDEO_FB_SHOWN = 12'h0AD;
     localparam [11:0] R_AM_VIDEO_FB_WRITING = 12'h0AE;
     localparam [11:0] R_AM_VIDEO_FRAME_SEQ = 12'h0AF;
-    localparam [11:0] R_AM_VIDEO_FB_OVERRUNS = 12'h0B0;
+    localparam [11:0] R_AM_VIDEO_FB_LOST = 12'h0B0;
+    localparam [11:0] R_AM_VIDEO_FB_DROPPED = 12'h0B1;
     localparam [11:0] R_AM_VIDEO_LACE_CFG = 12'h0B2;
     localparam [11:0] R_AM_STAT_STAT_SEL = 12'h0B8;
     localparam [11:0] R_AM_STAT_STAT_VAL = 12'h0BC;
     localparam [11:0] R_AM_DIW_DIW_H = 12'h0C0;
     localparam [11:0] R_AM_DIW_DIW_V = 12'h0C4;
+    localparam [11:0] R_AM_CROP_SKIP_X = 12'h0D0;
+    localparam [11:0] R_AM_CROP_SKIP_Y = 12'h0D2;
+    localparam [11:0] R_AM_CROP_CROP_MODE = 12'h0D3;
+    localparam [11:0] R_AM_CROP_COLS = 12'h0D4;
+    localparam [11:0] R_AM_CROP_LINES = 12'h0D6;
     localparam [11:0] R_AM_RTC_RTC_EN = 12'h0E0;
     localparam [11:0] R_AM_RTC_RTC_VAL = 12'h0E1;
     localparam [11:0] R_AM_RTC_RTC_IDX = 12'h0E2;
@@ -173,7 +187,7 @@ module amiga_regs #(
     wire [3:0]  page = addr[15:12];
     wire [11:0] off  = addr[11:0];
     wire p0 = ~win & (page == 4'd0);
-    assign px_we = we & ~win & (page == 4'd6);
+    wire px_sel = we & ~win & (page == 4'd6);
     assign px_re = re & ~win & (page == 4'd6);
     // T362: pages 2-3 are the 8 KB window, 1E0-1E3 the bell, its acknowledgement and the reply (amiga_share.v); sh_a[13] = 1 for the window
     wire sh_sel = ~win & (page[3:1] == 3'd1 || (page == 4'd0 && off[11:2] == 10'h078));
@@ -214,32 +228,35 @@ module amiga_regs #(
         if (mb_ev) begin l_q <= mb_req_lba; wr_q <= mb_req_we; dr_q <= mb_req_drv; tg_q <= mb_req_tag; end   // stable since before the toggle
     end
 
-    // ---- frame buffers
+    // ---- frame buffers. A buffer has one of the names shown, committed (the application's last PX_BACK, shown from the next flip), latest (complete and newest) and busy (the writer has it),
+    // or none: then it is free. With three buffers one gets free at the latest at the next flip, which makes shown and committed one buffer.
     reg [1:0] shown = 2'd0, committed = 2'd0, latest = 2'd0, writing = 2'd0;
     reg       latest_valid = 1'b0;
-    reg       wr_open = 1'b0;                  // the writer has a frame open (start event seen, done event not yet) in buffer `writing`
+    reg [3:0] busy = 4'd0;
     reg [7:0] seq = 8'd0;
+    integer   k;
+    always @(posedge clk)
+        for (k = 0; k < 3; k = k + 1)
+            fb_free[k] <= (k < FB_BUFS) && !busy[k] && shown != k[1:0] && committed != k[1:0] && !(latest_valid && latest == k[1:0]);
+    // the pixel layer's buffer registers, seen on their way: the application may show the newest buffer or one that is shown already. Any other one it read a frame too late: PX_BACK does
+    // not reach the layer then (the newer frame has raised FRAME_SEQ), so the layer never goes to a buffer that is written.
     reg [23:0] pxb_stg = 24'd0;
-    // the buffer for the frame that starts next, from the state of this moment (latest = the frame that just ended):
-    // not the one on screen, not the one the application committed, if possible not the latest
-    function [1:0] pick(input [1:0] sh, input [1:0] co, input [1:0] la);
-        integer i;
-        reg done;
-        begin
-            pick = 2'd0; done = 1'b0;
-            for (i = 0; i < FB_BUFS; i = i + 1)
-                if (!done && i != sh && i != co && i != la) begin pick = i[1:0]; done = 1'b1; end
-            for (i = 0; i < FB_BUFS; i = i + 1)
-                if (!done && i != sh && i != co) begin pick = i[1:0]; done = 1'b1; end
-        end
-    endfunction
-    wire [1:0] wb_n = pick(shown, committed, latest);
-    always @(posedge clk) wb_idx <= wb_n;
     wire [31:0] px_val = {wdata, pxb_stg};
     wire [31:0] px_rel = px_val - FB_BYTE0;
-    wire        px_back_commit = px_we & (off[11:0] == 12'h08B);
+    wire [1:0]  px_buf = px_rel[FB_SHIFT +: 2];
+    wire        px_ours = px_val >= FB_BYTE0 && px_rel[31:FB_SHIFT + 2] == 0 && px_buf < FB_BUFS;
+    wire        px_good = px_ours && ((latest_valid && px_buf == latest) || px_buf == shown || px_buf == committed);
+    wire        px_back = px_sel && off == 12'h08B, px_front = px_sel && off == 12'h087;
+    wire        px_deny = off == 12'h08B && px_ours && !px_good;
+    assign px_we = px_sel & ~px_deny;
 
     // ---- registers
+    reg [8:0] w_skx = 9'd36;
+    reg [7:0] w_sky = 8'd10;
+    reg       w_mode = 1'b0;
+    reg [6:0] w_cols = 7'd90;
+    reg [9:0] w_lines = 10'd270;
+    assign fbwin = {w_mode, w_lines, w_cols, w_sky, w_skx};
     reg [7:0] irq_en = 8'd0, cause = 8'd0;
     reg [7:0] q = 8'd0;
     reg [31:0] wq = 32'd0;
@@ -261,14 +278,17 @@ module amiga_regs #(
         dne_d <= de_s[1];
         cause <= cause | {ev_flip, ev_vsync, 3'b000, mb_ev, (dne_d & ~de_s[1]), fd_ev};
         // frame buffers
-        if (fs_ev) writing <= wb_n;
-        if (fs_ev) begin wr_open <= 1'b1; if (wb_n == latest) latest_valid <= 1'b0; end   // the writer takes the newest buffer when shown and committed are the other two: it is no frame to show now
-        if (fd_ev) begin latest <= writing; latest_valid <= 1'b1; seq <= seq + 8'd1; wr_open <= 1'b0; end
+        if (fd_ev) begin latest <= frame_done_buf; latest_valid <= 1'b1; busy[frame_done_buf] <= 1'b0; seq <= seq + 8'd1; end
+        if (fs_ev) begin writing <= frame_start_buf; busy[frame_start_buf] <= 1'b1; end
         if (ev_flip) shown <= committed;
-        if (px_we && off == 12'h088) pxb_stg[7:0] <= wdata;
-        if (px_we && off == 12'h089) pxb_stg[15:8] <= wdata;
-        if (px_we && off == 12'h08A) pxb_stg[23:16] <= wdata;
-        if (px_back_commit && px_rel[31:FB_SHIFT + 2] == 0 && px_val >= FB_BYTE0 && !(wr_open && px_rel[FB_SHIFT +: 2] == writing)) committed <= px_rel[FB_SHIFT +: 2];   // never commit the buffer the writer has open (T259 D30 fix)
+        if (px_sel) case (off[1:0])
+            2'd0: pxb_stg[7:0] <= wdata;
+            2'd1: pxb_stg[15:8] <= wdata;
+            2'd2: pxb_stg[23:16] <= wdata;
+            default: ;
+        endcase
+        if (px_back && px_good) committed <= px_buf;
+        if (px_front && px_good) begin shown <= px_buf; committed <= px_buf; end   // the layer takes it without a flip
 
         if (we && p0) begin
             case (off)
@@ -299,6 +319,13 @@ module amiga_regs #(
             R_AM_HDF_SIZE + 12'd10: hdf_size1[23:16] <= wdata; R_AM_HDF_SIZE + 12'd11: hdf_size1[31:24] <= wdata;
             R_AM_HDF_SIZE + 12'd16: hdf_size2[7:0] <= wdata;   R_AM_HDF_SIZE + 12'd17: hdf_size2[15:8] <= wdata;
             R_AM_HDF_SIZE + 12'd18: hdf_size2[23:16] <= wdata; R_AM_HDF_SIZE + 12'd19: hdf_size2[31:24] <= wdata;
+            R_AM_CROP_SKIP_X: w_skx[7:0] <= wdata;
+            R_AM_CROP_SKIP_X + 12'd1: w_skx[8] <= wdata[0];
+            R_AM_CROP_SKIP_Y: w_sky <= wdata;
+            R_AM_CROP_CROP_MODE: w_mode <= wdata[0];
+            R_AM_CROP_COLS: w_cols <= wdata[6:0];
+            R_AM_CROP_LINES: w_lines[7:0] <= wdata;
+            R_AM_CROP_LINES + 12'd1: begin w_lines[9:8] <= wdata[1:0]; fbwin_tgl <= ~fbwin_tgl; end
             R_AM_MBOX_DONE: if (mb_pend && wdata[7:4] == tg_q) begin mb_done_tag <= wdata[7:4]; mb_done_tgl <= ~mb_done_tgl; end
             R_AM_MOUSE_DX: mouse_dx <= wdata;
             R_AM_MOUSE_DY: begin mouse_dy <= wdata; mouse_tgl <= ~mouse_tgl; end
@@ -325,7 +352,7 @@ module amiga_regs #(
             R_IDENT_ID >> 2: wq <= {"G", "I", "M", "A"};
             R_IDENT_CAPS >> 2: wq <= {8'h00, 8'h01, 8'h02, 8'hC0};
             R_IDENT_BUILD >> 2: wq <= build;
-            R_AM_FEAT_FEATURES >> 2: wq <= {26'd0, 1'b1, 1'b1, 1'b0, 1'b1, 1'b1, HDF_SECT != 0};   // b5: PAD2 (1D0, T225), b4: RAWKEY (1C4)
+            R_AM_FEAT_FEATURES >> 2: wq <= {25'd0, 1'b1, 1'b1, 1'b1, 1'b0, 1'b1, 1'b1, HDF_SECT != 0};   // b6: the crop window (0D0, T364), b5: PAD2 (1D0, T225), b4: RAWKEY (1C4)
             R_AM_IRQ_IRQ_EN >> 2: wq <= {24'd0, irq_en};
             R_AM_IRQ_IRQ_CAUSE >> 2: wq <= {24'd0, cause};
             R_AM_DDR_CAL_DDR_CAL0 >> 2: wq <= ddr_cal[31:0];
@@ -334,7 +361,7 @@ module amiga_regs #(
             R_AM_MACHINE_CHIPSET_CFG >> 2: wq <= {joy_cfg, ide_cfg, floppy_cfg, chipset_cfg};
             R_AM_MACHINE_STATUS >> 2: wq <= {fr_q[15:8], fr_q[7:0], 8'h00, st_q};
             R_AM_VIDEO_FB_LATEST >> 2: wq <= {seq, 6'd0, writing, 6'd0, shown, latest_valid, 5'd0, latest};
-            R_AM_VIDEO_FB_OVERRUNS >> 2: wq <= {8'd0, lace_cfg, ov_q[15:8], ov_q[7:0]};
+            R_AM_VIDEO_FB_LOST >> 2: wq <= {8'd0, lace_cfg, ov_q[15:8], ov_q[7:0]};
             R_AM_STAT_STAT_SEL >> 2: wq <= {28'd0, stat_sel};
             R_AM_DIW_DIW_H >> 2: wq <= {7'd0, d_q[17:9], 7'd0, d_q[8:0]};
             R_AM_DIW_DIW_V >> 2: wq <= {5'd0, d_q[39:29], 5'd0, d_q[28:18]};

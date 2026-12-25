@@ -1,5 +1,5 @@
 # TOML A of the Amiga 500 core (T239.5 D15): the gateware's registers as capabilities, written from what the A500's amiga_regs.v decodes (cores/amiga/rtl/trx/amiga_regs.v; MultiCore proved it against the RTL with its tools/rtl_check.py, code to code; that check
-# is not part of this repository; the command is in the SDK's api.md 6.14.19). The Amiga 1200's own file (cores/amiga1200/app/gateware.toml) describes the A1200's copy of the same register block, with the display window and the crop window the A500 lacks.
+# is not part of this repository; the command is in the SDK's api.md 6.14.19). The Amiga 1200's own file (cores/amiga1200/app/gateware.toml) describes the A1200's copy of the same register block.
 # The addresses are the host's: its decode hands 0x101A0000-0x101AFFFF to the core's cw_* ports, the register offset of the core's own app is the address minus 0x101A0000 (the block "ident" sits at the start of the
 # window). Page 6 (0x101A6000) is decoded by amiga_regs and forwarded to the host's pixel layer (px_we, px_re), outside this file except for the one register the app reads (block am_pixel). The core has no 1541, no IEC
 # and no WD177x: the Amiga's floppies and hard disks are the registers of the blocks am_floppy, am_hdf and am_mbox, and the DDR2 window (Kickstart, ADF images, HDF staging sector, the frame buffers) is memory, not
@@ -45,7 +45,7 @@ size = 0x0C
   width = 32
   dir = "r"
 
-# 00C FEATURES: what this bitstream has beyond the standard block (the Amiga 500's and 1200's gateware answer the same register; the A1200 adds the display and crop windows, fbwin). A block of its own, so the block ident
+# 00C FEATURES: what this bitstream has beyond the standard block (the Amiga 500's and 1200's gateware answer the same register; b3 fbwin is the A1200's mark). A block of its own, so the block ident
 # stays the standard one that every core's table has
 [[block]]
 name = "am_feat"
@@ -81,6 +81,10 @@ size = 0x04
     [[block.property.field]]
     name = "pad2"
     shift = 5
+    bits = 1
+    [[block.property.field]]
+    name = "crop"
+    shift = 6
     bits = 1
 
 # 010 IRQ_EN, 014 IRQ_CAUSE (write 1 clears)
@@ -237,9 +241,14 @@ size = 0x07
   width = 8
   dir = "r"
   [[block.property]]
-  name = "fb_overruns"
+  name = "fb_lost"
   offset = 0x04
-  width = 16
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "fb_dropped"
+  offset = 0x05
+  width = 8
   dir = "r"
   [[block.property]]
   name = "lace_cfg"
@@ -294,6 +303,43 @@ size = 0x08
   offset = 0x04
   width = 32
   dir = "r"
+
+# 0D0-0D7 the picture's crop window (write, FEATURES b6, docs/crop.md): the write of 0D7, the high byte of lines, hands all of it over; the frame writer takes it at the start of a frame
+[[block]]
+name = "am_crop"
+module = "amiga_regs"
+owner = "core"
+address = 0x101A00D0
+size = 0x08
+  [[block.property]]
+  name = "skip_x"
+  offset = 0x00
+  width = 16
+  dir = "w"
+  [[block.property]]
+  name = "skip_y"
+  offset = 0x02
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "crop_mode"
+  offset = 0x03
+  width = 8
+  dir = "w"
+    [[block.property.field]]
+    name = "doubled"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "cols"
+  offset = 0x04
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "lines"
+  offset = 0x06
+  width = 16
+  dir = "w"
 
 # 0E0-0E3: the real-time clock of amiga_rtc.v. rtc_val is a nibble, rtc_idx commits it (0-12 register S1..W, 14 loader hold, 15 zero the second and set loaded)
 [[block]]
