@@ -4,7 +4,7 @@
 id           = "amiga"
 name         = "Amiga (OCS/ECS, 68000)"                 # the .cor manifest's name; app/desc.toml [core] name is the same text
 short        = "AMIG"
-version      = "0.7.0"
+version      = "0.8.0"
 experimental = false
 # the host files the gateware reads are the rows of stage.toml, not a key of this file.
 # the host's build switches (MultiCore's mono_env TRX_FEATURES=jtag): TRX_FEATURES = the host blocks besides the core (uci, jtag, streams),
