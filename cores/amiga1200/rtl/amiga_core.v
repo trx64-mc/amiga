@@ -107,11 +107,12 @@ module amiga_core #(
     wire [3:0] mb_tag, r_mbtag;                       // T317 H2: the hard disk request's tag, and the tag of the DONE that answered it
     wire [10:0] r_padw; wire [1:0] r_padm; wire cd32p2;   // T225: the USB pad for game port 2
     wire [7:0] r_rkd; wire r_rkt, rk_room;            // T141: raw key events of the application into amiga_input
+    wire sh_we, sh_re; wire [13:0] sh_a; wire [7:0] sh_rdata;   // T362: the shared folder's window and its registers, forwarded by amiga_regs
     wire dbl; wire [39:0] diw; wire [32:0] r_fbwin;           // T97 5.10: the display window out of Agnus, the crop window the application writes
 
     amiga_regs #(.FB_BUFS(FB_BUFS), .FB_BYTE0(32'h04000000), .FB_SHIFT(21), .HDF_SECT(HDF_SECT)) regs (   // T136 D3
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(cw_ack),
-        .irq(cw_irq), .build(build), .ddr_cal(ddr_cal), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
+        .irq(cw_irq), .sh_we(sh_we), .sh_re(sh_re), .sh_a(sh_a), .sh_rdata(sh_rdata), .build(build), .ddr_cal(ddr_cal), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
         .ev_vsync(px_ev_vsync), .ev_flip(px_ev_flip),
         .ctrl(r_ctrl), .mem_cfg(r_mem), .fast_cfg(r_fast), .cpu_cfg(r_cpu), .chipset_cfg(r_chipset),
         .floppy_cfg(r_floppy), .ide_cfg(r_ide), .joy_cfg(r_joy), .lace_cfg(r_lace), .rtc_en(r_rtc_en), .rtc_ld(r_rtc_ld), .rtc_loaded(rtc_loaded_c), .adf_present(r_adf_present), .adf_mount_tgl(r_adf_tgl),
@@ -202,6 +203,10 @@ module amiga_core #(
     wire fastram_sel; wire [25:1] fastram_addr;   // T138: [25] = the Zorro III board (ramaddr[28] of the CPU wrapper)
     wire fastram_lds, fastram_uds, fastram_wr; wire [15:0] fastram_din;
     wire [15:0] m_dout, p2_dout; wire [47:0] m_dout48, p2_dout48; wire p2_ready; wire m_pend;
+    // T362: a cycle of the CPU in the window of the shared folder ($DD4000-$DD5FFF, cpu_wrapper sel_dd) is answered by amiga_share, not by the memory: the
+    // memory sees no request, the CPU's port sees the memory's data or the window's, and a toggle of either ends the cycle (one of them toggles per cycle)
+    wire fastram_win, p2_sel_m = fastram_sel & ~fastram_win, win_sel = fastram_sel & fastram_win, win_ready, win_busy; wire [15:0] win_dout;
+    wire [15:0] cpu_dout_mux = fastram_win ? win_dout : p2_dout; wire cpu_ready_mux = p2_ready ^ win_ready;
     wire [7:0] sdc_mounted, sdc_rd, sdc_wr; wire [63:0] sdc_size; wire [31:0] sdc_sector;
     wire sdc_busy, sdc_done, sdc_bstrobe; wire [8:0] sdc_baddr; wire [7:0] sdc_bin, sdc_bout;
     wire kml; wire [1:0] kmt; wire [7:0] kmd; wire [2:0] mbtn; wire [10:0] joy0; wire [7:0] joyb; wire reset_kbd;
@@ -215,7 +220,7 @@ module amiga_core #(
     wire q_mem, q_fb, q_sdc;
     reg [4:0] qcnt = 5'd0;
     always @(posedge sys_clk) begin
-        if (!pause_eff || ce28 || !(q_mem && q_fb && q_sdc)) qcnt <= 5'd0;
+        if (!pause_eff || ce28 || !(q_mem && q_fb && q_sdc) || win_busy) qcnt <= 5'd0;
         else if (qcnt != 5'd31) qcnt <= qcnt + 5'd1;
         paused <= pause_eff && (qcnt == 5'd31);
     end
@@ -246,19 +251,24 @@ module amiga_core #(
         .ram_data(ram_data), .ramdata_in(m_dout), .chip48(m_dout48), .refresh(refresh), .ram_address(ram_address),
         ._ram_bhe(n_bhe), ._ram_ble(n_ble), ._ram_we(n_we), ._ram_oe(n_oe),
         .fastram_sel(fastram_sel), .fastram_addr(fastram_addr), .fastram_lds(fastram_lds), .fastram_uds(fastram_uds),
-        .fastram_dout(p2_dout), .fastram_dout48(p2_dout48), .fastram_din(fastram_din), .fastram_wr(fastram_wr),
-        .fastram_ready(p2_ready));
+        .fastram_dout(cpu_dout_mux), .fastram_dout48(p2_dout48), .fastram_din(fastram_din), .fastram_wr(fastram_wr), .fastram_win(fastram_win),
+        .fastram_ready(cpu_ready_mux));
 
     amiga_mem #(.BASE(BASE)) mem (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .flush(hold), .ce28(ce28), .clk7_en(clk7_en),
         .cs(~n_oe | ~n_we), .we(~n_we), .addr(ram_address[22:1]), .be(~{n_bhe, n_ble}), .din(ram_data),
         .dout(m_dout), .dout48(m_dout48), .pend(m_pend), .quiet(q_mem),
-        .p2_sel(fastram_sel), .p2_wr(fastram_wr), .p2_addr(fastram_addr[25:1]), .p2_be(~{fastram_uds, fastram_lds}),
+        .p2_sel(p2_sel_m), .p2_wr(fastram_wr), .p2_addr(fastram_addr[25:1]), .p2_be(~{fastram_uds, fastram_lds}),
         .p2_din(fastram_din), .p2_dout(p2_dout), .p2_dout48(p2_dout48), .p2_ready(p2_ready),
         .ui_clk(ui_clk), .ui_rst(ui_rst), .c_addr(c_addr), .c_cmd(c_cmd), .c_en(c_en), .c_rdy(c_rdy),
         .c_wdf_data(c_wdf_data), .c_wdf_mask(c_wdf_mask), .c_wdf_wren(c_wdf_wren), .c_wdf_rdy(c_wdf_rdy),
         .c_rd_data(c_rd_data), .c_rd_valid(c_rd_valid),
         .st_reads(s_reads), .st_miss(s_miss), .st_writes(s_writes), .st_pf(s_pf), .st_pf_used(), .st_cycles(), .st_age_max(s_age), .st_stall_info(s_info));
+
+    amiga_share share (
+        .sys_clk(sys_clk), .c_sel(win_sel), .c_wr(fastram_wr), .c_addr(fastram_addr[12:1]), .c_be(~{fastram_uds, fastram_lds}), .c_din(fastram_din),
+        .c_dout(win_dout), .c_ready(win_ready), .c_busy(win_busy),
+        .cpu_clk(cpu_clk), .a_we(sh_we), .a_re(sh_re), .a_a(sh_a), .a_wdata(cw_wdata), .a_rdata(sh_rdata));
 
     // ---------------------------------------------------------------- the general port: picture and sectors
     wire a_valid, a_ready, b_valid, b_we, b_ready; wire [26:0] a_addr, b_addr; wire [127:0] a_data, b_data, b_rdata; wire [15:0] a_mask;

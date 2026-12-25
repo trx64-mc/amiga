@@ -58,6 +58,10 @@ module amiga_regs #(
     output wire        px_we,
     output wire        px_re,
     input  wire [7:0]  px_rdata,
+    output wire        sh_we,                        // T362: the shared folder's window (pages 2 and 3) and its registers 1E0-1E3, forwarded to amiga_share (cpu_clk)
+    output wire        sh_re,
+    output wire [13:0] sh_a,
+    input  wire [7:0]  sh_rdata,                     // valid one clock after the request, as the pixel layer's
     input  wire        ev_vsync,
     input  wire        ev_flip,
     // configuration (cpu_clk values, quasi static)
@@ -171,6 +175,11 @@ module amiga_regs #(
     wire p0 = ~win & (page == 4'd0);
     assign px_we = we & ~win & (page == 4'd6);
     assign px_re = re & ~win & (page == 4'd6);
+    // T362: pages 2-3 are the 8 KB window, 1E0-1E3 the bell, its acknowledgement and the reply (amiga_share.v); sh_a[13] = 1 for the window
+    wire sh_sel = ~win & (page[3:1] == 3'd1 || (page == 4'd0 && off[11:2] == 10'h078));
+    assign sh_we = we & sh_sel;
+    assign sh_re = re & sh_sel;
+    assign sh_a  = addr[13:0];
 
     // ---- synchronisers
     (* ASYNC_REG = "TRUE" *) reg [2:0] fs_s = 3'b000, fd_s = 3'b000, mb_s = 3'b000;
@@ -238,7 +247,8 @@ module amiga_regs #(
     reg       q_p6 = 1'b0, ack_r = 1'b0, ack1 = 1'b0;
     wire [9:0] d_hd = dlog_head;
     assign irq = |(irq_en & cause);
-    assign rdata = q_p6 ? px_rdata : q;
+    reg q_sh = 1'b0;
+    assign rdata = q_p6 ? px_rdata : (q_sh ? sh_rdata : q);
     assign ack = ack_r;
     reg [7:0] pad_stage = 8'd0;
     // a mailbox request is pending from its post until the application writes MBOX_DONE with its tag (T317 H2: the answer to a request
@@ -307,6 +317,7 @@ module amiga_regs #(
         // the acknowledge comes two clocks after the request, so the data is there
         if (re) begin
         q_p6 <= (~win && page == 4'd6);
+        q_sh <= sh_sel;
         wsel <= off[1:0];
         wq <= 32'h0;
         if (p0) begin

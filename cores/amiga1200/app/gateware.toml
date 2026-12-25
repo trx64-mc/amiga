@@ -485,6 +485,31 @@ size = 0x04
   width = 8
   dir = "w"
 
+# 1E0 SHARE_STATUS (b0 the Amiga's driver has rung the bell: a write to the word at offset 0 of its window), 1E1 SHARE_ACK (any write clears the bell), 1E2 SHARE_REPLY (any write copies the word at offset 0 of the
+# window to the word at offset 2, in one write: the driver's wait ends on it). The window itself (the 8 KB at $DD4000-$DD5FFF of the Amiga) is memory, not registers: the application sees it at 0x2000-0x3FFF
+# of the core window (cores/<id>/app/lib/amiga_regs.h AM_SHARE_WIN), decoded by amiga_regs and answered by amiga_share.v. T362.
+[[block]]
+name = "am_share"
+module = "amiga_share"
+owner = "core"
+address = 0x101A01E0
+size = 0x04
+  [[block.property]]
+  name = "status"
+  offset = 0x00
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "ack"
+  offset = 0x01
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "reply"
+  offset = 0x02
+  width = 8
+  dir = "w"
+
 # 6000-6FFF: the host's pixel layer, which amiga_regs forwards (px_we, px_re, px_rdata; the layer is host/pix_layer.v, in the flat design too). The one register the app reads: b31:16 of the
 # layer's status at 0x60A4, its count of HDMI output frames (the KPI line of amiga.poll).
 [[block]]

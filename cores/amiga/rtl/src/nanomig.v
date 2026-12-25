@@ -105,6 +105,7 @@ module nanomig ( input wire ce28,
    input [47:0]	 fastram_dout48, // upper 48 bits of a 64 bit aligned read (cache line fill)
    output [15:0] fastram_din,
    output	 fastram_wr,
+   output	 fastram_win,  // T362: the cycle is in the shared folder's window ($DD4000-$DD5FFF), not in RAM: with fastram_sel it belongs to amiga_share
    input	 fastram_ready
 ); 
 `ifndef GATEMATE
@@ -312,7 +313,7 @@ cpu_wrapper cpu_wrapper
 	.ramdout      (ram_dout        ),
 	.ramdin       (ram_din         ),
 	.ramready     (ram_ready       ),
-	.ramshared    (                ),
+	.ramshared    (fastram_win     ),
 
 	//custom CPU signals
 	.cpustate     (cpu_state       ),

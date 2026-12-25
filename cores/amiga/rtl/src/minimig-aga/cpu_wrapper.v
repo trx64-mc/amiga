@@ -120,13 +120,10 @@ wire sel_z3ram1 = (cpu_addr[31:28] == z3ram_base1) && z3ram_ena1;
 wire sel_z2ram  = (cpu_addr[31:24] == 8'h00) && (cpu_addr[23] ^ |cpu_addr[22:21]) && z2ram_ena; // addr[23:21] = 1..4
 wire sel_zram   = sel_z3ram0 | sel_z3ram1 | sel_z2ram;
 
-`ifdef MISTER_DEPRECATED
-wire sel_dd  = (cpu_addr[31:16] == 16'h00DD) && (cpu_addr[15:13] == 'b010);
-wire sel_rtg = (cpu_addr[31:24] == 8'h02);
-`else
-wire sel_dd  = 1'b0;
+// T362: $DD4000-$DD5FFF is the window of the shared folder's driver (amiga_share.v). The cycle does not go to the chipset (chipreq / chip_as
+// leave ramsel out) and no other address of $DDxxxx changes. The RTG window stays out.
+wire sel_dd  = (cpu_addr[31:16] == 16'h00DD) && (cpu_addr[15:13] == 3'b010);
 wire sel_rtg = 1'b0;
-`endif
 
 // don't sel_kickram when writing
 wire cchip;

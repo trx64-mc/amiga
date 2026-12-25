@@ -75,6 +75,7 @@ rtl          = [
   "rtl/amiga_dbl.v",
   "rtl/amiga_regs.v",
   "rtl/amiga_input.v",
+  "rtl/amiga_share.v",
   "rtl/amiga_eport.v",
   "rtl/cpu_wrapper.v",
   "rtl/paula_floppy_fifo.v",
