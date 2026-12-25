@@ -23,3 +23,5 @@ rtl/tools/thread_ce28.py (the script that threaded the global clock enable ce28 
 
 Not taken: TG68K (the Amiga 1200 core uses it, see cores/amiga1200/rtl/NOTICE), the Tang tops, Gowin IP, HDMI, MCU/SD/OSD glue, SDRAM
 controller (all replaced by host services and cores/amiga/rtl/trx). Kickstart and Workbench are not in this repository.
+
+amiga_share.v (T362): written for this project; the window of the driver of the shared folder (MiSTer's protocol). GPL-3.0 as this repository.

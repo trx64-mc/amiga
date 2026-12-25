@@ -25,3 +25,5 @@ are the A1200 variants of the foundation's block chipsets/chipset-amiga-minimig 
 GPL v3 or later, see cores/amiga/rtl/NOTICE. The A1200's forks of the old MultiCore tree were kept as a file plus a .diff against the shared file (cpu_wrapper.diff);
 the forks are plain files of their own now. The files of this folder (amiga_core.v, amiga_fb.v, amiga_mem.v, amiga_regs.v, amiga_sdc.v, amiga_eport.v,
 amiga_input.v, trx/) are ours; userio.v is the shared Minimig file of the block.
+
+amiga_share.v (T362): written for this project; the window of the driver of the shared folder (MiSTer's protocol). GPL-3.0 as this repository.
