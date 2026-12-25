@@ -76,13 +76,13 @@ module amiga_fb #(
     wire [LW-1:0]   lwd;
     wire [8:0]      mwa, mra;
     wire [7:0]      mwd;
-    wire            rd_en;
+    wire            rd_en, rd_blk;
     reg  [LW-1:0]   lb [0:(1 << LA) - 1];
     reg  [7:0]      mk [0:511];
     reg  [LW-1:0]   lb_q;
     reg  [7:0]      mk_q;
     always @(posedge sys_clk) if (lw) lb[lwa] <= lwd;
-    always @(posedge ui_clk) if (rd_en) lb_q <= lb[lra];
+    always @(posedge ui_clk) if (rd_en) begin if (rd_blk) lb_q <= {LW{1'b0}}; else lb_q <= lb[lra]; end      // a black word: the block RAM's output is reset, no multiplexer behind it
     always @(posedge sys_clk) if (mw) mk[mwa] <= mwd;
     always @(posedge ui_clk) if (rd_en) mk_q <= mk[mra];
 
@@ -120,7 +120,7 @@ module amiga_fb #(
 
     amiga_fb_eng #(.PX32(PX32), .LW(LW), .LA(LA), .CW(CW), .FB_BASE_W(FB_BASE_W), .BUF_LOG2(BUF_LOG2)) eng (
         .clk(ui_clk), .rst(ui_rst), .c_have(c_have), .c(c_out), .c_pop(c_pop), .ln_tgl(ln_tgl), .en_tgl(en_tgl), .en_rep(en_rep), .en_buf(en_buf),
-        .rd_en(rd_en), .lra(lra), .lb_q(lb_q), .mra(mra), .mk_q(mk_q),
+        .rd_en(rd_en), .rd_blk(rd_blk), .lra(lra), .lb_q(lb_q), .mra(mra), .mk_q(mk_q),
         .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_mask(a_mask), .a_ready(a_ready));
 endmodule
 
@@ -356,6 +356,7 @@ module amiga_fb_eng #(
     output reg           en_rep = 1'b0,
     output reg  [1:0]    en_buf = 2'd0,
     output wire          rd_en,
+    output wire          rd_blk,                    // the word read is black
     output wire [LA-1:0] lra,
     input  wire [LW-1:0] lb_q,
     output wire [8:0]    mra,
@@ -391,7 +392,7 @@ module amiga_fb_eng #(
                           .note(st == NOTE), .par(c_f2 ? pass[0] : c_f1));
 
     // ---- the words: issue (g) -> p (the block RAMs are read) -> a queue of 4 at the port. The issue looks at the queue's level only, so the arbiter's answer ends in its pointers
-    reg         p_v = 1'b0, p_fix = 1'b0, p_mean = 1'b0, p_own = 1'b0, p_blk = 1'b0;
+    reg         p_v = 1'b0, p_fix = 1'b0, p_mean = 1'b0, p_own = 1'b0;
     reg  [GW-1:0] p_g = {GW{1'b0}};
     reg  [AW-1:0] p_a = {AW{1'b0}};
     (* ram_style = "distributed" *) reg [LW+PW+AW-1:0] o [0:3];
@@ -414,6 +415,7 @@ module amiga_fb_eng #(
         assign sel = mk_q;
     end endgenerate
     assign rd_en = go;
+    assign rd_blk = c_end | (g_u >= c_b[6:0]);
     assign lra = {slot, g};
     assign mra = {slot, g_u};
     // a row has 90 or 180 words: 45 * row, then the word
@@ -445,7 +447,7 @@ module amiga_fb_eng #(
 
     wire        push = p_v & ~(p_fix & (sel == {PW{1'b0}}));
     wire        pop = a_valid & a_ready;
-    always @(posedge clk) if (push) o[o_wp] <= {p_a, p_fix ? ~sel : {PW{1'b0}}, p_blk ? {LW{1'b0}} : mean};
+    always @(posedge clk) if (push) o[o_wp] <= {p_a, p_fix ? ~sel : {PW{1'b0}}, mean};
     assign a_valid = o_n != 3'd0;
     wire [26-BUF_LOG2:0] base = FB_BASE_W[26:BUF_LOG2] + {{(25-BUF_LOG2){1'b0}}, c_buf};    // the command stands until its last word is taken
     assign a_addr = {base, o_a, 3'b000};
@@ -512,7 +514,6 @@ module amiga_fb_eng #(
             p_fix <= ~c_end & (pass == 2'd0);
             p_mean <= ~c_end & (pass == 2'd0) & ~c_f0;
             p_own <= ~c_end & (pass != 2'd0);
-            p_blk <= c_end | (g_u >= c_b[6:0]);
         end
         if (push) o_wp <= o_wp + 2'd1;
         if (pop) o_rp <= o_rp + 2'd1;
