@@ -231,7 +231,12 @@ void load_file(CoreCtx *c, const char *root)
     snprintf(path, sizeof(path), "%s/%s", root, CROP_FILE);
     uint64_t size = 0;
     bool dir = false;
-    if (c->fs && c->fs->stat(path, &size, &dir) && !dir) {
+    bool there = c->fs && c->fs->stat(path, &size, &dir) && !dir;
+    if (c->fs && !there) {
+        snprintf(path, sizeof(path), "%s/%s", root, CROP_FILE_2);
+        there = c->fs->stat(path, &size, &dir) && !dir;
+    }
+    if (there) {
         st = F_BROKEN;
         if (size >= CROP_BYTES) {
             CoreFile *f = c->fs->open(path, false);
@@ -334,7 +339,7 @@ int crop_poll(CoreCtx *c, const CropSpec &s)
         if (g.s != S_IDLE || g.file_changed) {
             ev = release(c, s);
             g.s = S_IDLE;
-            snprintf(g.text, sizeof(g.text), "crop: %s, the whole picture", g.fstate == F_NONE ? "no " CROP_FILE : CROP_FILE " is short or unreadable");
+            snprintf(g.text, sizeof(g.text), "crop: %s, the whole picture", g.fstate == F_NONE ? "no " CROP_FILE : "the vadjust file is short or unreadable");
             printf("[amiga] %s\n", g.text);
         }
         g.file_changed = false;

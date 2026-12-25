@@ -75,7 +75,7 @@ The pixel grid is right to one pixel: which half of a hires pixel MiSTer's first
 
 ## The application (amiga_crop.cc, one source for both cores)
 
-- The file is `<shared folder>/Minimig_vadjust.dat`, 1024 bytes (a longer file: the first 1024). Absent, shorter, unreadable or switched off: no crop. It is read when the folder changes, at every change of the
+- The file is `<shared folder>/Amiga_vadjust.dat` (the name AmigaVision writes) or, without it, `Minimig_vadjust.dat`, 1024 bytes (a longer file: the first 1024). Absent, shorter, unreadable or switched off: no crop. It is read when the folder changes, at every change of the
   screen mode (as MiSTer does), when the Amiga closes a file it wrote or deletes or renames one in the folder, and every 3 s for a change from outside (the file keeps its size).
 - The mode is read through STAT_SEL 12 every 50 ms, four bytes twice equal, and taken when two looks agree. A new mode puts the application in a probe: `LACE_CFG` b2 (`early`) is 0 (it changes the vertical blanking and the key),
   after 120 ms and two equal looks the record is looked up. Found: the window is written (the high byte of lines last) and the layer is cut; not found: the power-up window, the layer as before, `early` as the picture's place

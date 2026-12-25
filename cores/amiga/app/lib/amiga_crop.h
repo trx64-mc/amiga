@@ -1,4 +1,4 @@
-// T364: MiSTer's crop for the Amiga cores. `Minimig_vadjust.dat` in the shared folder (64 records of {mode, hpos, vpos, 0}, 1024 bytes; AmigaVision writes it per game and per output size) cuts the
+// T364: MiSTer's crop for the Amiga cores. `Amiga_vadjust.dat` (or `Minimig_vadjust.dat`) in the shared folder (64 records of {mode, hpos, vpos, 0}, 1024 bytes; AmigaVision writes it per game and per output size) cuts the
 // picture for the running screen mode; the window goes to the frame writer's crop registers and the layer shows the cut picture as large as MiSTer does. The rules are docs/crop.md.
 // One source for both Amiga cores: cores/amiga/app/lib and cores/amiga1200/app/lib hold the same file.
 #ifndef AMIGA_CROP_H
@@ -8,7 +8,8 @@
 
 struct CoreCtx;
 
-#define CROP_FILE "Minimig_vadjust.dat"
+#define CROP_FILE "Amiga_vadjust.dat"           // <core name>_vadjust.dat in Main_MiSTer; AmigaVision runs the core under the name "Amiga" and writes this one
+#define CROP_FILE_2 "Minimig_vadjust.dat"       // the core's own name: taken when the first is not there
 #define CROP_BYTES 1024
 #define CROP_RECS 64
 

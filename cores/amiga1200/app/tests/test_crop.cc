@@ -259,9 +259,12 @@ int main()
         g.file(def);                                                                                   // replaced from outside: same size
         g.run(3300);
         CHECK_EQ(g.cols(), 90); CHECK_EQ(g.ox(), 1440);
-        g.fs.files.erase("/share/minimig_vadjust.dat");
+        g.fs.files.erase("/share/amiga_vadjust.dat");
         g.run(3300);
         CHECK(g.whole()); CHECK(!crop_in_force()); CHECK_EQ(g.vh(), 540);
+        g.fs.put("/share/" CROP_FILE_2, def);                                                          // the second name alone
+        g.run(3300);
+        CHECK(crop_in_force()); CHECK_EQ(g.cols(), 90);
         g.file(pal5);
         g.run(3300);
         CHECK(crop_in_force()); CHECK_EQ(g.cols(), 80);

@@ -144,7 +144,7 @@ default = ""
 empty = "Not set"
 apply = "amiga.share_apply"
 
-# T364: MiSTer's crop: Minimig_vadjust.dat of the shared folder cuts the picture for the running screen mode (amiga_crop.cc, docs/crop.md). On F5 Video, directly below Picture (the base's place 10)
+# T364: MiSTer's crop: Amiga_vadjust.dat of the shared folder cuts the picture for the running screen mode (amiga_crop.cc, docs/crop.md). On F5 Video, directly below Picture (the base's place 10)
 [[core_setting]]
 key = "MiSTer crop"
 values = ["Off", "On"]

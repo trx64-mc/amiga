@@ -54,11 +54,11 @@ and shows it as a finished hard disk, so later files are not in it.)
 
 ## MiSTer crop
 
-MiSTer cuts the Amiga's picture to the part a game draws and shows it as large as the screen allows. It is told how by the file `Minimig_vadjust.dat` (64 records of 16
+MiSTer cuts the Amiga's picture to the part a game draws and shows it as large as the screen allows. It is told how by the file `Amiga_vadjust.dat` (or `Minimig_vadjust.dat`; 64 records of 16
 bytes, one per screen mode). [AmigaVision](https://github.com/amigavision/AmigaVision) writes that file into the shared folder before it starts a game (its `avs-vadjust`
 command, per game and per output size), and these cores read it the same way.
 
-- Put the shared folder as above; `Minimig_vadjust.dat` lies in the folder itself, not in a subfolder. AmigaVision brings the file with its `SHARE:` setup; a file you
+- Put the shared folder as above; `Amiga_vadjust.dat` lies in the folder itself, not in a subfolder. AmigaVision brings the file with its `SHARE:` setup; a file you
   made yourself works the same way.
 - Setting: F5 Video, `MiSTer crop`, `On` (the default) or `Off`. `Off`, no shared folder, no file, a file shorter than 1024 bytes, no record for the screen mode the Amiga
   is in, or a record of zeros: the whole picture, as without the feature.
