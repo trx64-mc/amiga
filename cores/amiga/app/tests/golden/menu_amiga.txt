@@ -33,6 +33,7 @@ area F5 AMIGA
     setting Shared folder = a folder the person selects (none by default, live)
   tab 2 Video
     setting Interlace = Off | Weave | Weave + motion fix (default Weave + motion fix, live)
+    setting MiSTer crop = Off | On (default On, live)
   tab 3 Input
     setting Joystick ports = Normal | Swapped (default Normal, live)
     setting Mouse sensitivity = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 (default 8, live)

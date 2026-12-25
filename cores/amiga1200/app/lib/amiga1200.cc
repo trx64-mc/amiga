@@ -12,6 +12,7 @@
 #include "newdisk.h"
 #include "newhdf.h"
 #include "amiga_share.h"
+#include "amiga_crop.h"
 #include "picture.h"
 #include "video.h"
 #include "videomode.h"
@@ -179,9 +180,9 @@ static bool g_look_early;
 static uint32_t g_look;
 static void show_rows(CoreCtx *c)
 {
-    if (c->video) {
+    if (c->video && !crop_in_force()) {            // a crop (amiga_crop.cc) sets the layer's view and layout itself
         const uint32_t h = g_ntsc && !g_dbl ? NTSC_ROWS : c->desc->video.h;
-        if (c->video->view_h() != h) {
+        if (c->video->view_h() != h || c->video->view_w() != c->desc->video.w) {
             c->video->set_view(c->desc->video.w, h);
         }
     }
@@ -190,7 +191,7 @@ static void show_rows(CoreCtx *c)
 // b2 beside the Interlace setting's bits (its binding writes the whole byte: the bit is put back at the next poll)
 static void write_place(CoreCtx *c)
 {
-    const uint8_t v = c->io->rd(AM_LACE_CFG), want = g_early && !g_ntsc && !g_dbl ? AM_LACE_EARLY : 0;
+    const uint8_t v = c->io->rd(AM_LACE_CFG), want = g_early && !g_ntsc && !g_dbl && !crop_holds_early() ? AM_LACE_EARLY : 0;   // T364: with a crop file in the shared folder the bit stays 0: it changes the vertical blanking and with it the screen mode's key
     if ((v & AM_LACE_EARLY) != want) {
         c->io->wr(AM_LACE_CFG, (uint8_t)((v & ~AM_LACE_EARLY) | want));
     }
@@ -221,7 +222,7 @@ static void look_place(CoreCtx *c)
     }
     g_menu = c->menu_open;
     write_place(c);
-    if (g_ntsc || g_dbl || c->menu_open || now - g_look < LOOK_MS) {
+    if (g_ntsc || g_dbl || c->menu_open || crop_holds_early() || now - g_look < LOOK_MS) {
         return;
     }
     g_look = now;
@@ -258,9 +259,23 @@ static int op_share_apply(CoreCtx *c, const OpArgs &, OpOut &)      // the row's
     return OPE_OK;
 }
 
+// T364: MiSTer's crop (amiga_crop.cc): the window registers, the screen mode (STAT_SEL 12) and the bits it needs of STATUS
+static const CropSpec crop_spec = { AM_FEAT, AM_FEAT_CROP, AM_STAT_SEL, AM_STAT_VAL, AM_STATUS, AM_ST_DBL, AM_ST_RESET, AM_FB_SKIP_X, AM_FB_SKIP_Y, AM_FB_CROP_MODE, AM_FB_COLS, AM_FB_LINES };
+#define CROP_KEY "MiSTer crop"
+static const char *const crop_names[] = { "Off", "On" };
+static const ArgSpec crop_arg[] = { ARG_INT("value", 0, 1) };
+static int op_crop_apply(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    crop_set(c, a.i(0));
+    return OPE_OK;
+}
+
 static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     static uint32_t last;
+    if (crop_poll(c, crop_spec) & CROP_EVT_RELEASED) {
+        show_rows(c);                                       // the whole picture is back: NTSC's 462 rows again
+    }
     look_place(c);
     o.more = engines_poll(c);
     o.more = share_poll(c, share_spec) || o.more;           // the same loop as the sectors: a request is served as soon as the bell is seen, and the loop stays hot for the next
@@ -362,6 +377,7 @@ static void amiga_register(OpRegistry &r)
     MEM_OPS(r, amiga_mem, 0xFFFFFF);
     r.add_op("amiga.poll", 0, 0, op_am_poll);
     r.add_op("amiga.share_apply", share_arg, 1, op_share_apply);          // T362
+    r.add_op("amiga.crop_apply", crop_arg, 1, op_crop_apply);            // T364
     r.add_op("amiga.mount_reset", mount_reset_arg, 1, op_mount_reset);
     r.add_op("amiga.set_sysmode", sysmode_arg, 1, op_sysmode);      // T316 P1
     r.add_op("amiga.pad2_on", pad2_on_arg, 1, op_pad2_on);          // T225
@@ -437,7 +453,7 @@ static int am_release(CoreCtx *c, char *, int)
 static const char *const caps[] = { "floppy", "hdf", "mouse", "pad" };
 
 // ---- the record, built from the common part and the override list ------------------------------------------------------------------
-static Setting g_settings[1][17];
+static Setting g_settings[1][18];
 static RomSetLabels g_labels[1];
 static RomSetSpec g_romset[1];
 
@@ -485,13 +501,14 @@ static CoreDesc make(int v)
     s[9] = Setting{ "Joystick ports", joy_names, 2, 0, WHEN_LIVE, 0, &b_joy, 0, "input" };
     s[10] = Setting{ "Interlace", lace_names, 3, 2, WHEN_LIVE, 0, &b_lace, 0, "video" };   // T270 D4, D12
     int ns = 11;
-    // g_settings holds 17 rows and is full since T362: a row more without a bigger array traps here (descgen and keywalk build every variant)
+    // g_settings holds 18 rows and is full since T364: a row more without a bigger array traps here (descgen and keywalk build every variant)
     auto add = [&](const Setting &x) { if (ns >= (int)(sizeof g_settings[0] / sizeof g_settings[0][0])) __builtin_trap(); s[ns++] = x; };
     if (a.led_load) {                            // T159: applied by the base operation led.load (engines.cc); the selector write is ledload.cc
         add(Setting{ "LED Load Indicator", led_names, 2, 0, WHEN_LIVE, "led.load", 0 });
     }
 
     add(Setting{ SHARE_KEY, share_text, 2, 0, WHEN_LIVE, "amiga.share_apply", 0, 60, 0, 4 });   // T362: the folder the Amiga's driver shows as SHARE:
+    add(Setting{ CROP_KEY, crop_names, 2, 1, WHEN_LIVE, "amiga.crop_apply", 0, 0, "video" });     // T364: MiSTer's crop from the shared folder; the F5 Video page, below Picture (desc.toml [[place]])
 
     // T190: the mouse's scaling, applied by the base operations mouse.sens (the value is the sensitivity itself: base 1) and mouse.accel
     add(Setting{ "Mouse Sensitivity", mouse_sens_names, 16, 7, WHEN_LIVE, "mouse.sens", 0, 1, "input", 0, 0, "Mouse sensitivity" });

@@ -12,7 +12,7 @@ for i in "${INC[@]}"; do case "$i" in "-I$T/drv"|-DGOLDEN_DIR=*) ;; *) INC_A1200
 a12app() { local INC=("${INC_A1200[@]}") CORE_TESTS="$TESTS_A1200" CA_APP=amiga1200 APPLIB="$A1200LIB"; "$@"; }
 # T213.3 P3, T239.5 D4: the Amiga 1200's units, built as its app (a12app: its library cores/amiga1200/app/lib and its own table, the group amiga1200) - the units its TOML B
 # (cores/amiga1200/app/sdk.toml) names for the steps 2 and 8 to 10 of its lane. The sources are the app's own: amiga1200.cc and the base's (no amiga.cc, no other core).
-A12="amiga1200.cc newhdf.cc amiga_share.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
+A12="amiga1200.cc newhdf.cc amiga_share.cc amiga_crop.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
 A12D="desc_check.cc overlay.cc descrec.cc $A12"
 a12app run a12 test_amiga500.cc $A12
 a12app run a12_memops test_memops.cc $SVC $A12D
@@ -51,6 +51,8 @@ a12app run a12_regset test_regset.cc $A12
 a12app run a12_joyswap test_joyswap.cc $A12
 a12app run a12_mousescale test_mousescale.cc $A12
 a12app run a12_fbwin test_fbwin.cc $A12
+# T364: MiSTer's crop: the records of AmigaVision's generator for every screen mode and HDMI mode, the window registers, the layer, the file and the setting
+a12app run a12_crop test_crop.cc $A12
 a12app run a12_scale test_scale.cc desc_check.cc $A12   # T213.3: the picture items and their apply on the A1200's record (the A500's app runs them on its record: amiga_scale)
 a12app run a12_rawkeys test_rawkeys.cc $A12
 a12app run a12_ledload test_ledload.cc $A12

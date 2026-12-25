@@ -25,7 +25,7 @@ first on the A1200. Both cores read the same files.
 
 ## Settings and media
 
-- Settings (F5): Kickstart file, Chip / Slow / Fast RAM, Chipset, Floppy drives, Floppy write protect, Real-time clock, mouse sensitivity and
+- Settings (F5): Kickstart file, Chip / Slow / Fast RAM, Chipset, Floppy drives, Floppy write protect, Real-time clock, `MiSTer crop` (Video page, below Picture), mouse sensitivity and
   acceleration, button map for port 2. Reset rows: `Reset Amiga`, `Reload Kickstart, Reset`.
 - Media: `.adf` into `DF0:` to `DF3:` (`Create blank ADF`), `.hdf` into `HD0:` to `HD2:`, or `Mount folder as HD0` to `HD2`, and the setting `Shared folder` (below).
 - `Create blank HDF` at an empty hard disk slot makes a formatted, bootable hard disk image. Type name and size, `work 250MB` (10 MB to 4095 MB); without a
@@ -51,6 +51,25 @@ and shows it as a finished hard disk, so later files are not in it.)
   A read or write that fails on the medium (a stick pulled) is a short read or write, not an error: the driver does not answer its caller after an error of those two.
   A reset of the Amiga, a restart of the core and a changed folder close every file and forget every lock.
   The window is 8 KB of block RAM at `$DD4000-$DD5FFF`; nothing else of `$DDxxxx` changes, and without the driver the Amiga never looks at it.
+
+## MiSTer crop
+
+MiSTer cuts the Amiga's picture to the part a game draws and shows it as large as the screen allows. It is told how by the file `Minimig_vadjust.dat` (64 records of 16
+bytes, one per screen mode). [AmigaVision](https://github.com/amigavision/AmigaVision) writes that file into the shared folder before it starts a game (its `avs-vadjust`
+command, per game and per output size), and these cores read it the same way.
+
+- Put the shared folder as above; `Minimig_vadjust.dat` lies in the folder itself, not in a subfolder. AmigaVision brings the file with its `SHARE:` setup; a file you
+  made yourself works the same way.
+- Setting: F5 Video, `MiSTer crop`, `On` (the default) or `Off`. `Off`, no shared folder, no file, a file shorter than 1024 bytes, no record for the screen mode the Amiga
+  is in, or a record of zeros: the whole picture, as without the feature.
+- The cut follows the screen mode: when a game opens its screen, the record of that mode takes effect within a fraction of a second, and when the game ends and the Workbench
+  comes back, the record of that mode does. A changed file is taken at once when the Amiga wrote it, within three seconds when it was changed from outside.
+- The size on the screen is the largest whole number of pixels per low-resolution pixel and line that fits the HDMI mode (5 times at 1080p for 216 lines: 320 x 216 become
+  1600 x 1080), as the `Scale` setting `Integer` says. `Fit` makes the cut as large as the screen's height allows, `Fill` stretches it across 720 buffer pixels and the
+  full height. The 720 pixel wide picture buffer limits the scale: at 1080p a cut cannot be shown larger than 2.67 per buffer pixel (5.33 per low-resolution pixel).
+- While a file is in the folder, a PAL screen is always shown from the first of the picture's two places (the one a 256 line screen is centred in); the Amiga cannot read its
+  screen mode and move the place at the same time. A mode without a record moves to the other place for a moment (a quarter of a second) when the mode changes.
+- The console and the bug report carry one line for each decision: `[amiga] crop: mode 0011F5E4 (PAL lores), record found, window x 77 y 10, 80 cols 216 lines, shown 640 x 432 rows, screen 1600 x 1080 of 1920 x 1080`.
 
 ## Issues
 

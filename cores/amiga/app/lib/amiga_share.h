@@ -33,6 +33,7 @@ public:
     void clear_root();                      // eject: nothing is shared, every file is closed and every lock forgotten
     void reset();                           // the Amiga reset, the core's restart: every file closed, every lock forgotten, the folder stays
     const char *root() const { return root_; }
+    uint32_t gen() const { return gen_; }       // counts what changes the folder's files from the Amiga's side (a written file closed, delete, rename) and the folder itself
     // One request in the window: read it, answer it in the window (the flag word is the caller's). Every request is answered, an error too.
     void serve(ShareWin &w);
     int nlocks() const;
@@ -45,7 +46,7 @@ private:
     char root_[FS_PATH_MAX];
     Lock *locks_;
     File *files_;
-    uint32_t next_key_, next_fp_;
+    uint32_t next_key_, next_fp_, gen_;
     // the one listing: the entries of the directory of `list_key`'s lock
     uint32_t list_key_;
     FsEntryShort *ents_;
@@ -76,6 +77,8 @@ struct ShareSpec {
 bool share_poll(CoreCtx *c, const ShareSpec &s);
 // The setting "Shared folder": the folder, or empty for none.
 void share_set_folder(CoreCtx *c, const char *folder);
+const char *share_root(CoreCtx *c);          // the shared folder as the setting names it, "" for none
+uint32_t share_gen(CoreCtx *c);              // Share::gen
 void share_reset(CoreCtx *c);               // the machine is held or reset: files closed, locks forgotten
 
 #endif

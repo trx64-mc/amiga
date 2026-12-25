@@ -12,6 +12,7 @@
 #define AM_FEAT_RAWKEY  DRV_am_feat_features_rawkey_MASK
 #define AM_FEAT_PAD2    DRV_am_feat_features_pad2_MASK
 #define AM_FEAT_FBWIN   DRV_am_feat_features_fbwin_MASK
+#define AM_FEAT_CROP    DRV_am_feat_features_crop_MASK         // T364: the crop registers and the screen mode (STAT_SEL 12) are there
 #define AM_CTRL         AM_OFS(DRV_am_machine_ctrl_ADDR)
 #define AM_HOLD         DRV_am_machine_ctrl_hold_MASK
 #define AM_VIDEO_OFF    DRV_am_machine_ctrl_video_off_MASK
@@ -61,6 +62,12 @@
 #define AM_SHARE_REPLY  AM_OFS(DRV_am_share_reply_ADDR)           // W: the word at offset 0 of the window is copied to offset 2 (the driver's wait ends)
 #define AM_SHARE_WIN    0x2000u                                   // the 8 KB of the Amiga's $DD4000-$DD5FFF, bytes at 0x2000-0x3FFF of the core window (memory, not registers)
 #define AM_DLOG_POP     AM_OFS(DRV_am_dlog_pop_ADDR)
+// the picture's crop window (T364, docs/crop.md): the write of the high byte of lines commits it
+#define AM_FB_SKIP_X    AM_OFS(DRV_am_crop_skip_x_ADDR)         // 9 bit (2 bytes): pixels after the horizontal blanking
+#define AM_FB_SKIP_Y    AM_OFS(DRV_am_crop_skip_y_ADDR)         // 8 bit: lines after the vertical blanking
+#define AM_FB_CROP_MODE AM_OFS(DRV_am_crop_crop_mode_ADDR)      // b0: the window also counts in a doubled mode
+#define AM_FB_COLS      AM_OFS(DRV_am_crop_cols_ADDR)           // 7 bit: units of 8 pixels, <= 90
+#define AM_FB_LINES     AM_OFS(DRV_am_crop_lines_ADDR)          // 10 bit (2 bytes): lines of a field, <= 270 (rows in a doubled mode, <= 540)
 
 
 #define AM_CHS_NTSC     DRV_am_machine_chipset_cfg_ntsc_MASK     // T316 P1: the machine's standard, taken in reset

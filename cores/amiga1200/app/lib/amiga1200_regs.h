@@ -12,6 +12,7 @@
 #define AM_FEAT_RAWKEY  DRV_ident_features_rawkey_MASK
 #define AM_FEAT_PAD2    DRV_ident_features_pad2_MASK
 #define AM_FEAT_FBWIN   DRV_ident_features_fbwin_MASK
+#define AM_FEAT_CROP    DRV_ident_features_crop_MASK            // T364: the crop registers and the screen mode (STAT_SEL 12) are there
 #define AM_CTRL         AM_OFS(DRV_machine_ctrl_ADDR)
 #define AM_HOLD         DRV_machine_ctrl_hold_MASK
 #define AM_VIDEO_OFF    DRV_machine_ctrl_video_off_MASK
@@ -60,13 +61,15 @@
 #define AM_SHARE_WIN    0x2000u                                   // the 8 KB of the Amiga's $DD4000-$DD5FFF, bytes at 0x2000-0x3FFF of the core window (memory, not registers)
 #define AM_DLOG_POP     AM_OFS(DRV_dlog_pop_ADDR)
 
-// the decoded display window and the picture's crop window
+// the decoded display window
 #define AM_DIW_H        AM_OFS(DRV_diw_diw_h_ADDR)              // 32 bit: HDIWSTRT [8:0], HDIWSTOP [24:16] (lores pixels)
 #define AM_DIW_V        AM_OFS(DRV_diw_diw_v_ADDR)              // 32 bit: VDIWSTRT [10:0], VDIWSTOP [26:16] (lines)
-#define AM_FB_SKIP_X    AM_OFS(DRV_crop_skip_x_ADDR)            // 9 bit (2 bytes): hires pixels after hblank
-#define AM_FB_SKIP_Y    AM_OFS(DRV_crop_skip_y_ADDR)            // 8 bit: lines after vblank
-#define AM_FB_COLS      AM_OFS(DRV_crop_cols_ADDR)              // 7 bit: words of 8 hires pixels, <= 90
-#define AM_FB_LINES     AM_OFS(DRV_crop_lines_ADDR)             // 9 bit (2 bytes): <= 270
+// the picture's crop window (T364, docs/crop.md): the write of the high byte of lines commits it
+#define AM_FB_SKIP_X    AM_OFS(DRV_crop_skip_x_ADDR)            // 9 bit (2 bytes): pixels after the horizontal blanking
+#define AM_FB_SKIP_Y    AM_OFS(DRV_crop_skip_y_ADDR)            // 8 bit: lines after the vertical blanking
+#define AM_FB_CROP_MODE AM_OFS(DRV_crop_crop_mode_ADDR)         // b0: the window also counts in a doubled mode
+#define AM_FB_COLS      AM_OFS(DRV_crop_cols_ADDR)              // 7 bit: units of 8 pixels, <= 90
+#define AM_FB_LINES     AM_OFS(DRV_crop_lines_ADDR)             // 10 bit (2 bytes): lines of a field, <= 270 (rows in a doubled mode, <= 540)
 
 #define AM_CHS_NTSC     DRV_machine_chipset_cfg_ntsc_MASK        // T316 P1: the machine's standard, taken in reset
 #define AM_CHS_ECS      DRV_machine_chipset_cfg_ecs_MASK

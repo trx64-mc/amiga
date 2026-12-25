@@ -51,7 +51,7 @@ static void amiga_date(uint16_t fdate, uint16_t ftime, uint32_t out[3])
     out[2] = (uint32_t)((ftime & 31) * 2 * 50);
 }
 
-Share::Share() : fs_(0), next_key_(1), next_fp_(1), list_key_(0), ents_(0), nents_(0), nlisted_(0)
+Share::Share() : fs_(0), next_key_(1), next_fp_(1), gen_(0), list_key_(0), ents_(0), nents_(0), nlisted_(0)
 {
     root_[0] = 0;
     locks_ = (Lock *)calloc(SHARE_MAX_LOCKS, sizeof(Lock));
@@ -93,6 +93,7 @@ void Share::reset()
 void Share::clear_root()
 {
     reset();
+    gen_++;
     root_[0] = 0;
 }
 void Share::set_root(const char *folder)
@@ -112,6 +113,7 @@ void Share::set_root(const char *folder)
         return;                                     // the same folder again (the settings are applied at every reset): what is open stays open
     }
     reset();                                        // a changed folder starts from nothing
+    gen_++;
     memcpy(root_, folder, n);                       // not looked at here: its medium may come later (a stick, a network drive); every request looks (ERR_NO_DISK)
     root_[n] = 0;
 }
@@ -486,6 +488,7 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
     case ACTION_END: {
         if (sz < 12) return ERR_BAD_NUMBER;
         if (File *f = file_of(rd32(rq + 8))) {
+            if (f->wr) gen_++;                                           // a file the Amiga wrote is complete
             fs_->close(f->f);
             memset(f, 0, sizeof(*f));
         }
@@ -507,6 +510,7 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         }
         if (!fs_->remove(path)) return fs_->writable(path) ? ERR_DELETE_PROTECTED : ERR_DISK_WRITE_PROTECTED;
         if (list_key_) drop_listing();
+        gen_++;
         return 0;
     }
     case ACTION_RENAME_OBJECT: {
@@ -524,6 +528,7 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         host_path(rel, path, sizeof(path));
         host_path(rel2, p2, sizeof(p2));
         if (!fs_->rename(path, p2)) return fs_->writable(path) ? ERR_DIR_NOT_FOUND : ERR_DISK_WRITE_PROTECTED;
+        gen_++;
         for (int i = 0; i < SHARE_MAX_LOCKS; i++) {                 // a lock of the renamed object follows it
             if (locks_[i].key && !strcmp(locks_[i].rel, rel)) snprintf(locks_[i].rel, sizeof(locks_[i].rel), "%s", rel2);
         }
@@ -643,6 +648,14 @@ bool share_poll(CoreCtx *c, const ShareSpec &s)
 void share_set_folder(CoreCtx *c, const char *folder)
 {
     share_of(c).set_root(folder);
+}
+const char *share_root(CoreCtx *c)
+{
+    return share_of(c).root();
+}
+uint32_t share_gen(CoreCtx *c)
+{
+    return share_of(c).gen();
 }
 void share_reset(CoreCtx *c)
 {

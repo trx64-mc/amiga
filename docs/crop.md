@@ -56,7 +56,7 @@ Lines. The line in which the vertical blanking ends (line 0) is not captured:
     lines  = min(dbl ? 540 : 270, min(E, F) - max(1, T))
     crop_mode = dbl
 
-A record with `w < 8`, `lines < 1`, `skip_x > 511` or `skip_y > 255` is no window: show the whole picture (the power-up values).
+A record with `w < 8`, `lines < 1`, `skip_x > 511` or `skip_y > 255` is no window: show the whole picture (the power-up values). So is a record whose `hpos` and `vpos` are both 0: MiSTer sends zeros as "no adjustment" (`UIO_SET_VPOS`).
 
 The layer shows `w` columns and `h = dbl ? lines : 2 * lines` rows from the top left of the buffer. MiSTer's rectangle at the height `OH` of the output has square lores pixels:
 
@@ -72,3 +72,14 @@ Examples (AmigaVision, `build/make_vadjust.py`):
 | `021C8310`, DBLNTSC | 145, 1, 12, -12 | doubled, w 639 from 144, 432 lines from skip 11 |
 
 The pixel grid is right to one pixel: which half of a hires pixel MiSTer's first sample is depends on its video output.
+
+## The application (amiga_crop.cc, one source for both cores)
+
+- The file is `<shared folder>/Minimig_vadjust.dat`, 1024 bytes (a longer file: the first 1024). Absent, shorter, unreadable or switched off: no crop. It is read when the folder changes, at every change of the
+  screen mode (as MiSTer does), when the Amiga closes a file it wrote or deletes or renames one in the folder, and every 3 s for a change from outside (the file keeps its size).
+- The mode is read through STAT_SEL 12 every 50 ms, four bytes twice equal, and taken when two looks agree. A new mode puts the application in a probe: `LACE_CFG` b2 (`early`) is 0 (it changes the vertical blanking and the key),
+  after 120 ms and two equal looks the record is looked up. Found: the window is written (the high byte of lines last) and the layer is cut; not found: the power-up window, the layer as before, `early` as the picture's place
+  logic wants it, and the mode as seen then is the one to watch.
+- The layer. The SDK's Video lays the whole 720-wide buffer out and shows a part of it at the layout's scale. The application chooses the layout's rows (`Video::set_rows`) and the Scale in force (`set_scale_mode`) so
+  that the scale per buffer pixel is `n / 2` for the largest whole `n` with `w * n <= 2 * fw`, `rows * n <= 2 * fh`, `720 * n <= 2 * fw` (a buffer line stands for half a line; the last is the layout's width), by Fit on
+  720 x `2 * fh / n` rows (at most 540); Scale = Fit lays out 720 x `rows` (fit to the height), Fill likewise with the layout's own scale across and `fh / rows` down. 640 x 432 on 1080p: n = 5, 1600 x 1080.

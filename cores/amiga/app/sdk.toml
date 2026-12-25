@@ -21,8 +21,8 @@ base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count",
 # of the shared app's (every core holds its own copy, T239 D17). The Amiga 1200's app has its own copy of this descriptor (cores/amiga1200/app/lib/amiga1200.cc).
 [[library]]
 name = "amiga"
-sources = ["amiga.cc", "newhdf.cc", "amiga_share.cc"]
-headers = ["amiga_regs.h", "amiga_keys.h", "hk_defaults.h", "newhdf.h", "amiga_share.h"]
+sources = ["amiga.cc", "newhdf.cc", "amiga_share.cc", "amiga_crop.cc"]
+headers = ["amiga_regs.h", "amiga_keys.h", "hk_defaults.h", "newhdf.h", "amiga_share.h", "amiga_crop.h"]
 # newdisk: amiga.cc calls newdisk_register (the task Create blank ADF); pad: pad2_apply calls pad_ensure and pad_set_target (the gamepad as game port 2)
 needs = ["newdisk", "newfile", "folderhd", "pad"]   # newhdf.cc (T343) places its file by newfile and builds its blocks with folderhd's amiga_ffs.cc
 # T239.5 D4: the tests of the library, by the step of the matrix (units of tests/coreapp/run.sh, built as this app: amigaapp, the group amiga): unit = 2 unit tests (amiga500 the record against the register decode of the A500's gateware, amiga_regset the
@@ -33,7 +33,7 @@ needs = ["newdisk", "newfile", "folderhd", "pad"]   # newhdf.cc (T343) places it
 # of the record by id, name and feature bits), amiga_video, amiga_baseset (the mouse rows), amiga_corereport, amiga_corefolder (the Kickstart set), amiga_newdisk, amiga_winslot, amiga_sectors,
 # amiga_media_writeback, amiga_media_mounts, amiga_configs (each with its controls); ui amiga_desc, amiga_hotkeys, amiga_volume, amiga_tone, amiga_scale, amiga_createflow, amiga_home, amiga_reopen, amiga_keywalk (every key of its menu against its
 # golden); api amiga_uiapp, amiga_uicover (every row, setting value and operation of its declaration over the API)
-tests = { unit = ["amiga_newhdf", "amiga500", "amiga_regset", "amiga_rawkeys", "amiga_ledload", "amiga_fbwin"], service = ["amiga_joyswap", "amiga_descgen", "amiga_romreq", "amiga_romset", "amiga_mousescale", "amiga_start", "amiga_video", "amiga_baseset", "amiga_corereport", "amiga_corefolder", "amiga_newdisk", "amiga_winslot", "amiga_sectors", "amiga_media_writeback", "amiga_media_mounts", "amiga_configs"], ui = ["amiga_ledcores", "amiga_desc", "amiga_hotkeys", "amiga_volume", "amiga_tone", "amiga_scale", "amiga_createflow", "amiga_home", "amiga_reopen", "amiga_keywalk"], api = ["amiga_memops", "amiga_uiapp", "amiga_uicover"] }
+tests = { unit = ["amiga_newhdf", "amiga500", "amiga_regset", "amiga_rawkeys", "amiga_ledload", "amiga_fbwin", "amiga_crop"], service = ["amiga_joyswap", "amiga_descgen", "amiga_romreq", "amiga_romset", "amiga_mousescale", "amiga_start", "amiga_video", "amiga_baseset", "amiga_corereport", "amiga_corefolder", "amiga_newdisk", "amiga_winslot", "amiga_sectors", "amiga_media_writeback", "amiga_media_mounts", "amiga_configs"], ui = ["amiga_ledcores", "amiga_desc", "amiga_hotkeys", "amiga_volume", "amiga_tone", "amiga_scale", "amiga_createflow", "amiga_home", "amiga_reopen", "amiga_keywalk"], api = ["amiga_memops", "amiga_uiapp", "amiga_uicover"] }
 
 # "Create blank ADF" (the task of the descriptor, disk.create): the same sources as the shared app's library, S12. The capability "floppy" of the descriptor registers it too.
 [[library]]
