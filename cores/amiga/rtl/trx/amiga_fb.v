@@ -146,11 +146,13 @@ module amiga_fb #(
     wire [9:0]  fb_n = (f_dbl || LINES >= 270) ? 10'd540 : 2 * LINES;     // the rows of the window end here (exclusive): the bottom fill stops before it
     wire [9:0]  n_row = f_dbl ? k_w + f_dt + 10'd1 : {k_w[8:0], 1'b0} + (l_lace ? (second ? (l_f1 ? 10'd3 : 10'd2) : (l_f1 ? 10'd2 : 10'd1)) : 10'd2);
     // The black rows are written once, not at every frame. (At every frame the fill of an NTSC frame, 78 rows, outlasts the vertical blanking under load; the next frame's start
-    // then dropped the done, at every frame, and no picture came.) low is the height the buffers are black below, in lines; dirty[b]: buffer b still has older lines there. A frame
-    // that ends higher makes every buffer dirty; a longer one only moves low. The two fields of an interlaced pair may differ by a line: that is no lower picture.
-    reg  [8:0]  low = 9'd0;
+    // then dropped the done, at every frame, and no picture came.) low0 / low1 is the height the even / odd rows are black below, in lines (the fields of a pair may differ by one; without
+    // interlace a line is both rows); dirty[b]: buffer b still has older lines there. A frame that ends higher makes every buffer dirty; a longer one only moves its height.
+    reg  [8:0]  low0 = 9'd0, low1 = 9'd0;
+    reg         p1f = 1'b0;                           // the first field of this pair was filled: with the second's own rows the buffer is clean
     reg  [3:0]  dirty = 4'hF;
     reg  [8:0]  nln = 9'd0;                           // the lines handed over in this frame
+    wire        e_row = ~l_lace | ~l_f1, o_row = ~l_lace | l_f1;      // this frame writes even / odd rows
     reg         fchk = 1'b0;                          // the frame has ended, its height is to be compared
     wire        k0 = (k_w == 10'd0);
     wire        a_none = ~f_f1 & k0;                  // no first-field row above the first line of an even second field
@@ -182,7 +184,7 @@ module amiga_fb #(
                 in_frame <= enable; ly <= 10'h3FF; cap <= 1'b0; tail <= 1'b0;
                 f_lace <= lace_e; f_f1 <= field1; f_fix <= mfix;
                 f_dbl <= dbl; f_dx <= dbl_x; f_dy <= dbl_y; f_dt <= dbl_top; nrow <= dbl ? dbl_top : (sec_n ? {9'd0, field1} : 10'd0);
-                fl_top <= 1'b0; fl_bot <= 1'b0; fchk <= 1'b0; nln <= 9'd0;
+                fl_top <= 1'b0; fl_bot <= 1'b0; fchk <= 1'b0; nln <= 9'd0; if (!sec_n) p1f <= 1'b0;
                 if (!pair_open || !enable) begin      // the second field of a pair goes into the buffer of the first
                     fwb <= wb_idx; pair_open <= 1'b0;
                     frame_start_tgl <= ~frame_start_tgl;
@@ -254,9 +256,12 @@ module amiga_fb #(
         // T344: the rows the frame has no line for, black, after the last line (every mode, since the bottom fill; the slot wp holds no line then; the rows above the first line of a doubled mode come first: before the first line there is no time: 66 rows take longer than the queue holds)
         if (fchk && !cap && !tail && hd == 6'd0) begin       // the last line is handed over: is the picture lower than what the buffers are black below?
             fchk <= 1'b0;
-            if (f_dbl) begin low <= 9'd270; dirty <= 4'hF; end
-            else if ({1'b0, nln} + {9'd0, l_lace} < {1'b0, low}) begin low <= nln; dirty <= 4'hF; end
-            else if (nln > low) low <= nln;
+            if (f_dbl) begin low0 <= 9'd270; low1 <= 9'd270; dirty <= 4'hF; end
+            else begin
+                if ((e_row && nln < low0) || (o_row && nln < low1)) dirty <= 4'hF;
+                if (e_row) low0 <= nln;
+                if (o_row) low1 <= nln;
+            end
         end
         if ((fl_top || fl_bot) && !fchk && !cap && !tail && hd == 6'd0 && inflight != 3'd3) begin
           if (!fl_top && nrow >= fb_n || (!f_dbl && !dirty[fwb])) fl_bot <= 1'b0;                 // the last row is there (looked at here: the last line may be handed over after the frame's end)
@@ -264,7 +269,10 @@ module amiga_fb #(
             q_fill[wp] <= 1'b1; q_corr[wp] <= 1'b0; q_dbl[wp] <= 1'b0; q_wb[wp] <= fwb; q_step[wp] <= second;
             q_row[wp] <= fl_top ? 10'd0 : nrow; q_fend[wp] <= fl_top ? f_dt - 10'd1 : fb_n - 10'd1;
             if (fl_top) fl_top <= 1'b0; else fl_bot <= 1'b0;
-            if (!fl_top && !f_dbl && (!l_lace || second)) dirty[fwb] <= 1'b0;      // of a pair both fields fill, each what it can reach
+            if (!fl_top && !f_dbl) begin
+                if (!l_lace || (second && p1f)) dirty[fwb] <= 1'b0;
+                p1f <= l_lace & ~second;
+            end
             ln_tgl <= ~ln_tgl; sent <= sent + 3'd1; wp <= wp + 2'd1;
           end
         end
