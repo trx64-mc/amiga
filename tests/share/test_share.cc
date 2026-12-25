@@ -143,6 +143,20 @@ static void test_all()
     for (;;) { auto n = d.examine_next(root, dk); if (!n.ok) break; names.push_back(n.name); dk = n.disk_key; }
     CHECK(names.size() == 3 && std::find(names.begin(), names.end(), "two.txt") != names.end());
 
+    // the volume's own icon while the folder has no Disk.info
+    r = d.locate(0, "Shared:Disk.info", -2);
+    CHECK(r.res1 == 1);
+    const uint32_t icon_size = d.examine(r.key).size;
+    CHECK(icon_size > 300 && d.free_lock(r.key).res1 == 1);
+    r = d.find(1005, 0, "Disk.info");
+    { std::vector<uint8_t> ic(icon_size + 10); CHECK(r.res1 == 1 && d.read(r.key, ic.data(), (int)ic.size(), &er) == (int)icon_size && ic[0] == 0xE3 && ic[1] == 0x10 && d.end(r.key).res1 == 1); }
+    CHECK(d.del(0, "Disk.info").res2 == 205);
+    r = d.find(1006, 0, "Disk.info");
+    CHECK(r.res1 == 1 && d.write(r.key, tab, 20, &er) == 20 && d.end(r.key).res1 == 1);
+    CHECK(fs.files["/usb0/share/Disk.info"].size() == 20);
+    r = d.find(1005, 0, "Disk.info");
+    CHECK(r.res1 == 1 && d.examine_fh(r.key).size == 20 && d.end(r.key).res1 == 1 && d.del(0, "Disk.info").res1 == 1);
+
     // a listing of 200 files and the bell counts
     for (int i = 0; i < 200; i++) { char b[64]; snprintf(b, sizeof b, "/usb0/share/Sub/f%03d.dat", i); fs.put(b, "x"); }
     r = d.locate(root, "Sub", -2); CHECK(r.res1 == 1);

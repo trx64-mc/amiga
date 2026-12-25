@@ -5,6 +5,7 @@ three files Install copies.
 
     tools/share_disk.py disk OUT.adf    the disk, from cores/common/share_disk; needs nothing but Python
     tools/share_disk.py build           the 68000 programs, cores/common/share_disk/bin (needs m68k-linux-gnu-gcc, Debian's gcc-m68k-linux-gnu; M68K names another prefix)
+    tools/share_disk.py icon            the C table of the volume's icon in cores/*/app/lib/amiga_share.cc
     tools/share_disk.py check           the programs are the sources': the SHA-256 of the sources always, the bytes where the same compiler is installed; and the disk's structure
 """
 import hashlib
@@ -99,7 +100,7 @@ class Pic:
         return o
 
 
-def icon(kind, pic, x, y, tool=None, window=None, stack=8192):
+def icon(kind, pic, x, y, tool=None, window=None, stack=8192, show=1):
     nil = 0x80000000                                    # CurrentX/Y: no position
     o = struct.pack(">HH", 0xE310, 1) + struct.pack(">I4h3H5IHI", 0, 0, 0, pic.w, pic.h + 1, 4, 3, 1, 1, 0, 0, 0, 0, 0, 1)
     o += struct.pack(">BB2I2I2II", kind, 0, 1 if tool else 0, 0, nil if x is None else x, nil if y is None else y, 1 if window else 0, 0, stack)
@@ -109,7 +110,7 @@ def icon(kind, pic, x, y, tool=None, window=None, stack=8192):
     if tool:
         o += struct.pack(">I", len(tool) + 1) + tool.encode() + b"\0"
     if window:
-        o += struct.pack(">IH", 1, 1)                   # show the icons only, by icon
+        o += struct.pack(">IH", show, 1)                # dd_Flags (1 the icons only, 2 all files), by icon
     return o
 
 
@@ -139,6 +140,21 @@ def icons():
     drv.folder(5, 0)
     return {"Disk.info": icon(1, disk, None, None, window=(40, 30, 330, 110)), "Install.info": icon(3, inst, 24, 8), "Remove.info": icon(3, rem, 124, 8),
             "ReadMe.info": icon(4, page, 224, 8, "SYS:Utilities/More"), "SHARE.info": icon(4, drv, None, None, "C:Mount")}
+
+
+def shared_icon():
+    """The icon the volume Shared has while its folder brings no Disk.info: a folder, and its window shows all files (a file from a PC has no icon of its own)."""
+    p = Pic(44, 18)
+    p.folder(5, 1)
+    return icon(1, p, None, None, window=(80, 40, 420, 140), show=2)
+
+
+ICON_HEAD = "static const uint8_t disk_info[] = {     // made by tools/share_disk.py icon"
+
+
+def icon_table():
+    d = shared_icon()
+    return ICON_HEAD + "\n" + "".join("    %s,\n" % ", ".join("0x%02X" % b for b in d[i:i + 32]) for i in range(0, len(d), 32)) + "};\n"
 
 
 # ---- the disk -------------------------------------------------------------------------------------------------------------------------------------------------
@@ -255,6 +271,8 @@ def main(a):
         os.makedirs(os.path.dirname(os.path.abspath(a[1])), exist_ok=True)
         with open(a[1], "wb") as f:
             f.write(disk(built()))
+    elif a == ["icon"]:
+        sys.stdout.write(icon_table())
     elif a == ["check"]:
         have = rd(os.path.join(BIN, "SOURCE")).decode()
         gcc = have.split()[1]
@@ -266,9 +284,13 @@ def main(a):
         d = disk(built())
         if len(d) != 901120:
             die("the disk has the wrong size")
+        for core in ("amiga", "amiga1200"):
+            with open(os.path.join(ROOT, "cores", core, "app/lib/amiga_share.cc")) as f:
+                if icon_table() not in f.read():
+                    die("disk_info in cores/%s/app/lib/amiga_share.cc is not what `share_disk.py icon` prints" % core)
         print("share_disk: PASS (%s, disk sha256 %s)" % ("compiled again and compared" if same else "the sources' SHA-256", hashlib.sha256(d).hexdigest()[:16]))
     else:
-        die("usage: tools/share_disk.py disk OUT.adf | build | check")
+        die("usage: tools/share_disk.py disk OUT.adf | build | icon | check")
 
 
 main(sys.argv[1:])

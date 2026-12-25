@@ -1,4 +1,4 @@
-# The crop window and MiSTer's `Minimig_vadjust.dat`
+# The crop window and MiSTer's `Amiga_vadjust.dat`
 
 What the gateware of both cores offers, and how a record of MiSTer's file becomes the window. Register offsets are in the application's core window (0x101A0000).
 
@@ -75,8 +75,10 @@ The pixel grid is right to one pixel: which half of a hires pixel MiSTer's first
 
 ## The application (amiga_crop.cc, one source for both cores)
 
-- The file is `<shared folder>/Amiga_vadjust.dat` (the name AmigaVision writes) or, without it, `Minimig_vadjust.dat`, 1024 bytes (a longer file: the first 1024). Absent, shorter, unreadable or switched off: no crop. It is read when the folder changes, at every change of the
-  screen mode (as MiSTer does), when the Amiga closes a file it wrote or deletes or renames one in the folder, and every 3 s for a change from outside (the file keeps its size).
+- The table is what the Amiga writes to `Amiga_vadjust.dat` (the name AmigaVision writes) or `Minimig_vadjust.dat` in the root of the shared folder, `MiSTer:`. `amiga_share.cc` takes the bytes out of the
+  shared folder's window as the writes pass, hands them over when the file is closed (1024 bytes; a longer file: the first 1024; a shorter one: no table) and counts a generation. No file is read from a
+  medium. Without a shared folder, and with one whose medium refuses the file, the write ends well and the table is there all the same.
+- It stays until the next write, until the Amiga deletes the file, or until the core is restarted: not a reset, not another folder. AmigaVision writes it at every start, so nothing is read back.
 - The mode is read through STAT_SEL 12 every 50 ms, four bytes twice equal, and taken when two looks agree. A new mode puts the application in a probe: `LACE_CFG` b2 (`early`) is 0 (it changes the vertical blanking and the key),
   after 120 ms and two equal looks the record is looked up. Found: the window is written (the high byte of lines last) and the layer is cut; not found: the power-up window, the layer as before, `early` as the picture's place
   logic wants it, and the mode as seen then is the one to watch.

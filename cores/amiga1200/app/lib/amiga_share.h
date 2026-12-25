@@ -46,7 +46,7 @@ public:
 
 private:
     struct Lock { uint32_t key; uint8_t mode; char rel[SHARE_REL_MAX]; };
-    struct File { uint32_t key; CoreFile *f; uint64_t pos, size; bool wr; char rel[SHARE_REL_MAX]; };
+    struct File { uint32_t key; CoreFile *f; uint64_t pos, size; bool wr, icon; char rel[SHARE_REL_MAX]; };
     CoreFs *fs_;
     char root_[FS_PATH_MAX];
     Lock *locks_;
@@ -68,6 +68,7 @@ private:
     int resolve(uint32_t key, const uint8_t *an, int alen, char *rel, bool *is_root);
     void host_path(const char *rel, char *out, int n) const;
     bool kind(const char *rel, bool *dir, uint64_t *size);
+    bool own_icon(const char *rel);
     int list_dir(uint32_t key, const char *rel);
     void drop_listing();
     int do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs, uint32_t *rlen, ShareWin &w);

@@ -423,7 +423,7 @@ static const MemMap amiga_mem = { 0, 0, false, "The Amiga's chip and slow RAM ar
 static void amiga_register(OpRegistry &r)
 {
 #ifdef SEC_RDB_CHAIN
-    sec_set_rdb_chain(true);                                        // SDK 0.8.2: HD1 and HD2 are found behind an HD0 whose RDB says that it is the last disk (an image of a real Amiga's only disk)
+    sec_set_rdb_chain(true);                                        // SDK 0.8.2: HD1 and HD2 are found behind an HD0 whose RDB says that it is the last disk (amitools writes every image so)
 #endif
     r.contributor("amiga");
     MEM_OPS(r, amiga_mem, 0xFFFFFF);

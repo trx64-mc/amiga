@@ -36,38 +36,51 @@ first on the A1200. Both cores read the same files.
 
 ## Shared folder
 
-MiSTer's way: a folder of the SD card, a USB stick or a network drive is a volume on the Amiga (`SHARE:`, named `MiSTer`) that looks into the real folder at every
-access. A file that arrives by FTP or from a PC is in the next listing, with no reset and no new mount. (`Mount folder as HD0` stays as it is: it reads the folder once
-and shows it as a finished hard disk, so later files are not in it.)
+A folder of the SD card, a USB stick or a network drive is a disk on the Workbench, named `Shared`. The Amiga looks into the real folder at every access: a file you copy into it by
+FTP or from a PC is in the next listing, with no reset. Files go both ways. It needs Workbench 2.1 or later on a hard disk.
 
-- Install the driver once. The core writes MiSTer's file system driver (unchanged, [vendor/misterfs/NOTICE](vendor/misterfs/NOTICE)) to `share-driver/` in its own folder
-  on the stick at its first start. Mount that folder as a hard disk (`Mount folder as HD0`), boot the Amiga from another disk and copy `L/MiSTerFileSystem` to `SYS:L/`,
-  `DEVS/dummy.device` and `DEVS/MountList` to `SYS:DEVS/`, `DEVS/DOSDrivers/SHARE` and `SHARE.info` to `SYS:DEVS/DOSDrivers/`, then reboot. `share-driver/README.txt` says the same.
-- Use: F5, `Shared folder`: pick the folder. It is kept over a restart like every setting. `No folder` ends it (the default): the volume answers every access with
-  `no disk in drive`, the Amiga does not wait. The same answer comes while the folder's stick or network drive is not there.
-- Limits: names are Latin-1 on the Amiga, UTF-8 on the medium (characters AmigaDOS cannot hold, and `% \ * ? " | < > :` as FS-UAE writes them: `%2a`); a name that is not
-  Latin-1, longer than 106 bytes or longer than 54 bytes in UTF-8 stays out of a listing. At most 2048 entries of a folder are listed, 24 locks and 8 files are open at a time.
-  Protection bits and comments are answered, not stored. Dates of files are shown in the listing, not for a file opened by name. The free space is what the medium has free, all of the disk.
-  A read or write that fails on the medium (a stick pulled) is a short read or write, not an error: the driver does not answer its caller after an error of those two.
-  A reset of the Amiga, a restart of the core and a changed folder close every file and forget every lock.
-  The window is 8 KB of block RAM at `$DD4000-$DD5FFF`; nothing else of `$DDxxxx` changes, and without the driver the Amiga never looks at it.
+1. **Make a copy of your hard disk image** (the `.hdf` file) and keep it. The next steps put three small files on that disk, and with a copy nothing can go wrong for good.
+2. Start the Amiga and wait for the Workbench. In the menu, F5, pick the folder in the row `Shared folder` (`Create folder here` makes a new one).
+3. In the same menu, below it, choose `Insert driver disk`. The menu says which drive it is in. Close the menu: a disk `Shared folder` is on the Workbench.
+4. Open that disk and double-click `Install`. The disk `Shared` appears at once, and from now on at every start. Then eject the driver disk. (As after every write to a hard disk, wait a few seconds before you reset or switch off.)
+
+`Remove` on the driver disk takes the three files away again (`L/trxshare-handler`, `Devs/DOSDrivers/SHARE` and its icon). To stop sharing without removing anything, choose `No folder` in the menu:
+the disk `Shared` goes, and it comes back with the next folder, both without a reset. On a real Amiga or in another emulator the driver does nothing and costs no time.
+
+`Mount folder as HD0` is something else and stays as it is: it reads a folder once and shows it as a finished hard disk, so files that come later are not in it.
+
+- `MiSTer:` is another name of the shared folder, for programs written for MiSTer (AmigaVision). It is there with and without a folder; without one it is empty, and what is written to it is gone.
+- Names are Latin-1 on the Amiga and UTF-8 on the medium; characters AmigaDOS or the medium cannot hold are written as FS-UAE writes them (`%2a`). A name that is not Latin-1, longer than 106 bytes or longer
+  than 54 bytes in UTF-8 is not listed. At most 2048 entries of a folder are listed, 24 locks and 8 files are open at a time.
+- Protection bits, comments and dates that the Amiga sets are not stored. The date of a file is in the listing, not where a file is looked at by its name.
+- The disk shows the free space of the medium, at most 2 GB.
+- While the stick or the network drive of the folder is not there, every access answers `No disk in drive`. A reset of the Amiga or another folder closes every open file.
+
+The driver is ours, after MiSTer's file system ([cores/common/share_disk](cores/common/share_disk), [vendor/misterfs/NOTICE](vendor/misterfs/NOTICE)); it talks through 8 KB of memory at `$DD4000`.
+MiSTer's own driver works with these cores too. `tests/share/emu` runs the driver on a real Kickstart in an emulator.
+
+## Hard disks: HD0, HD1, HD2
+
+- HD0 and HD1 are the two drives of the Amiga's first IDE connector and need nothing. HD2 is on the second one, which AmigaOS does not look at by itself: it needs `IDEFix97` or `AtapiMagic` on the
+  Amiga, as on MiSTer.
+- Many images say in their first block that no disk comes after them (every image made with amitools does, and one of a real Amiga's only disk), and AmigaOS then does not look for HD1. While another
+  disk is mounted behind it, the core hides that note from the Amiga; the image is not changed. Mount the second disk, then reset.
 
 ## MiSTer crop
 
-MiSTer cuts the Amiga's picture to the part a game draws and shows it as large as the screen allows. It is told how by the file `Amiga_vadjust.dat` (or `Minimig_vadjust.dat`; 64 records of 16
-bytes, one per screen mode). [AmigaVision](https://github.com/amigavision/AmigaVision) writes that file into the shared folder before it starts a game (its `avs-vadjust`
-command, per game and per output size), and these cores read it the same way.
+MiSTer cuts the Amiga's picture to the part a game draws and shows it as large as the screen allows. It is told how by a table of 64 records, one per screen mode, that
+[AmigaVision](https://github.com/amigavision/AmigaVision) writes to `MiSTer:Amiga_vadjust.dat` when it starts and before each game. These cores take the table as it is written and keep it in memory.
 
-- Put the shared folder as above; `Amiga_vadjust.dat` lies in the folder itself, not in a subfolder. AmigaVision brings the file with its `SHARE:` setup; a file you
-  made yourself works the same way.
-- Setting: F5 Video, `MiSTer crop`, `On` (the default) or `Off`. `Off`, no shared folder, no file, a file shorter than 1024 bytes, no record for the screen mode the Amiga
-  is in, or a record of zeros: the whole picture, as without the feature.
+- What you need: the driver of the shared folder on AmigaVision's system disk (steps 1, 3 and 4 above). A shared folder is not needed; with one, the file also lies in it, as any other file.
+- Setting: F5 Video, `MiSTer crop`, `On` (the default) or `Off`. `Off`, no table yet, a table shorter than 1024 bytes, no record for the screen mode the Amiga is in, or a record of zeros: the whole
+  picture, as without the feature.
 - The cut follows the screen mode: when a game opens its screen, the record of that mode takes effect within a fraction of a second, and when the game ends and the Workbench
-  comes back, the record of that mode does. A changed file is taken at once when the Amiga wrote it, within three seconds when it was changed from outside.
+  comes back, the record of that mode does. A new table is taken at once. It stays until the Amiga writes or deletes it, or the core is restarted. A file that a PC puts into the folder
+  does not crop; copy it to `MiSTer:Amiga_vadjust.dat` on the Amiga.
 - The size on the screen is the largest whole number of pixels per low-resolution pixel and line that fits the HDMI mode (5 times at 1080p for 216 lines: 320 x 216 become
   1600 x 1080), as the `Scale` setting `Integer` says. `Fit` makes the cut as large as the screen's height allows, `Fill` stretches it across 720 buffer pixels and the
   full height. The 720 pixel wide picture buffer limits the scale: at 1080p a cut cannot be shown larger than 2.67 per buffer pixel (5.33 per low-resolution pixel).
-- While a file is in the folder, a PAL screen is always shown from the first of the picture's two places (the one a 256 line screen is centred in); the Amiga cannot read its
+- While there is a table, a PAL screen is always shown from the first of the picture's two places (the one a 256 line screen is centred in); the Amiga cannot read its
   screen mode and move the place at the same time. A mode without a record moves to the other place for a moment (a quarter of a second) when the mode changes.
 - The console and the bug report carry one line for each decision: `[amiga] crop: mode 0011F5E4 (PAL lores), record found, window x 77 y 10, 80 cols 216 lines, shown 640 x 432 rows, screen 1600 x 1080 of 1920 x 1080`.
 

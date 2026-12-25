@@ -235,7 +235,7 @@ __attribute__((section(".entry"))) int entry(void)
         line.font = ok.font = line.next = ok.next = 0;
         line.text = "The shared folder needs Workbench 2.1 or later.";
         ok.text = "OK";
-        LVO(e->intui, 348, 0, 0, 430, 60, 0, &line, 0, &ok);        // AutoRequest
+        LVO(e->intui, 348, 0, 0, 540, 60, 0, &line, 0, &ok);        // AutoRequest
     }
     if (e->intui) CloseLibrary(e->intui);
     if (e->dos) CloseLibrary(e->dos);

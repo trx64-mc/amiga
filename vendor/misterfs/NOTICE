@@ -4,22 +4,14 @@ MiSTer's file system driver for the Amiga (the shared folder, T362)
 Source: https://github.com/MiSTer-devel/Minimig-AGA_MiSTer, folder `extra/`, taken at commit 6488549b9d416e9ad18f5b485455cb59d1c94319 (2026-12-09), unchanged:
   MiSTerFileSystem.c  sha256 35461cabd3fa4be51dd106166edb0cc5627dd7fe11080c58d6ed3f8b66608b68
   messages.h          sha256 f93935a1ae783878182366f1fdebca9ec58f5406706c25bbd35e864062287a09
-  dummy.c             sha256 18bf3404a830e3d2003405ca1c5802d747f167a4d6266585047fa724747f05bc
-  MountList           sha256 7bb43673fbe06261ee34d8d74696c78cbc05751db47067581b06532523488d8e
-  build.bat           sha256 3c3b06727ef0e9e41e88dd49b450b25249c39033e44a815877560e5140b8fc4e
 
-The built driver is the content of `extra/MiSTer_share.lha` (last changed in commit da7632e44498840850e78966947f8770166e6e77, 2026-09-10; the archive sha256
-ef7c56314326adacf2efbbdb4c49e44a740e95ac9b092d6582b50306bf0dd97f), unpacked and unchanged, in `cores/<id>/install/share-driver/`:
-  L/MiSTerFileSystem               sha256 51af6ecaff488c996b946fec9f239f8832a1c5fcc3d4dfd1f79de2a13d16e71e
-  DEVS/dummy.device                sha256 4949338ffeed529c85744928b350ed8c22926dd4b1198bef762ddbbda8616d97
-  DEVS/MountList                   sha256 7bb43673fbe06261ee34d8d74696c78cbc05751db47067581b06532523488d8e
-  DEVS/DOSDrivers/SHARE            sha256 c60666065bfa35636092a0427789b362d2949fd06dda8b9b6ae9ca436c47544a
-  DEVS/DOSDrivers/SHARE.info       sha256 9e4ab9a40bf3891b515aa59bf90c7a7d7723986c539fc9b9e6356794d42cc22a
-(the source and the binary were not compared by building the source here: the binary is the upstream's.)
+They are here as the description of the requests: tests/share/driver_model.h builds the driver's requests from messages.h, and two files of ours are made after them.
+  cores/common/share_disk/handler.c      the driver on the Amiga, written again for this project on 2026-12-25 after MiSTerFileSystem.c: the same requests and the same way through the window; new
+                                         are the volume that comes and goes with the folder (named Shared), the assign MiSTer:, the look for the core before anything is written, the errors of a
+                                         failed read or write, and the wait that lets other programs run
+  cores/<id>/app/lib/amiga_share.cc      the host side, a port of Main_MiSTer's support/minimig/minimig_share.cpp (GPL-3.0) onto the SDK's file services
+Nothing built from MiSTerFileSystem.c is shipped: the .cor holds the driver disk made from cores/common/share_disk alone (tools/share_disk.py).
 
 Authors: Copyright (c) 2020 Alexey Melnikov; the original a314 version by Niklas Ekstrom (github.com/niklasekstrom/a314, CC0-1.0). The files carry no licence text of their own;
-the repository they come from (Minimig-AGA_MiSTer) has no LICENSE file either, and its host side (Main_MiSTer) is GPL-3.0. This is recorded here as found: it is a question
-for the maintainer (T362) whether this is enough to ship the driver in a .cor.
-
-The host side, `cores/<id>/app/lib/amiga_share.cc`, is a port of Main_MiSTer's support/minimig/minimig_share.cpp (GPL-3.0) onto the SDK's file services.
+the repository they come from (Minimig-AGA_MiSTer) has no LICENSE file either, and its host side (Main_MiSTer) is GPL-3.0. Our two files are GPL-3.0-or-later.
 No disk image, ROM or Workbench file is in this repository.

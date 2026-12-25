@@ -8,7 +8,7 @@
 #include "amiga.h"
 
 enum { ACTION_CURRENT_VOLUME = 7, ACTION_LOCATE_OBJECT = 8, ACTION_FREE_LOCK = 15, ACTION_DELETE_OBJECT = 16, ACTION_RENAME_OBJECT = 17, ACTION_COPY_DIR = 19, ACTION_SET_PROTECT = 21,
-       ACTION_CREATE_DIR = 22, ACTION_EXAMINE_OBJECT = 23, ACTION_EXAMINE_NEXT = 24, ACTION_DISK_INFO = 25, ACTION_INFO = 26, ACTION_FLUSH = 27, ACTION_SET_COMMENT = 28, ACTION_PARENT = 29,
+       ACTION_CREATE_DIR = 22, ACTION_EXAMINE_OBJECT = 23, ACTION_EXAMINE_NEXT = 24, ACTION_DISK_INFO = 25, ACTION_INFO = 26, ACTION_FLUSH = 27, ACTION_SET_COMMENT = 28, ACTION_PARENT = 29, ACTION_INHIBIT = 31,
        ACTION_SET_DATE = 34, ACTION_SAME_LOCK = 40, ACTION_READ = 82, ACTION_WRITE = 87, ACTION_FINDUPDATE = 1004, ACTION_FINDINPUT = 1005, ACTION_FINDOUTPUT = 1006, ACTION_END = 1007,
        ACTION_SEEK = 1008, ACTION_IS_FILESYSTEM = 1027, ACTION_EXAMINE_FH = 1034 };
 enum { ERROR_NO_FREE_STORE = 103, ERROR_OBJECT_NOT_FOUND = 205, ERROR_ACTION_NOT_KNOWN = 209, ERROR_NO_DISK = 226 };
@@ -168,7 +168,7 @@ static void packet(struct Handler *e, struct DosPacket *p)
 {
     LONG *a = p->arg, r1 = 0, err = 0, len;
     switch (p->type) {
-    case ACTION_IS_FILESYSTEM: case ACTION_FLUSH:
+    case ACTION_IS_FILESYSTEM: case ACTION_FLUSH: case ACTION_INHIBIT:
     case ACTION_SET_PROTECT: case ACTION_SET_COMMENT: case ACTION_SET_DATE:        // answered, not kept
         r1 = -1;
         break;
@@ -289,6 +289,11 @@ static void packet(struct Handler *e, struct DosPacket *p)
     answer(e, p, r1, err);
 }
 
+static int asks_nobody(LONG type)                                // the packets every drive gets, one without a disk too: an error here is a requester on the Workbench
+{
+    return type == ACTION_IS_FILESYSTEM || type == ACTION_FLUSH || type == ACTION_INHIBIT || type == ACTION_CURRENT_VOLUME || type == ACTION_DISK_INFO;
+}
+
 // ---- the volume --------------------------------------------------------------------------------------------------------------------------------------------------
 static void tell_workbench(struct Handler *e, UBYTE cls)        // as trackdisk's disk change does: the Workbench looks at every drive then
 {
@@ -372,8 +377,8 @@ __attribute__((section(".entry"))) void entry(void)
     for (;;) {
         for (struct Message *m; (m = GetMsg(e->mine)) != 0;) {
             struct DosPacket *p = (struct DosPacket *)m->node.name;
-            if (here || p->type == ACTION_IS_FILESYSTEM || p->type == ACTION_DISK_INFO) {
-                packet(e, p);                                   // in another machine nothing is shown: these two ask nobody
+            if (here || asks_nobody(p->type)) {
+                packet(e, p);
             } else {
                 answer(e, p, 0, ERROR_NO_DISK);
             }

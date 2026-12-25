@@ -51,6 +51,23 @@ static void amiga_date(uint16_t fdate, uint16_t ftime, uint32_t out[3])
     out[2] = (uint32_t)((ftime & 31) * 2 * 50);
 }
 
+// The Workbench shows only what has an icon, and a file from a PC has none: a new folder's window would be empty. So the volume has an icon of its own whose window shows all files, as long as the folder
+// has no Disk.info; one the Amiga saves (Snapshot) is a file in the folder and counts from then on.
+static const uint8_t disk_info[] = {     // made by tools/share_disk.py icon
+    0xE3, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2C, 0x00, 0x13, 0x00, 0x04, 0x00, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x50, 0x00, 0x28, 0x01, 0xA4, 0x00, 0x8C, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x02, 0x40, 0x02, 0x7F,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x5A, 0x00, 0x28, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x01, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2C, 0x00, 0x12, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x03, 0xFF, 0xC0, 0x00, 0x00, 0x00, 0x03, 0xFF, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0x03, 0xFF,
+    0xFF, 0xFF, 0xFE, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0x03, 0xFF, 0xFF, 0xFF,
+    0xFE, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0x07, 0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0xFF, 0x80, 0x00, 0x00, 0x00, 0x07, 0xFF, 0x80, 0x00, 0x00, 0x00, 0x07, 0xFF, 0x80, 0x00, 0x00, 0x00, 0x07, 0xFF,
+    0xFF, 0xFF, 0xFC, 0x00, 0x07, 0xFF, 0xFF, 0xFF, 0xFC, 0x00, 0x07, 0xFF, 0xFF, 0xFF, 0xFC, 0x00, 0x07, 0xFF, 0xFF, 0xFF, 0xFC, 0x00, 0x07, 0xFF, 0xFF, 0xFF, 0xFC, 0x00, 0x07, 0xFF, 0xFF, 0xFF,
+    0xFC, 0x00, 0x07, 0xFF, 0xFF, 0xFF, 0xFC, 0x00, 0x07, 0xFF, 0xFF, 0xFF, 0xFC, 0x00, 0x07, 0xFF, 0xFF, 0xFF, 0xFC, 0x00, 0x07, 0xFF, 0xFF, 0xFF, 0xFC, 0x00, 0x07, 0xFF, 0xFF, 0xFF, 0xFC, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01,
+};
+
 static bool crop_file(const char *rel)                        // the names of Main_MiSTer's table: the core's name there is Amiga (AmigaVision) or Minimig
 {
     return !strcasecmp(rel, "Amiga_vadjust.dat") || !strcasecmp(rel, "Minimig_vadjust.dat");
@@ -192,6 +209,12 @@ bool Share::kind(const char *rel, bool *dir, uint64_t *size)
     return true;
 }
 
+bool Share::own_icon(const char *rel)
+{
+    bool d;
+    return root_[0] && !strcasecmp(rel, "Disk.info") && !kind(rel, 0, 0) && kind("", &d, 0);
+}
+
 // The Amiga's name (BSTR bytes) below the lock `key` (0: the root) as a path of the shared folder, without ".." and without a way out: "a//b" (the empty part is the
 // parent), "/x" (the parent), ":x" (from the root). What stands before a ":" is a name AmigaDOS has resolved already, a volume, a device or an assign: the lock that comes with it is
 // where the rest begins. Latin-1 into UTF-8 by the folder disk's rule. 0 or an AmigaDOS error.
@@ -310,7 +333,7 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         const uint8_t *an; int al;
         if (sz < 17 || !bstr(16, &an, &al)) return ERR_BAD_NUMBER;
         if ((err = resolve(rd32(rq + 8), an, al, rel, 0)) != 0) return err;
-        if (!kind(rel, &dir, 0)) return missing();
+        if (!kind(rel, &dir, 0) && !own_icon(rel)) return missing();
         Lock *l = add_lock((uint8_t)rd32(rq + 12), rel, &err);
         if (!l) return err;
         wr32(rs + 12, l->key);
@@ -360,7 +383,10 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         Lock *l = lock_of(k);
         if (!l) return ERR_INVALID_LOCK;
         const char *r = l->rel;
-        if (!kind(r, &dir, &size)) return missing();
+        if (!kind(r, &dir, &size)) {
+            if (!own_icon(r)) return missing();
+            size = sizeof(disk_info);
+        }
         uint32_t date[3] = { 0, 0, 0 };
         if (dir && (err = list_dir(k, r)) != 0) return err;
         fill_exam(rs, KEY_BASE, dir, dir ? 0 : size, date, r[0] ? last_part(r) : "Shared", rlen);
@@ -402,7 +428,8 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         if (root) return ERR_OBJECT_WRONG_TYPE;
         bool exists = kind(rel, &dir, &size);
         if (exists && dir) return ERR_OBJECT_WRONG_TYPE;
-        if (!exists && type == ACTION_FINDINPUT) return missing();
+        const bool icon = type == ACTION_FINDINPUT && own_icon(rel);
+        if (!exists && type == ACTION_FINDINPUT && !icon) return missing();
         File *f = 0;
         for (int i = 0; i < SHARE_MAX_FILES && !f; i++) if (!files_[i].key) f = &files_[i];
         if (!f) return ERR_NO_FREE_STORE;
@@ -419,7 +446,7 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
                 return kind(par, &pd, 0) && pd ? ERR_DISK_WRITE_PROTECTED : ERR_DIR_NOT_FOUND;
             }
         }
-        if (root_[0]) {
+        if (root_[0] && !icon) {
             cf = fs_->open(path, wr);
             if (!cf && !crop) return missing();
             if (cf && wr && !cf->writable()) {
@@ -434,7 +461,8 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         } while (file_of(f->key) != f);
         f->f = cf;
         f->pos = 0;
-        f->size = cf ? cf->size() : 0;
+        f->size = cf ? cf->size() : icon ? sizeof(disk_info) : 0;
+        f->icon = icon;
         f->wr = wr;
         snprintf(f->rel, sizeof(f->rel), "%s", rel);
         if (crop) {                                                 // an update changes the table that is there
@@ -452,11 +480,12 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         if (want > SHARE_BUF) want = SHARE_BUF;
         File *f = file_of(rd32(rq + 8));
         // MiSTer's driver never replies to its caller after an answer without success: a failed read is a read of fewer bytes, and the error stands beside it for a driver that looks
-        if (f && f->f && f->pos < f->size) {
+        if (f && (f->f || f->icon) && f->pos < f->size) {
             uint64_t left = f->size - f->pos;
             uint32_t n = left < want ? (uint32_t)left : want;
             uint8_t *buf = (uint8_t *)rs + 64;                      // the reply is short; the data goes to the window from the work area behind it
-            if (f->f->read(f->pos, buf, n)) {
+            if (f->icon) memcpy(buf, disk_info + f->pos, n);
+            if (f->icon || f->f->read(f->pos, buf, n)) {
                 w.write(WIN_DATA, buf, n);
                 f->pos += n;
                 got = n;
@@ -595,7 +624,8 @@ int Share::do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs
         uint64_t freeb = 0;
         uint32_t total = 10, used = 1;                               // as MiSTer's host when the medium cannot say, and when there is none
         if (root_[0] && fs_->free_bytes(root_, &freeb)) {
-            total = (uint32_t)(freeb / 512 > 0xFFFFFFFFull ? 0xFFFFFFFFu : freeb / 512);                // the medium says what is free, not its size: the disk shows that much, all of it free
+            // the medium says what is free, not its size: the disk shows that much, all of it free; less than 2 GB, because the Amiga's programs count the bytes in 31 bits
+            total = freeb > 0x7FFFFFFFull ? 0x7FFFFFFFu / 512 : (uint32_t)(freeb / 512);
             used = 0;
         }
         wr32(rs + 12, total);
