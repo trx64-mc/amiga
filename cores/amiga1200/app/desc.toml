@@ -266,6 +266,11 @@ pick_dir = true
 pick_label = "Use this folder"
 
 [[task]]
+label = "Eject shared folder"
+op = "amiga.share_eject"
+show_state = "amiga.share.folder"
+
+[[task]]
 label = "Map buttons, port 2"
 op = "menu.pad_map_port"
 group = "input"
@@ -336,13 +341,6 @@ exts = ".hdf"
 mount = "Mount HD2"
 empty_tasks = "Mount folder as HD2,Create blank HDF"
 mounted_tasks = "Mount folder as HD2"
-
-[[media]]
-name = "Shared folder"
-state = "amiga.share.folder"
-eject_op = "amiga.share_eject"
-empty_tasks = "Choose shared folder"
-mounted_tasks = "Choose shared folder"
 
 # ---- file types
 [[filetype]]

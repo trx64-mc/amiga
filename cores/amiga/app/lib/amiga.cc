@@ -123,6 +123,7 @@ static const Task tasks[] = {
     { "Mount folder as HD2", "sectors.mount_folder", mfold2, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     // T362: the shared folder: the folder picker, then a name below it (empty: the folder itself); the text handed over is "<folder>/<name>"
     { "Choose shared folder", "amiga.share_set", sharefold, 1, false, "Folder below it (empty: this one)", 0, true, "Use this folder" },
+    { "Eject shared folder", "amiga.share_eject", 0, 0, false, 0, 0, false, 0, 0, 0, "amiga.share.folder" },   // listed while a folder is shared (SDK 0.8.1: the record holds 7 media, DF0-DF3 and HD0-HD2, so this is no media row)
     { "Map buttons, port 2", "menu.pad_map_port", 0, 0, false, 0, 0, false, 0, "input" },   // T225 D3: a task (shown on the Input tab, T226), not a setting: it opens a dialog
 };
 
@@ -146,7 +147,6 @@ static const MediaSlot media[] = {
     { "HD0", "amiga.hd0.image", "sectors.eject", hd0, 1, 0, ".hdf", "Mount HD0", "Mount folder as HD0,Create blank HDF", "Mount folder as HD0" },
     { "HD1", "amiga.hd1.image", "sectors.eject", hd1, 1, 0, ".hdf", "Mount HD1", "Mount folder as HD1,Create blank HDF", "Mount folder as HD1" },
     { "HD2", "amiga.hd2.image", "sectors.eject", hd2, 1, 0, ".hdf", "Mount HD2", "Mount folder as HD2,Create blank HDF", "Mount folder as HD2" },
-    { "Shared folder", "amiga.share.folder", "amiga.share_eject", 0, 0, 0, 0, 0, "Choose shared folder", "Choose shared folder" },   // T362: MiSTer's driver (`mount share:`) shows this folder; default: nothing
 };
 
 // The contributor: the names of the slots as state values. Nothing else is the core's own.
@@ -510,9 +510,9 @@ static CoreDesc make(int v)
     d.store = a.store;
     d.min_contract = 1;
     d.settings = s; d.nsettings = ns;
-    d.tasks = tasks; d.ntasks = 16;
+    d.tasks = tasks; d.ntasks = 17;
     d.filetypes = filetypes; d.nfiletypes = 2;
-    d.media = media; d.nmedia = 8;
+    d.media = media; d.nmedia = 7;
     d.machine_info = "Chipset,Chip RAM,Slow RAM,Fast RAM";
     // 720 x 540 at scale 2 on 1920 x 1080; the three buffers are gateware parameters (FB_BUFS, FB_BYTE0): no FB_BASE / FB_STRIDE register
     d.video = { 720, 540, 2, 240, 0, 0x01000000u + AM_W_FB, 0x100000u, 3, AM_FB_LATEST, AM_FRAME_SEQ, 0, 0, 2 };
