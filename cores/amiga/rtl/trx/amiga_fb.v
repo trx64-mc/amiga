@@ -90,7 +90,6 @@ module amiga_fb #(
     wire [2:0] inflight = sent - done_c;
     reg [127:0] lb [0:511];
     reg        ln_tgl = 1'b0;
-    reg [3:0]  ln_gap = 4'd0;                         // sys_clk clocks since ln_tgl last moved (15 = long ago): the ui side samples ln_tgl, two moves closer than its clock are lost, and the writer waits for ever
     // T270 D13: the sprite mask, a bit per pixel
     reg        f_dbl = 1'b0;                          // T344: a doubled mode as this frame started
     reg [9:0]  f_dx = 10'd0, f_dy = 10'd0, f_dt = 10'd0;
@@ -145,6 +144,12 @@ module amiga_fb #(
     wire        in_col = (xcnt >= x0) && (xcnt < x0 + COLS[11:0]);
     wire [9:0]  k_w = cap_ly - y0;           // the window line of the line being handed over
     wire [9:0]  fb_n = (f_dbl || LINES >= 270) ? 10'd540 : 2 * LINES;     // the rows of the window end here (exclusive): the bottom fill stops before it
+    wire [9:0]  n_row = f_dbl ? k_w + f_dt + 10'd1 : {k_w[8:0], 1'b0} + (l_lace ? (second ? (l_f1 ? 10'd3 : 10'd2) : (l_f1 ? 10'd2 : 10'd1)) : 10'd2);
+    // The black rows are written once, not at every frame: from blk[b] on buffer b is black. A frame of the same height finds them black and is done at once. (Written at every frame
+    // the fill of an NTSC frame, 78 rows, outlasts the vertical blanking under load; the next frame's start then dropped the done, at every frame, and no picture came.)
+    reg  [9:0]  blk [0:3];
+    initial begin blk[0] = 10'd540; blk[1] = 10'd540; blk[2] = 10'd540; blk[3] = 10'd540; end
+    wire [9:0]  fb_e = (f_dbl || blk[fwb] > fb_n) ? fb_n : blk[fwb];     // the bottom fill ends here (exclusive)
     wire        k0 = (k_w == 10'd0);
     wire        a_none = ~f_f1 & k0;                  // no first-field row above the first line of an even second field
     wire [7:0] msh_px = {sp_ok & spr, msh[7:1]};      // the byte if this pixel is its last
@@ -162,7 +167,6 @@ module amiga_fb #(
         ack_d <= ack_s[1];
         if (ack_s[1] != ack_d) done_c <= done_c + 3'd1;     // the ui side toggles once for every line it has written
         hd <= {hd[4:0], 1'b0};
-        if (ln_gap != 4'd15) ln_gap <= ln_gap + 4'd1;
         mb1 <= 1'b0; mb2 <= mb1; mb_d2 <= mb_d1; mb_ok2 <= mb_ok1; mk_s2 <= mk_s1; mk_i2 <= mk_i1;
         kw_r <= k_w;                                  // 90 * the window line: the first byte of the line in sa, ready four clocks after the line starts (a byte is 16 ticks away at the least)
         kt1 <= {kw_r[8:0], 6'd0} + {kw_r[8:0], 4'd0}; kt2 <= {kw_r[8:0], 3'd0} + {kw_r[8:0], 1'b0}; kb <= kt1 + kt2;
@@ -236,22 +240,24 @@ module amiga_fb #(
             if (inflight == 3'd3) overruns <= overruns + 16'd1;     // three lines wait for the DDR2: this one is lost (the slot is written again by the next line)
             else begin
                 q_row[wp] <= f_dbl ? k_w + f_dt : {k_w[8:0], 1'b0} + ((l_lace && l_f1) ? 10'd1 : 10'd0);
-                nrow <= f_dbl ? k_w + f_dt + 10'd1 : {k_w[8:0], 1'b0} + (l_lace ? (second ? (l_f1 ? 10'd3 : 10'd2) : (l_f1 ? 10'd2 : 10'd1)) : 10'd2);   // the next row that is not this line's: the row after its pair; woven: after its own row (a first field's fill takes every row from there, the second field's its own parity)
+                nrow <= n_row;   // the next row that is not this line's: the row after its pair; woven: after its own row (a first field's fill takes every row from there, the second field's its own parity)
+                if (f_dbl) blk[fwb] <= 10'd540; else if (n_row > blk[fwb]) blk[fwb] <= n_row;
                 q_fill[wp] <= 1'b0;
                 q_crow[wp] <= {k_w[8:0], 1'b0} + (f_f1 ? 10'd0 : 10'h3FF);
                 q_dbl[wp] <= ~l_lace & ~f_dbl;
                 q_wb[wp] <= fwb;
-                ln_tgl <= ~ln_tgl; ln_gap <= 4'd0; sent <= sent + 3'd1; wp <= wp + 2'd1;
+                ln_tgl <= ~ln_tgl; sent <= sent + 3'd1; wp <= wp + 2'd1;
             end
         end
         // T344: the rows the frame has no line for, black, after the last line (every mode, since the bottom fill; the slot wp holds no line then; the rows above the first line of a doubled mode come first: before the first line there is no time: 66 rows take longer than the queue holds)
-        if ((fl_top || fl_bot) && !cap && !tail && hd == 6'd0 && ln_gap == 4'd15 && inflight != 3'd3) begin
-          if (!fl_top && nrow >= fb_n) fl_bot <= 1'b0;                 // the last row is there (looked at here: the last line may be handed over after the frame's end)
+        if ((fl_top || fl_bot) && !cap && !tail && hd == 6'd0 && inflight != 3'd3) begin
+          if (!fl_top && nrow >= fb_e) fl_bot <= 1'b0;                 // the last row is there (looked at here: the last line may be handed over after the frame's end)
           else begin
             q_fill[wp] <= 1'b1; q_corr[wp] <= 1'b0; q_dbl[wp] <= 1'b0; q_wb[wp] <= fwb; q_step[wp] <= second;
-            q_row[wp] <= fl_top ? 10'd0 : nrow; q_fend[wp] <= fl_top ? f_dt - 10'd1 : fb_n - 10'd1;
+            q_row[wp] <= fl_top ? 10'd0 : nrow; q_fend[wp] <= fl_top ? f_dt - 10'd1 : fb_e - 10'd1;
             if (fl_top) fl_top <= 1'b0; else fl_bot <= 1'b0;
-            ln_tgl <= ~ln_tgl; ln_gap <= 4'd0; sent <= sent + 3'd1; wp <= wp + 2'd1;
+            if (f_dbl) blk[fwb] <= 10'd540; else if (!second) blk[fwb] <= nrow;      // a second field's fill writes its own parity only
+            ln_tgl <= ~ln_tgl; sent <= sent + 3'd1; wp <= wp + 2'd1;
           end
         end
         // frame done: all lines written (acknowledged by the ui side)

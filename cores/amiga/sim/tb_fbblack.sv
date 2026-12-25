@@ -7,6 +7,7 @@
 //      field writes over them)
 //   3. a frame without a line, a frame whose lines all lie before the window: all 540 rows black
 //   4. three frames of 225 lines back to back (the blanking of 20 lines between them): every frame complete (a done each), nothing lost
+//   5. NTSC on a DDR2 side as slow as it gets under load (the lines just fit, the black rows do not fit into the blanking): after the first frames every frame of 231 lines is done
 // and in every case: no write outside the three buffers, no line lost (overruns), one done toggle per frame or pair.
 `timescale 1ns / 1ps
 module tb_fbblack;
@@ -33,7 +34,9 @@ module tb_fbblack;
         .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(1'b1), .r(r), .g(g), .b(b), .spr(1'b0), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
 `endif
         .enable(1'b1), .quiet(quiet), .wb_idx(wb_idx), .frame_start_tgl(fstart), .frame_done_tgl(fdone), .field_tgl(ftgl), .frames(), .overruns(overruns),
-        .dbl(1'b0), .dbl_x(10'd0), .dbl_y(10'd0), .dbl_top(10'd0), .weave(1'b1), .mfix(1'b1), .a_mask(), .ui_clk(ui_clk), .ui_rst(1'b0), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_valid));
+        .dbl(1'b0), .dbl_x(10'd0), .dbl_y(10'd0), .dbl_top(10'd0), .weave(1'b1), .mfix(1'b1), .a_mask(), .ui_clk(ui_clk), .ui_rst(1'b0), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_valid & slow_ok));
+    reg slow = 1'b0; reg [3:0] sc = 4'd0; always @(posedge ui_clk) sc <= sc == 4'd12 ? 4'd0 : sc + 4'd1;
+    wire slow_ok = ~slow | (sc < 4'd3);
     // the buffers
     reg [127:0] mem [0:3*540*WPR-1];
     integer i;
@@ -43,7 +46,7 @@ module tb_fbblack;
     wire [1:0]  bufn = off / BW;
     wire [26:0] roww = bufw / RW;
     integer outside = 0;
-    always @(posedge ui_clk) if (a_valid) begin
+    always @(posedge ui_clk) if (a_valid & slow_ok) begin
         if (bufn > 2 || roww > 539 || (bufw % RW) % 8 != 0) outside = outside + 1;
         else mem[(bufn * 540 + roww) * WPR + (bufw % RW) / 8] <= a_data;
     end
@@ -149,6 +152,15 @@ module tb_fbblack;
         check_buf(1, 1'b0, 225, 0, "back to back, buffer 1");
         check_buf(2, 1'b0, 225, 0, "back to back, buffer 2");
         check_cnt(4, "back to back: dones, overruns, writes outside");
+        // 5. NTSC under load
+        wb_idx = 2'd0; field(1'b0, 1'b0, 270); settle; wb_idx = 2'd1; field(1'b0, 1'b0, 270); settle; wb_idx = 2'd2; field(1'b0, 1'b0, 270); settle;
+        slow = 1'b1;
+        for (bn = 0; bn < 6; bn = bn + 1) begin wb_idx = bn % 3; field(1'b0, 1'b0, 231); end
+        d0 = fds; ov0 = overruns;
+        for (bn = 0; bn < 9; bn = bn + 1) begin wb_idx = bn % 3; field(1'b0, 1'b0, 231); end
+        slow = 1'b0; settle;
+        check_buf(2, 1'b0, 231, 0, "NTSC under load, buffer 2");
+        check_cnt(9, "NTSC under load: a done for every frame");
         if (errors == 0) $display("PASS tb_fbblack errors=0"); else $display("FAIL tb_fbblack errors=%0d", errors);
         $finish;
     end
