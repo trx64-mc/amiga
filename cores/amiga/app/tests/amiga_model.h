@@ -10,7 +10,7 @@
 #include "cores.h"
 #include "amiga_regs.h"
 #ifndef AM_FB_SKIP_X
-// the A1200's crop window registers (cores/amiga1200/app/gateware.toml, block crop): the Amiga 500's TOML A has none; the tests that prove the A500 does not decode them name them as numbers
+// the registers the model and the tests name as numbers
 #define AM_FB_SKIP_X    0x0D0
 #define AM_FB_SKIP_Y    0x0D2
 #define AM_FB_COLS      0x0D4

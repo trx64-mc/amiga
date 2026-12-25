@@ -3,7 +3,7 @@
 // the application is driven through a start (settings, hold, release), the four floppy slots, both hard disks, the mouse and the picture
 // window, and every register it writes or reads must be one the A500 gateware decodes. The A1200 has its own app (T213.3): built as that app
 // (TEST_APP_A1200, unit a12) the same checks run on its record against ITS gateware copy, and the A500's decode is the control of the checker
-// (the A1200's display and crop window registers are outside it and must be caught).
+// (a register no gateware decodes must be caught).
 #include "check.h"
 #include "amiga_model.h"
 #include "boot.h"
@@ -319,7 +319,7 @@ int main()
     sysmode_case(&amiga_desc, 462);
     Decode dec = read_decode(COREAPP_DIR "/../cores/amiga/rtl/trx/amiga_regs.v");
     CHECK(dec.wr.count(AM_CTRL) && dec.wr.count(AM_HDF_MOUNT) && dec.wr.count(AM_MOUSE_DY) && dec.rd.count(AM_STATUS) && dec.rd.count(AM_FEAT));
-    CHECK(!dec.wr.count(AM_FB_SKIP_X) && dec.rd.count(AM_DIW_V));             // the decode is the A500's: the display window (T346), no crop window
+    CHECK(dec.wr.count(AM_FB_SKIP_X) && dec.rd.count(AM_DIW_V));              // the gateware has the display window (T346) and the crop window (T364)
 
     // the A500 record: the application touches nothing the gateware does not decode, and it does touch the machine (not vacuous)
     int nw = 0, nr = 0;
