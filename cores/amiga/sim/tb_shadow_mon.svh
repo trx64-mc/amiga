@@ -155,7 +155,7 @@ task pp_dump(input integer b);
         $fclose(pp_f); pp_n = pp_n + 1;
     end
 endtask
-always @(posedge sys_clk) if (BOOT && cyc % 31526000 == 0 && cyc > 0) pp_dump(core.fb.fwb);
+always @(posedge sys_clk) if (BOOT && cyc % 31526000 == 0 && cyc > 0) pp_dump(core.fb.start_buf);
 
 // ---- BOOT: the fire buttons of both ports, the left mouse button, Return and Space pressed for +firehold ms every +firestep ms
 // from +fire0 ms, to get past the menus of a game; none without +fire0

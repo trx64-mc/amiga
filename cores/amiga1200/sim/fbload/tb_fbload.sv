@@ -121,17 +121,15 @@ module tb_fbload #(
     reg  [7:0] fcnt = 8'd0;                        // field counter: the blue channel of a lace stream (the motion is spr, held high, D11)
     always @(posedge sys_clk) if (ce28 && dh == 11'd1815 && dv == 9'd312) begin f1 <= ~f1; fcnt <= fcnt + 8'd1; end
     wire [7:0] pr = dv[7:0], pg = dh[10:3], pb = (LACE != 0) ? fcnt : 8'h55;
-    reg  [1:0] wb_idx = 2'd0;
+    // the application's buffer rotation: every buffer but the last complete one is free
+    wire [1:0] fd_buf; wire [2:0] free = 3'b111 & ~(3'b001 << fd_buf);
     wire fs_tgl, fd_tgl, fld_tgl; wire [15:0] fb_frames, fb_over;
-    amiga_fb #(.FB_BASE_W(27'h2000000), .BUF_STRIDE_W(27'h100000)) fb (
+    reg fs_d = 1'b0; always @(posedge sys_clk) fs_d <= fs_tgl;
+    amiga_fb #(.PX32(1), .FB_BASE_W(27'h2000000), .BUF_LOG2(20)) fb (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .ce28(ce28), .r(pr), .g(pg), .b(pb), .spr(LACE != 0),   // D11: every pixel of an interlaced stream is a sprite pixel, every block moves (the worst case)
-        .hblank(hblank), .vblank(vblank), .lace(LACE != 0), .field1(f1 & (LACE != 0)), .enable(1'b1), .quiet(), .wb_idx(wb_idx),
-        .skip_x(9'd36), .skip_y(8'd10), .cols_w(7'd90), .lines(9'd270),
-        .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
+        .hblank(hblank), .vblank(vblank), .lace(LACE != 0), .field1(f1 & (LACE != 0)), .enable(1'b1), .quiet(), .free(free), .win({1'b0, 10'd270, 7'd90, 8'd10, 9'd36}),
+        .frame_start_tgl(fs_tgl), .start_buf(), .frame_done_tgl(fd_tgl), .done_buf(fd_buf), .field_tgl(fld_tgl), .frames(fb_frames), .losses(fb_over),
         /*T270 D12, D13*/ .dbl(1'b0), .dbl_x(10'd0), .dbl_y(10'd0), .dbl_top(10'd0), .weave(1'b1), .mfix(1'b1), .a_mask(a_mask), .ui_clk(ui_clk), .ui_rst(dd_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));
-    // the application's buffer rotation (amiga_regs pick: the next of three)
-    reg fs_d = 1'b0;
-    always @(posedge sys_clk) begin fs_d <= fs_tgl; if (fs_tgl != fs_d) wb_idx <= (wb_idx == 2'd2) ? 2'd0 : wb_idx + 2'd1; end
 
     // the dummy VIC raster of amiga_core (the still capture's input): 504 dots of 4 clocks, 312 lines
     reg [1:0] dph = 2'd0; reg [8:0] dx = 9'd0, dy = 9'd0;
@@ -225,11 +223,11 @@ module tb_fbload #(
     // ------------------------------------------------------------------ measurements
     // writer: lines handed over, the deepest queue, the time of a line on the ui side (U_IDLE left -> fin), the wait for a_ready per word
     integer infl_max = 0, ln_n = 0, ln_sum = 0, ln_max = 0, ln_t0 = 0, cyc = 0, put_wait = 0, words = 0;
-    always @(posedge sys_clk) if (fb.inflight > infl_max) infl_max = fb.inflight;
+    always @(posedge sys_clk) if (fb.cap.lines > infl_max) infl_max = fb.cap.lines;
     always @(posedge ui_clk) begin
         cyc = cyc + 1;
-        if (fb.us == 3'd0 && fb.pend != 3'd0 && !fb.fin) ln_t0 = cyc;
-        if (fb.fin) begin ln_n = ln_n + 1; ln_sum = ln_sum + (cyc - ln_t0); if (cyc - ln_t0 > ln_max) ln_max = cyc - ln_t0; end
+        if (fb.eng.st == 3'd0 && fb.c_have && !fb.c_out[32]) ln_t0 = cyc;
+        if (fb.eng.l_done) begin ln_n = ln_n + 1; ln_sum = ln_sum + (cyc - ln_t0); if (cyc - ln_t0 > ln_max) ln_max = cyc - ln_t0; end
         if (a_valid && !a_ready) put_wait = put_wait + 1;
         if (a_valid && a_ready) words = words + 1;
     end
@@ -332,7 +330,7 @@ module tb_fbload #(
     reg [15:0] ov_d = 16'd0; integer amiga_lines = 0; reg [10:0] dh_d = 11'd0;
     always @(posedge sys_clk) begin
         ov_d <= fb_over;
-        if (fb_over != ov_d) $display("%0t ns: LOST line (Amiga line %0d, overruns %0d, queue %0d)", $time / 1000, dv, fb_over, fb.inflight);
+        if (fb_over != ov_d) $display("%0t ns: LOST line (Amiga line %0d, overruns %0d, queue %0d)", $time / 1000, dv, fb_over, fb.cap.lines);
         dh_d <= dh;
         if (run_amiga && dh == 11'd0 && dh_d != 11'd0) begin
             amiga_lines = amiga_lines + 1;

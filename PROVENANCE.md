@@ -30,7 +30,7 @@ MultiCore's history. The Minimig, NanoMig, fx68k and TG68K sources are copies of
 | `cores/<id>/sim/models/mig_ui_model.v` | MultiCore `host/sim/mig_ui_model.v` | the comment's path |
 | `cores/<id>/sim/models/xilinx_models.v`, `ddr2_model.v` | MultiCore `designs/ddr2_test/sim/` | none |
 | `cores/<id>/sim/models/avrgb/run_rq.sh`, `tb_avrgb_rq.v` | MultiCore `host/sim/avrgb/` | `run_rq.sh` reads the stage (`STAGE=`) instead of `host/`; the raster-path check reads the core's `core.toml` and the stage |
-| `cores/amiga/sim/fbeq_base/` | MultiCore `cores/amiga/rtl/trx/amiga_fb.v` and `cores/amiga1200/rtl/amiga_fb.v` at commit `3cf10b2d7` (before the motion-adaptive weave) | none; `run_fbeq.sh` used `git show` on these |
+| `cores/amiga/sim/fb/ref_a500_0.8.0.v`, `ref_a1200_0.8.0.v` | this repository's `amiga_fb.v` of both cores at the tag `v0.8.0` | the module is renamed `amiga_fb_ref` |
 | `cores/amiga1200/sim/tg68k/TG68KdotC_Kernel.v` | NanoMig's `sim/TG68KdotC_Kernel.v` (commit `a19604a1`), by way of MultiCore | none (LGPL, `cores/amiga1200/rtl/NOTICE`) |
 
 ## Upstream of the gateware

@@ -79,10 +79,10 @@ module tb_sdc;
         .build(32'd0), .ddr_cal(64'd0), .px_we(), .px_re(), .px_rdata(8'd0), .ev_vsync(1'b0), .ev_flip(1'b0), .rtc_loaded(1'b0), .rk_room(1'b1),
         .mb_done_tgl(r_mbdone),
         .mb_done_tag(r_mbtag),
-        .status(8'd0), .frame_start_tgl(1'b0), .frame_done_tgl(1'b0), .frames(16'd0), .overruns(16'd0), .stat_val(32'd0),
+        .status(8'd0), .frame_start_tgl(1'b0), .frame_start_buf(2'd0), .frame_done_tgl(1'b0), .frame_done_buf(2'd0), .frames(16'd0), .overruns(16'd0), .stat_val(32'd0),
         .mb_req_tgl(mb_tgl), .mb_req_we(mb_we), .mb_req_drv(mb_drv), .mb_req_lba(mb_lba),
         .mb_req_tag(mb_tag),
-        .dlog_empty(1'b1), .dlog_head(10'd0), .dlog_ovf(1'b0), .diw(40'd0), .fbwin(), .dlog_pop(), .wb_idx());
+        .dlog_empty(1'b1), .dlog_head(10'd0), .dlog_ovf(1'b0), .diw(40'd0), .fbwin(), .fbwin_tgl(), .dlog_pop(), .fb_free());
     task cw_wr(input [11:0] off, input [7:0] d);
         begin @(posedge cpu_clk); cw_we <= 1'b1; cw_addr <= {5'd0, off}; cw_wdata <= d; @(posedge cpu_clk); cw_we <= 1'b0; @(posedge cpu_clk); @(posedge cpu_clk); end
     endtask

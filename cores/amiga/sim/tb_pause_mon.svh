@@ -139,7 +139,7 @@ task pm_do_pause(input integer k, input integer hold_clk);
     begin
         b_mem = !core.mem.quiet; b_fb = !core.fb.quiet; b_sdc = !core.sdc.quiet; b_pend = core.m_pend;
         pm_busy_mem = pm_busy_mem + b_mem; pm_busy_fb = pm_busy_fb + b_fb; pm_busy_sdc = pm_busy_sdc + b_sdc; pm_busy_pend = pm_busy_pend + b_pend;
-        if (core.fb.in_frame) pm_mid_frame = pm_mid_frame + 1;
+        if (core.fb.cap.in_frame) pm_mid_frame = pm_mid_frame + 1;
         t_req = pm_tick;
         if (AUDIO && al >= 24'sd100000) pm_audio_seen = 1;
         if (AUDIO && pm_audio_seen && al < 24'sd100000) begin pm_errors = pm_errors + 1; $display("FAIL: audio not playing before the pause (%0d)", al); end
@@ -158,9 +158,9 @@ task pm_do_pause(input integer k, input integer hold_clk);
             if (!core.mem.quiet || !core.fb.quiet || !core.sdc.quiet) begin pm_errors = pm_errors + 1; $display("FAIL: paused rose but a unit is busy"); end
             pm_sig0 = pm_sig; pm_tick0 = pm_tick; pm_fr0 = core.fb.frames; pm_hash0 = pm_fbh(last_idx);
             if (pm_nshown > 0 && pm_hash0 !== pm_last_hash) begin pm_errors = pm_errors + 1; $display("FAIL: the shown buffer is not the last complete frame"); end
-            if (core.fb.in_frame && core.fb.fwb == last_idx[1:0]) begin pm_errors = pm_errors + 1; $display("FAIL: the frame in progress writes into the shown buffer"); end
+            if (core.fb.cap.in_frame && core.fb.start_buf == last_idx[1:0]) begin pm_errors = pm_errors + 1; $display("FAIL: the frame in progress writes into the shown buffer"); end
             $display("pause %0d at tick %0d: acknowledged after %0d clocks, %0d ticks after the request (busy mem %0d fb %0d sdc %0d pend %0d, mid frame %0d), hold %0d clocks",
-                     k, t_req, ack, pm_tick - t_req, b_mem, b_fb, b_sdc, b_pend, core.fb.in_frame, hold_clk);
+                     k, t_req, ack, pm_tick - t_req, b_mem, b_fb, b_sdc, b_pend, core.fb.cap.in_frame, hold_clk);
             pm_hold = 1;
             hold_ticks = 0;
             repeat (hold_clk) @(posedge sys_clk);

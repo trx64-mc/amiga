@@ -536,7 +536,7 @@ module tb_l2;
                 cw_write(17'h0D0, 8'd56); cw_write(17'h0D1, 8'd0); cw_write(17'h0D2, 8'd8); cw_write(17'h0D4, 8'd60);
                 cw_write(17'h0D6, 8'd100); cw_write(17'h0D7, 8'd0);
             end else begin
-                cw_write(17'h0D0, 8'd120); cw_write(17'h0D1, 8'd0);
+                cw_write(17'h0D0, 8'd120); cw_write(17'h0D1, 8'd0); cw_write(17'h0D7, 8'd1);
             end
         end
         cw_write(17'h010, 8'h01);   // irq enable: frame complete
@@ -598,7 +598,7 @@ module tb_l2;
         end
         if (WINCHK == 4) begin                                // T344: gen_dblpal.py's picture, compared outside (run_dblpal.sh)
             dump_ppm(last_idx, 344);
-            $display("dblpal: status %0d, frames %0d, overruns %0d", core.dbl, core.fb.frames, core.fb.overruns);
+            $display("dblpal: status %0d, frames %0d, overruns %0d", core.dbl, core.fb.frames, core.fb.losses);
         end else if (WINCHK == 3) begin : early
             // T346: the window of 270 lines starts 25 lines earlier: every line of the screen 50 rows lower, and above it the Amiga's own border, no black
             integer r2, nb;
@@ -620,6 +620,10 @@ module tb_l2;
             $display("winchk: DIW_H %08x DIW_V %08x", dh, dv);
             check(dh == 32'h01C10081, "DIW_H = HDIWSTRT 0x081, HDIWSTOP 0x1C1");
             check(dv == 32'h012C002C, "DIW_V = VDIWSTRT 0x02C, VDIWSTOP 0x12C");
+            cw_write(17'h0B8, 8'd12); #2000000;                  // T364: the screen mode, a key of Minimig_vadjust.dat
+            cw_read(17'h0BC); dh[7:0] = rd8; cw_read(17'h0BD); dh[15:8] = rd8; cw_read(17'h0BE); dh[23:16] = rd8; cw_read(17'h0BF); dh[31:24] = rd8;
+            $display("winchk: screen mode key %08x", dh);
+            check(dh[23:0] == 24'h11F5E4 || dh[23:0] == 24'h11E5E4, "the screen mode is MiSTer's key of a PAL screen");
             if (WINCHK == 1) begin
                 fx = -1; lx = -1;
                 for (c1 = 0; c1 < 720; c1 = c1 + 1) if (fb_peek(last_idx, 100, c1) == 16'hFFE0) begin if (fx < 0) fx = c1; lx = c1; end
