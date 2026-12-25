@@ -205,7 +205,8 @@ module amiga_core #(
     wire [15:0] m_dout, p2_dout; wire [47:0] m_dout48, p2_dout48; wire p2_ready; wire m_pend;
     // T362: a cycle of the CPU in the window of the shared folder ($DD4000-$DD5FFF, cpu_wrapper sel_dd) is answered by amiga_share, not by the memory: the
     // memory sees no request, the CPU's port sees the memory's data or the window's, and a toggle of either ends the cycle (one of them toggles per cycle)
-    wire fastram_win, p2_sel_m = fastram_sel & ~fastram_win, win_sel = fastram_sel & fastram_win, win_ready, win_busy; wire [15:0] win_dout;
+    wire fastram_win, win_ready, win_busy; wire [15:0] win_dout;          // no initial value beside one in the same list: Vivado refuses it (Synth 8-1577)
+    wire p2_sel_m = fastram_sel & ~fastram_win; wire win_sel = fastram_sel & fastram_win;
     wire [15:0] cpu_dout_mux = fastram_win ? win_dout : p2_dout; wire cpu_ready_mux = p2_ready ^ win_ready;
     wire [7:0] sdc_mounted, sdc_rd, sdc_wr; wire [63:0] sdc_size; wire [31:0] sdc_sector;
     wire sdc_busy, sdc_done, sdc_bstrobe; wire [8:0] sdc_baddr; wire [7:0] sdc_bin, sdc_bout;
