@@ -519,7 +519,7 @@ module tb_l2;
             if (hdf_fd != 0 && HDF_SECT == 0) hdf_mount(hdf_fd, 17'h184, 17'h180);
             else if (hdf_fd != 0) begin cw_write(17'h184, 8'hE0); cw_write(17'h185, 8'h6A); cw_write(17'h186, 8'h32); cw_write(17'h187, 8'h01); end   // 20073312 sectors (AmigaVision.hdf)
             else begin cw_write(17'h184, 8'h00); cw_write(17'h185, 8'h00); cw_write(17'h186, 8'h40); cw_write(17'h187, 8'h00); end   // 4 MB
-            if (hdf_fd == 0 || HDF_SECT != 0) cw_write(17'h180, 8'h01);
+            if ((hdf_fd == 0 && !$test$plusargs("NODISK")) || HDF_SECT != 0) cw_write(17'h180, 8'h01);
             if (hdf_fd1 != 0) hdf_mount(hdf_fd1, 17'h18C, 17'h188);
             if (hdf_fd2 != 0) hdf_mount(hdf_fd2, 17'h194, 17'h190);
             if (IDE2 == 2) begin cw_write(17'h18C, 8'h00); cw_write(17'h18D, 8'h00); cw_write(17'h18E, 8'h40); cw_write(17'h18F, 8'h00); cw_write(17'h188, 8'h01); end   // HD1: 4 MB, announced in the same burst as HD0 and HD2
@@ -531,7 +531,7 @@ module tb_l2;
             for (bk = 0; bk < 65536; bk = bk + 1) win_poke8(24'h800000 + bk, hdrom_buf[bk]);
         end
         if (BOOT) begin
-            cw_write(17'h0A5, 8'h04); if (hdf_fd == 0) cw_write(17'h100, 8'h01);
+            cw_write(17'h0A5, 8'h04); if (hdf_fd == 0 && !$test$plusargs("NODISK")) cw_write(17'h100, 8'h01);   // +NODISK: nothing in any drive
             if (FAST) cw_write(17'h0A2, 8'h01);
             cw_write(17'h0A0, 8'h00);
             $fflush;
