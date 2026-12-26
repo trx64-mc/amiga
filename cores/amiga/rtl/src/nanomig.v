@@ -692,13 +692,40 @@ localparam DRIVES = 3;
    
 // default drive parameters. Should be taken from RDB sector 0   
 reg [15:0] cylinders[DRIVES];
-reg [15:0] sectors[DRIVES];
-reg [15:0] heads[DRIVES];
+reg [7:0]  sectors[DRIVES];   // TRX T370: up to 255 and 16; what an RDB says beyond that is not used (ide_own)
+reg [4:0]  heads[DRIVES];
 
 // total sectors could be calculated from cylinders * sectors * heads
 // which requires DSP units. Instead we simply use the image size
 // divided by 512
 reg [31:0] total_sectors[DRIVES];
+
+// TRX T370: the task file has 4 bits for the head and 8 for the sector. A drive whose RDB has more than 16 heads, more than 255 sectors or more than 65535
+// cylinders gets a geometry of its own here, 16 heads and 63 sectors, for IDENTIFY and for the block number alike (the drivers compute from IDENTIFY only). Its cylinders cover the whole
+// image: size / 1008, rounded up, a bit a byte while the rest of sector 0 passes. The up to 1007 blocks that this is too much are not there: a command for one ends in an error.
+reg [DRIVES-1:0] ide_own;
+reg [9:0]  ide_div_rem;
+reg [15:0] ide_div_q;
+reg	   ide_div_ovf;
+wire [1:0]  ide_div_drv = (ide_drv_state[0] == IDE_DRV_STATE_PARSE) ? 2'd0 : (ide_drv_state[1] == IDE_DRV_STATE_PARSE) ? 2'd1 : 2'd2;
+wire [31:0] ide_div_n = total_sectors[ide_div_drv];
+wire [10:0] ide_div_r = { ide_div_rem, ide_div_n[~sdc_byte_addr[4:0]] };
+wire	    ide_div_ge = ide_div_r >= 11'd1008;
+wire [15:0] ide_div_cyl = (ide_div_ovf || &ide_div_q) ? 16'hffff : ide_div_q + (ide_div_rem != 10'd0);
+always @(posedge clk_sys) if (ce28 && sdc_byte_in_strobe) begin
+   if (sdc_byte_addr == 9'd127) begin
+      ide_div_rem <= 10'd0; ide_div_q <= 16'd0; ide_div_ovf <= 1'b0;
+   end else if (sdc_byte_addr[8:5] == 4'd4) begin   // bytes 128 .. 159
+      ide_div_rem <= ide_div_ge ? ide_div_r - 11'd1008 : ide_div_r;
+      ide_div_q   <= { ide_div_q[14:0], ide_div_ge };
+      ide_div_ovf <= ide_div_ovf || ide_div_q[15];
+   end
+end
+
+// the block of the task file; ide_miss: the engine's transfer is for a block behind the image's end
+wire [31:0] ide_lba = (ide_cylinder * heads[ide_idx] + ide_head) * sectors[ide_idx] + ide_sector - 1;
+wire	    ide_beyond = ide_own[ide_idx] && ide_lba >= total_sectors[ide_idx];
+reg	    ide_miss;
 
 wire ide_parsing = (ide_drv_state[0] == IDE_DRV_STATE_PARSE) ||
 		   (ide_drv_state[1] == IDE_DRV_STATE_PARSE) ||
@@ -715,6 +742,7 @@ always @(posedge clk_sys) if (ce28) begin
    reg	   found;   // blocking: one probe per clock
 
    found = 1'b0;
+   ide_miss <= 1'b0;
    for(drv = 0; drv < DRIVES; drv = drv+1) begin
       if (sdc_img_mounted[4+drv]) begin
          if( !sdc_img_size ) begin
@@ -748,32 +776,28 @@ always @(posedge clk_sys) if (ce28) begin
       end
 
       // check if amiga wants to read a sector
-      if(!sdc_busy && !ide_sdc_rd && !ide_probe && ide_exec == IDE_EXEC_READ_SECTOR ) begin
+      if(!sdc_busy && !ide_sdc_rd && !ide_probe && !ide_miss && ide_exec == IDE_EXEC_READ_SECTOR ) begin
          // this really only works with HW multipliers in the FPGA
-         ide_sdc_sector <= (ide_cylinder * heads[ide_idx] + ide_head) * sectors[ide_idx] +
-                     ide_sector - 1;
+         ide_sdc_sector <= ide_lba;
 
          // (the message comes once per drive of the loop: the issue does not depend on drv)
          $display("IDE%0d RD %0d/%0d/%0d -> %0d", ide_idx,
-                  ide_cylinder, ide_head, ide_sector,
-                  (ide_cylinder * heads[ide_idx] + ide_head) * sectors[ide_idx] +
-                  ide_sector - 1);
+                  ide_cylinder, ide_head, ide_sector, ide_lba);
 
-         ide_sdc_rd[ide_idx] <= 1'b1;
+         if (ide_beyond) ide_miss <= 1'b1;
+         else ide_sdc_rd[ide_idx] <= 1'b1;
       end
 
       // check if amiga wants to write
-      if (!sdc_busy && !ide_sdc_wr && !ide_sdc_rd && !ide_probe && ide_exec == IDE_EXEC_WRITE_SECTOR ) begin
+      if (!sdc_busy && !ide_sdc_wr && !ide_sdc_rd && !ide_probe && !ide_miss && ide_exec == IDE_EXEC_WRITE_SECTOR ) begin
          // this really only works with HW multipliers in the FPGA
-         ide_sdc_sector <= (ide_cylinder * heads[ide_idx] + ide_head) * sectors[ide_idx] +
-                     ide_sector - 1;
+         ide_sdc_sector <= ide_lba;
 
          $display("IDE%0d WR %0d/%0d/%0d -> %0d", ide_idx,
-                  ide_cylinder, ide_head, ide_sector,
-                  (ide_cylinder * heads[ide_idx] + ide_head) * sectors[ide_idx] +
-                  ide_sector - 1);
+                  ide_cylinder, ide_head, ide_sector, ide_lba);
 
-         ide_sdc_wr[ide_idx] <= 1'b1;
+         if (ide_beyond) ide_miss <= 1'b1;
+         else ide_sdc_wr[ide_idx] <= 1'b1;
       end
 
       // sd card has accepted read request
@@ -799,20 +823,31 @@ always @(posedge clk_sys) if (ce28) begin
       if ( (ide_drv_state[drv] == IDE_DRV_STATE_PARSE) && sdc_byte_in_strobe && !sdc_img_mounted[4+drv] ) begin
          case ( sdc_byte_addr )
             // check for 'RDSK' header and stop parsing if that fails
-            0: if ( sdc_byte_in_data != "R") ide_drv_state[drv] <= IDE_DRV_STATE_NONE;
+            0: begin
+               ide_own[drv] <= 1'b0;
+               if ( sdc_byte_in_data != "R") ide_drv_state[drv] <= IDE_DRV_STATE_NONE;
+            end
             1: if ( sdc_byte_in_data != "D") ide_drv_state[drv] <= IDE_DRV_STATE_NONE;
             2: if ( sdc_byte_in_data != "S") ide_drv_state[drv] <= IDE_DRV_STATE_NONE;
             3: if ( sdc_byte_in_data != "K") ide_drv_state[drv] <= IDE_DRV_STATE_NONE;
 
             // long word 16 contains cylinders
+            16*4, 16*4+1, 17*4, 17*4+1, 17*4+2, 18*4, 18*4+1, 18*4+2: if ( sdc_byte_in_data != 8'd0 ) ide_own[drv] <= 1'b1;   // TRX T370
             16*4+2: cylinders[drv][15:8] <= sdc_byte_in_data;
             16*4+3: cylinders[drv][ 7:0] <= sdc_byte_in_data;
             // long word 17 contains sectors
-            17*4+2: sectors[drv][15:8] <= sdc_byte_in_data;
-            17*4+3: sectors[drv][ 7:0] <= sdc_byte_in_data;
+            17*4+3: sectors[drv] <= sdc_byte_in_data;
             // long word 18 contains heads
-            18*4+2: heads[drv][15:8] <= sdc_byte_in_data;
-            18*4+3: heads[drv][ 7:0] <= sdc_byte_in_data;
+            18*4+3: begin
+               heads[drv] <= sdc_byte_in_data[4:0];
+               if ( sdc_byte_in_data > 8'd16 ) ide_own[drv] <= 1'b1;
+            end
+            // TRX T370: the geometry of its own, see ide_own
+            160: if ( ide_own[drv] ) begin
+               cylinders[drv] <= ide_div_cyl;
+               heads[drv]     <= 5'd16;
+               sectors[drv]   <= 8'd63;
+            end
 
             // (the change of ide_present makes the engine write the config of the channel, see ok0_cfg / ok1_cfg)
             511: begin
@@ -835,6 +870,7 @@ always @(posedge clk_sys) if (ce28) begin
           if (ide_drv_state[drv] == IDE_DRV_STATE_PARSE || (ide_drv_state[drv] == IDE_DRV_STATE_MNT && ide_probe && ide_probe_drv == drv)) ide_drv_state[drv] <= IDE_DRV_STATE_MNT;
       end
       ide_probe <= 1'b0;
+      ide_miss <= 1'b0;
       ide_sdc_rd <= 3'b000;
       ide_sdc_wr <= 3'b000;
    end
@@ -1075,6 +1111,13 @@ always @(posedge clk_sys, posedge reset) begin
 	end
 	
 	IDE_EXEC_READ_SECTOR: begin
+	   // TRX T370: the block is behind the image's end: error, sector not found, no data
+	   if ( ide_miss ) begin
+	      ide_status <= 8'b0100_0101;  // ready, irq, error
+	      ide_error <= 8'h10;
+	      ide_exec <= IDE_EXEC_SET_REGS;
+	      ide_exec_cnt <= 9'd0;
+	   end else
 	   // sd card has accepted request (not a probe's)
 	   if ( ide_sdc_rd && ide_acc && !ide_probe ) begin
 	      ide_exec <= IDE_EXEC_SEND_PAYLOAD;
@@ -1082,6 +1125,13 @@ always @(posedge clk_sys, posedge reset) begin
 	end
 
 	IDE_EXEC_WRITE_SECTOR: begin
+	   // TRX T370: the block is behind the image's end: error, sector not found, no data
+	   if ( ide_miss ) begin
+	      ide_status <= 8'b0100_0101;  // ready, irq, error
+	      ide_error <= 8'h10;
+	      ide_exec <= IDE_EXEC_SET_REGS;
+	      ide_exec_cnt <= 9'd0;
+	   end else
 	   // sd card has accepted request
 	   if ( ide_sdc_wr && ide_acc ) begin
 	      ide_exec <= IDE_EXEC_RECV_PAYLOAD;
@@ -1200,6 +1250,7 @@ always @(posedge clk_sys, posedge reset) begin
 	      end else if ( ide_readdata[15:8] /* -> ide_cmd */ == 8'hec ) begin
 		 // command ec: identify drive
 		 // sends 256 words of drive description
+		 ide_io_size <= 8'd1;   // TRX T370: one block; after a longer transfer DRQ stayed set behind the 256 words
 		 ide_exec <= IDE_EXEC_SEND_IDENTIFY;
 		 ide_exec_cnt <= 9'd0;	      
 		 
@@ -1319,10 +1370,10 @@ wire [15:0] ide_identify_data =
 	    (ide_exec_cnt[8:1] ==  8'd0)?16'h0040:  //word 0 -> bit 6 = fixed drive
 	    (ide_exec_cnt[8:1] ==  8'd1)?cylinders[ide_idx]: //word 1
 	    //word 2 reserved
-	    (ide_exec_cnt[8:1] ==  8'd3)?heads[ide_idx]:  //word 3
+	    (ide_exec_cnt[8:1] ==  8'd3)?{11'd0, heads[ide_idx]}:  //word 3
 	    //word 4 obsolete
 	    //word 5 obsolete
-	    (ide_exec_cnt[8:1] ==  8'd6)?sectors[ide_idx]:   //word 6
+	    (ide_exec_cnt[8:1] ==  8'd6)?{8'd0, sectors[ide_idx]}:   //word 6
 	    //word 7 vendor specific
 	    //word 8 vendor specific
 	    //word 9 vendor specific
@@ -1349,8 +1400,8 @@ wire [15:0] ide_identify_data =
 	    (ide_exec_cnt[8:1] == 8'd52)?16'h0200:	//word 52 pio timing
 	    (ide_exec_cnt[8:1] == 8'd53)?16'h0007:	//word 53 valid fields
 	    (ide_exec_cnt[8:1] == 8'd54)?cylinders[ide_idx]:     //word 54
-	    (ide_exec_cnt[8:1] == 8'd55)?heads[ide_idx]:	        //word 55
-	    (ide_exec_cnt[8:1] == 8'd56)?sectors[ide_idx]:       //word 56
+	    (ide_exec_cnt[8:1] == 8'd55)?{11'd0, heads[ide_idx]}:	        //word 55
+	    (ide_exec_cnt[8:1] == 8'd56)?{8'd0, sectors[ide_idx]}:       //word 56
 	    (ide_exec_cnt[8:1] == 8'd57)?total_sectors[ide_idx][15:0]://word 57
 	    (ide_exec_cnt[8:1] == 8'd58)?total_sectors[ide_idx][31:16]://word 58
 	    (ide_exec_cnt[8:1] == 8'd59)?16'h110:	//word 59 multiple sectors

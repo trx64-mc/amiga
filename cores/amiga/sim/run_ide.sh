@@ -1,5 +1,5 @@
 #!/bin/sh
-# T370: the IDE engine under the commands of lide.device (tb_ide.sv), both cores. OLD=<a nanomig.v> runs it with that file: the one before T370 fails at the first READ SECTORS (20) of two sectors.
+# T370: the IDE engine under the commands of lide.device (tb_ide.sv), both cores. OLD=<a nanomig.v> runs it with that file: the one before T370 fails at the first READ SECTORS (20) of two sectors, the one of f56bd5e at the image of 32 heads.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
