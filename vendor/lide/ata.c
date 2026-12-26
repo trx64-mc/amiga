@@ -420,6 +420,10 @@ bool ata_init_unit(struct IDEUnit *unit, void *base) {
             Warn("INIT: Drive doesn't support LBA mode\n");
             unit->write_taskfile = &write_taskfile_chs;
             unit->logicalSectors = (unit->cylinders * unit->heads * unit->sectorsPerTrack);
+#ifdef MINIMIG_IDE
+            // The task file has 4 bits for the head and 8 for the sector: another geometry would go to wrong blocks. Not present
+            if (unit->heads > 16 || unit->sectorsPerTrack > 255) unit->logicalSectors = 0;
+#endif
         }
 
         if (unit->flags.lba48) {

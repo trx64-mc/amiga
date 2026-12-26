@@ -11,7 +11,7 @@
 #include <exec/types.h>
 
 #ifdef MINIMIG_IDE
-#define MAX_TRANSFER_SECTORS 128 // the core's IDE engine takes a sector count of 0 as none, not as 256
+#define MAX_TRANSFER_SECTORS 128 // half of what the port takes (a sector count of 0 is 256 there): a command never depends on it
 #else
 #define MAX_TRANSFER_SECTORS 256 // Max amount of sectors to transfer per read/write command
 #endif

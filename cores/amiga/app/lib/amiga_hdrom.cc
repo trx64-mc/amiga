@@ -57,15 +57,21 @@ HdRom hdrom_load(CoreCtx *c)
         printf("[amiga] hard disks: the Kickstart has its own driver\n");
         return HDROM_NOT_NEEDED;
     }
+    const int v = hdrom_kick_version(c);
+    if (v && v < 34) {                                                 // the driver opens expansion.library 34
+        put(c, rom, 0);
+        printf("[amiga] hard disks: none with Kickstart %d (1.3 or later)\n", v);
+        return HDROM_TOO_OLD;
+    }
     if (len <= 0) {
         len = core_file_from_cor(c, HDROM_FILE, rom, sizeof(rom));     // the .cor's SHA-256 is checked
     }
     if (len > 0 && put(c, rom, (uint32_t)len)) {
-        printf("[amiga] hard disks: lide.device at $F00000 (Kickstart %d has no driver)\n", hdrom_kick_version(c));
+        printf("[amiga] hard disks: lide.device at $F00000 (Kickstart %d has no driver)\n", v);
         return HDROM_DRIVER;
     }
     put(c, rom, 0);
-    printf("[amiga] hard disks: NO DRIVER: Kickstart %d has none, and %s of the .cor %s\n", hdrom_kick_version(c), HDROM_FILE,
+    printf("[amiga] hard disks: NO DRIVER: Kickstart %d has none, and %s of the .cor %s\n", v, HDROM_FILE,
            len > 0 ? "was not taken by the memory" : len == -1 ? "is missing" : "is damaged");
     return HDROM_MISSING;
 }

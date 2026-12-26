@@ -3,7 +3,8 @@
 """T370: the hard disk driver's ROM of the Amiga cores ($F00000), vendor/lide/bin/lide.rom: lide.device for the core's IDE ports, linked for its address.
 
     tools/lide_rom.py build    vendor/lide/bin (needs m68k-amigaos-gcc: run it in the image IMAGE below)
-    tools/lide_rom.py check    the ROM is the sources': their SHA-256 always, the bytes where the same compiler is installed
+    tools/lide_rom.py check    the ROM is the one build made from these sources: bin/SOURCE holds the SHA-256 of the ROM and of every source, the compiler and its flags. Where that compiler is installed
+                               the ROM is made again and compared
 """
 import hashlib
 import os
@@ -43,8 +44,8 @@ def sources():
     return sorted(out)
 
 
-def stamp(gcc):
-    return "%s\n" % gcc + "".join("%s  %s\n" % (hashlib.sha256(rd(os.path.join(SRC, s))).hexdigest(), s) for s in sources())
+def stamp(gcc, rom):
+    return "%s\nflags: %s\n%s  bin/lide.rom\n" % (gcc, " ".join(FLAGS), hashlib.sha256(rom).hexdigest()) + "".join("%s  %s\n" % (hashlib.sha256(rd(os.path.join(SRC, s))).hexdigest(), s) for s in sources())
 
 
 def place(h):
@@ -114,17 +115,19 @@ def main(a):
         with open(os.path.join(BIN, "lide.rom"), "wb") as f:
             f.write(rom)
         with open(os.path.join(BIN, "SOURCE"), "w") as f:
-            f.write(stamp(compiler()))
+            f.write(stamp(compiler(), rom))
         print("lide_rom: %d bytes, sha256 %s" % (len(rom), hashlib.sha256(rom).hexdigest()))
     elif a == ["check"]:
         have = rd(os.path.join(BIN, "SOURCE")).decode()
         gcc = have.splitlines()[0]
-        if have != stamp(gcc):
-            die("vendor/lide/bin is not made from these sources: run tools/lide_rom.py build")
+        rom = rd(os.path.join(BIN, "lide.rom"))
+        diff = sorted(set(have.splitlines()) ^ set(stamp(gcc, rom).splitlines()))
+        if diff or have != stamp(gcc, rom):
+            die("vendor/lide/bin is not made from these sources with these flags: run tools/lide_rom.py build\n  " + "\n  ".join(diff[:8]))
         same = compiler() == gcc
-        if same and compile_rom() != rd(os.path.join(BIN, "lide.rom")):
+        if same and compile_rom() != rom:
             die("vendor/lide/bin/lide.rom is not what the compiler makes: run tools/lide_rom.py build")
-        print("lide_rom: PASS (%s)" % ("compiled again and compared" if same else "the sources' SHA-256"))
+        print("lide_rom: PASS (%s)" % ("compiled again and compared" if same else "the SHA-256 of the ROM and its sources, the flags"))
     else:
         die("usage: tools/lide_rom.py build | check")
 

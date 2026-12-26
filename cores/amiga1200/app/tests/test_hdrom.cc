@@ -60,11 +60,12 @@ int main(void)
         Rig r; r.kick(40, at);
         CHECK_EQ(hdrom_load(&r.c), HDROM_NOT_NEEDED); CHECK(r.zeros()); CHECK_EQ(hdrom_kick_version(&r.c), 40);
     }
-    for (int v : { 33, 34, 37 }) {                                     // no driver in the ROM, and no .cor to take ours from: zeros, never what the memory held
+    for (int v : { 34, 37 }) {                                     // no driver in the ROM, and no .cor to take ours from: zeros, never what the memory held
         Rig r; r.kick(v, -1);
         CHECK_EQ(hdrom_load(&r.c), HDROM_MISSING); CHECK(r.zeros()); CHECK_EQ(hdrom_kick_version(&r.c), v);
     }
     { Rig r; CHECK_EQ(hdrom_kick_version(&r.c), 0); }
+    { Rig r; r.kick(33, -1); g_asked = 0; CHECK_EQ(hdrom_load_cor(&r.c), HDROM_TOO_OLD); CHECK(r.zeros()); CHECK_EQ(g_asked, 0); }      // 1.2: no driver, the .cor is not read
     {   // the driver of the .cor: its bytes, zeros behind them; read once; gone with a Kickstart that has its own, back with one that has none
         Rig r; r.kick(34, -1);
         for (int bad : { -1, -2 }) { g_answer = bad; CHECK_EQ(hdrom_load_cor(&r.c), HDROM_MISSING); CHECK(r.zeros()); }
@@ -76,7 +77,7 @@ int main(void)
             r.io.ddr_read(HDROM_AT, b.data(), HDROM_SIZE);
             CHECK(b == want);
             r.kick(40, 0x100); CHECK_EQ(hdrom_load_cor(&r.c), HDROM_NOT_NEEDED); CHECK(r.zeros());
-            r.kick(round ? 37 : 33, -1);
+            r.kick(round ? 37 : 34, -1);
         }
         CHECK_EQ(g_asked, 1);
     }
