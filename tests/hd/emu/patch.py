@@ -18,5 +18,7 @@ def sub(path, pairs):
 sub("main.cpp", [("\tif (p->parallel_postscript_emulation)\n", "\tif (getenv(\"HD_CORE\")) p->cs_ide = IDE_A600A1200;\n\tif (p->parallel_postscript_emulation)\n"),
                  ("\t\tp->cs_ide = 0;\n", "\t\tp->cs_ide = getenv(\"HD_CORE\") ? IDE_A600A1200 : 0;\n")])
 sub("ide.cpp", [("\tpw (ide, 49, (1 << 9) | (1 << 8));", "\tpw (ide, 49, getenv(\"HD_CORE\") ? 0 : (1 << 9) | (1 << 8));")])
+# where the machine is, every 5 s of its own time: a boot that stands still says where
+sub("custom.cpp", [("    share_hook_vsync();\n", "    share_hook_vsync();\n    if (getenv(\"HD_CORE\")) { static int n; if (++n % 250 == 0) write_log(\"[hd] %d s, pc %08x\\n\", n / 50, (unsigned)m68k_getpc()); }\n")])
 sub("memory.cpp", [("\t\tif (currprefs.cs_cd32cd) {\n\t\t\textendedkickmem_type = EXTENDED_ROM_CD32;\n\t\t} else if (currprefs.cs_cdtvcd",
                     "\t\tif (getenv(\"HD_CORE\")) {\n\t\t\textendedkickmem_type = EXTENDED_ROM_CDTV;\n\t\t} else if (currprefs.cs_cd32cd) {\n\t\t\textendedkickmem_type = EXTENDED_ROM_CD32;\n\t\t} else if (currprefs.cs_cdtvcd")])
