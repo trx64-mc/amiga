@@ -27,6 +27,8 @@ first on the A1200. Both cores read the same files.
 
 - Settings (F5): Kickstart file, Chip / Slow / Fast RAM, Chipset, Floppy drives, Floppy write protect, Real-time clock, `MiSTer crop` (Video page, below Picture), mouse sensitivity and
   acceleration, button map for port 2. Reset rows: `Reset Amiga`, `Reload Kickstart, Reset`.
+- `Load config...` starts the core completely new with the config's settings and media, as a start from the host menu. This needs MultiCore 0.4.0; an older host
+  changes the media and resets the Amiga.
 - Media: `.adf` into `DF0:` to `DF3:` (`Create blank ADF`), `.hdf` into `HD0:` to `HD2:`, or `Mount folder as HD0` to `HD2`, and the setting `Shared folder` (below).
 - `Create blank HDF` at an empty hard disk slot makes a formatted, bootable hard disk image. Type name and size, `work 250MB` (10 MB to 4095 MB); without a
   size it gets 500 MB. Then mount it, and install Workbench on it.
