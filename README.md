@@ -54,6 +54,7 @@ the disk `Shared` goes, and it comes back with the next folder, both without a r
 
 `Mount folder as HD0` is something else and stays as it is: it reads a folder once and shows it as a finished hard disk, so files that come later are not in it.
 
+- To delete something on `Shared`, select it and take `Icons`, `Delete` in the Workbench's menu. A Trashcan belongs to its own disk; `Shared` has none.
 - `MiSTer:` is another name of the shared folder, for programs written for MiSTer (AmigaVision). It is there with and without a folder; without one it is empty, and what is written to it is gone.
 - Names are Latin-1 on the Amiga and UTF-8 on the medium; characters AmigaDOS or the medium cannot hold are written as FS-UAE writes them (`%2a`). A name that is not Latin-1, longer than 106 bytes or longer
   than 54 bytes in UTF-8 is not listed, nor is one with a `%` that stands for something else (`50%20off.txt`). At most 2048 entries of a folder are listed, 24 locks and 8 files are open at a time.
@@ -106,7 +107,7 @@ MiSTer cuts the Amiga's picture to the part a game draws and shows it as large a
 
 ## Issues
 
-Report problems with these cores in this repository's issues.
+Report problems with these cores in the [issues of TRX64U MultiCore](https://github.com/Jondalar/TRX64U-MultiCore/issues), not in this repository.
 
 ## Get it
 
