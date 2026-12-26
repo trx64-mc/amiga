@@ -35,7 +35,8 @@ first on the A1200. Both cores read the same files.
 - Screen modes: PAL and NTSC, interlaced screens woven, and the doubled modes of the monitor drivers (DBLPAL, DBLNTSC, Multiscan) up to 720 x 540 pixels.
 - `Frame follow` (F5 Video, default `Off`): the HDMI picture runs at the Amiga's own rate, for example 1080p at 49.92 Hz, so scrolling has no repeated or dropped frame. The rate is steady: the lines and the pixel clock
   stay, only the length of the blanking follows. When the Amiga changes between PAL and NTSC the screen may sync again once, and after a start, a reset or the menu it can take up to 15 seconds until every frame
-  is shown exactly once. A 50 Hz picture follows PAL and NTSC (576p: PAL only), a 60 Hz picture follows NTSC; a rate outside is shown as with `Off`.
+  is shown exactly once. Which HDMI mode follows what: 720p and 1080p at 50 Hz follow PAL and NTSC. 576p and 1280 x 1024 at 50 Hz follow PAL only, not NTSC. The modes at 60 Hz follow NTSC only, not PAL. What a mode
+  cannot follow is shown as with `Off`.
 - Picture place (PAL): the picture is centred after a reset and when the menu closes, and then stays. It moves by itself only when a screen would be cut
   off. If a low screen follows a high one and stands too high, open and close the menu once.
 
@@ -72,15 +73,18 @@ the commands that could lose a file.
 
 ## Hard disks: HD0, HD1, HD2
 
-Mount the images (`HD0` to `HD2`), then reset. There is nothing to install: no driver disk, no HDToolBox.
+Mount the images (`HD0` to `HD2`), then reset. There is nothing to install: no driver disk, no HDToolBox. Hard disks need Kickstart 1.3 or later; with 1.2 there are none.
 
-- **Kickstart 1.3 and 2.04** (and 1.2, not tried yet) have no driver for this hard disk hardware (it is the Amiga 600's and 1200's). The core brings one: [lide.device](https://github.com/LIV2/lide.device), shown to the Amiga
+- **Kickstart 1.3 and 2.04** have no driver for this hard disk hardware (it is the Amiga 600's and 1200's). The core brings one: [lide.device](https://github.com/LIV2/lide.device), shown to the Amiga
   as a ROM at `$F00000`. The disks are on the Workbench and boot, HD2 too. A Kickstart with a `scsi.device` of its own (2.05, 3.x for the A600 and A1200) starts as before, without it.
+  A changed (custom) Kickstart that brings a hard disk driver of another name than `scsi.device` is not supported with hard disks: use an original one.
   `tests/hd/run.sh` boots Kickstart 1.3, 2.04 and 2.05 from such disks on a simulation of this gateware, and writes and reads files on each of them.
 - **HDToolBox** says that there is no driver, because it looks for a `scsi.device`, and ours is called `lide.device`. It is not needed: an image of `Create blank HDF` is partitioned and formatted. To use it anyway
   (2.04 and later), start it as `HDToolBox lide.device`.
 - **`Create blank HDF` with a Kickstart 1.x running** makes an image that 1.x can read: the old file system, 10 MB to 197 MB, in partitions of at most 50 MB (`DH0` to `DH3`; the old file system cannot hold more in one).
   `DH0` boots. Every later Kickstart reads such an image too. With 2.04 and later it is one partition with the fast file system, as before.
+- **The image must be a whole hard disk, not a single partition.** A whole hard disk begins with a partition table (the RDB). A file with only one partition in it, as some emulators use, does not appear. Then make
+  an image with `Create blank HDF` and copy the files into it, or make one with a tool that writes an RDB (HDToolBox, HDInstTools, or `rdbtool` of amitools on a PC).
 - **An image made elsewhere** works with 1.x when its partitions use the old file system or when the image itself carries the fast one (HDToolBox and HDInstTools can put it there). Otherwise the partition
   is there, but `not a DOS disk`. `Mount folder as HD0` needs 2.04 or later.
 - HD2 is on the second IDE connector, which the `scsi.device` of 2.05 and 3.x does not look at: there it needs `IDEFix97` or `AtapiMagic` on the Amiga, as on MiSTer.
