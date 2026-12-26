@@ -6,8 +6,8 @@
 // constants, and the frame rate rate/clocks against the row's rate (0.1 %). The expected geometry is written out here, not read from the table. Then:
 // the rows that are not in the table (3, 4, 15) are refused (valid 0, running and ce stay 0); the align pulse re-phases the frame to the active origin on
 // the locked rows (2, 8, 14: the 1080p rows) only.
-// FOLLOW (the board's build: hdmi_out.v has FOLLOW 1): with 1 the bench runs rows 0..11 and the refused rows (no follow there: fol_en is m >= 12), with
-// 0 rows 12..14 (the table's frame; the board covers the follow itself).
+// FOLLOW (the board's build: hdmi_out.v has FOLLOW 1): with 1 the bench runs rows 0..11 and the refused rows (fol 0, Frame follow Off), with
+// 0 rows 12..14 (the table's frame; tb_follow.cpp covers the follow itself).
 `timescale 1ns/1ps
 module tb;
     parameter FOLLOW = 1;
@@ -19,7 +19,7 @@ module tb;
     wire [31:0] rate; wire [12:0] sx_e, fw_m1; wire [10:0] sy_e, ey_e; wire [2:0] ph_e;
     hdmi_timing #(.FOLLOW(FOLLOW)) dut (.clk(clk), .rst(rst), .mode(mode), .align(align), .valid(valid), .aligned(aligned), .ce(ce), .rgb(rgb), .de(de), .hs(hs),
         .vs(vs), .cx(cx), .cy(cy), .running(running), .hact(hact), .vact(vact), .xact0(xact0), .yact0(yact0), .gear(gear), .vic(vic), .rate(rate),
-        .sx_e(sx_e), .fw_m1(fw_m1), .sy_e(sy_e), .ey_e(ey_e), .ph_e(ph_e), .mode_q(), .core_tgl(1'b0), .follow_e());
+        .sx_e(sx_e), .fw_m1(fw_m1), .sy_e(sy_e), .ey_e(ey_e), .ph_e(ph_e), .mode_q(), .core_tgl(1'b0), .fol(1'b0), .fol_st());
 
     // expected: vic, gear, hact, hfp, hsync, hbp, hpol, vact, vfp, vsync, vbp, vpol, fps*1000
     integer e [0:15][0:12];
