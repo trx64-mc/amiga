@@ -8,6 +8,8 @@
 #include "amiga_share.h"
 #include "fakes.h"
 #include "ctx.h"
+#include "winslot.h"
+#include "sectors.h"
 #include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
@@ -15,6 +17,9 @@
 #include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
+
+WinState &win_all(void) { static WinState s; return s; }          // no drive of the application is in use here
+SecState &sec_all(void) { static SecState s; return s; }
 
 struct PosixFs : CoreFs {
     struct F : CoreFile {
@@ -217,9 +222,14 @@ void share_window_wr(unsigned off, unsigned v, unsigned long long us)
     }
 }
 
-void share_window_reset(void)
+void share_window_reset(int hard)
 {
     if (!share_window_on() || off) return;
+    if (!hard) {                                             // a reset the Amiga makes itself: nothing in the gateware tells the application
+        fprintf(logf, "warm reset\n");
+        fflush(logf);
+        return;
+    }
     io.machine_reset = true;
     poll_app();
     io.machine_reset = false;

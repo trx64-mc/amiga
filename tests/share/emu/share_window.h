@@ -5,5 +5,5 @@
 bool share_window_on(void);
 unsigned share_window_rd(unsigned off, unsigned long long us);
 void share_window_wr(unsigned off, unsigned v, unsigned long long us);
-void share_window_reset(void);
+void share_window_reset(int hard);
 #endif

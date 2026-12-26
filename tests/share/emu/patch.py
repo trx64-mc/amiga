@@ -22,7 +22,7 @@ sub("src/gayle.cpp", [
     ("static void gayle2_write (uaecptr addr, uae_u32 v)", "#include \"share_window.h\"\nextern unsigned long long share_hook_us(void);\nstatic void gayle2_write (uaecptr addr, uae_u32 v)"),
     ("\treturn gayle2_read (addr);", "\tif (%s) return share_window_rd(addr & 0x1fff, share_hook_us());\n\treturn gayle2_read (addr);" % IN),
     ("\tgayle2_write (addr, value);", "\tif (%s) { share_window_wr(addr & 0x1fff, value & 0xff, share_hook_us()); return; }\n\tgayle2_write (addr, value);" % IN),
-    ("void gayle_reset (int hardreset)\n{\n", "void gayle_reset (int hardreset)\n{\n\tshare_window_reset();\n"),
+    ("void gayle_reset (int hardreset)\n{\n", "void gayle_reset (int hardreset)\n{\n\tshare_window_reset(hardreset);\n"),
 ])
 sub("src/custom.cpp", [
     ("static void vsync_handler_post (void)\n{\n", "extern void share_hook_vsync(void);\nstatic void vsync_handler_post (void)\n{\n    share_hook_vsync();\n"),
