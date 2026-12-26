@@ -260,7 +260,7 @@ module amiga_core #(
 
     amiga_mem #(.BASE(BASE)) mem (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .flush(hold), .ce28(ce28), .clk7_en(clk7_en),
-        .cs(~n_oe | ~n_we), .we(~n_we), .addr(ram_address[22:1]), .be(~{n_bhe, n_ble}), .din(ram_data),
+        .cs(~n_oe | ~n_we), .we(~n_we), .addr(ram_address[23:1]), .be(~{n_bhe, n_ble}), .din(ram_data),
         .dout(m_dout), .dout48(m_dout48), .pend(m_pend), .quiet(q_mem),
         .p2_sel(p2_sel_m), .p2_wr(fastram_wr), .p2_addr(fastram_addr[25:1]), .p2_be(~{fastram_uds, fastram_lds}),
         .p2_din(fastram_din), .p2_dout(p2_dout), .p2_dout48(p2_dout48), .p2_ready(p2_ready),

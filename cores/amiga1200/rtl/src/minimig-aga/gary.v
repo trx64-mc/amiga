@@ -89,6 +89,7 @@ module gary
 	output reg [3:0] sel_chip, //select chip memory
 	output reg [2:0] sel_slow, //select slowfast memory ($C0000)
 	output reg   sel_kick, //select kickstart rom
+	output       sel_hdrom, //TRX T370: $F0xxxx, the ROM of the hard disk driver
 	output reg   sel_kick256kmirror, //mirror $fc-$ff to $f8, when rom_readonly and bootrom 
 	output       sel_cia, //select CIA space
 	output       sel_cia_a, //select cia A
@@ -166,6 +167,8 @@ begin
 		sel_kick256kmirror = cpu_address_in[23:19]==5'b1111_1 &&  cpu_rd && rom_readonly && !cpu_hlt && bootrom;
 	end
 end
+
+assign sel_hdrom = ~dbr && cpu_rd && cpu_address_in[23:16]==8'hF0;   //TRX T370
 
 assign t_sel_slow[0] = (cpu_address_in[23:19]==5'b1100_0) && |memory_config[3:2]; //$C00000 - $C7FFFF
 assign t_sel_slow[1] = (cpu_address_in[23:19]==5'b1100_1) &&  memory_config[3];   //$C80000 - $CFFFFF

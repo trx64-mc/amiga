@@ -367,6 +367,7 @@ wire        _led;					//power led
 wire  [3:0] sel_chip;			//chip ram select
 wire  [2:0] sel_slow;			//slow ram select
 wire        sel_kick;			//rom select
+wire        sel_hdrom;			//TRX T370: hard disk driver's ROM, $F0xxxx
 wire        sel_kick256kmirror;// mirror f8-fb to fc-ff in a1k mode    
 wire        sel_cia;				//CIA address space
 wire        sel_reg;				//chip register select
@@ -757,6 +758,7 @@ minimig_sram_bridge RAM1
 	._ble(_ram_ble),
 	._we(_ram_we),
 	._oe(_ram_oe),
+	.hdrom(sel_hdrom),
 	.address(ram_address),
 	.data(ram_data),	
 	.ramdata_in(ramdata_in)	
@@ -834,6 +836,7 @@ gary GARY1
 	.sel_chip(sel_chip),
 	.sel_slow(sel_slow),
 	.sel_kick(sel_kick),
+	.sel_hdrom(sel_hdrom),
 	.sel_kick256kmirror(sel_kick256kmirror),
 	.sel_cia(sel_cia),
 	.sel_reg(sel_reg),

@@ -26,7 +26,8 @@ module minimig_sram_bridge
 	output        _ble,   		// sram lower byte
 	output        _we,			// sram write enable
 	output        _oe,			// sram output enable
-	output [22:1] address,		// sram address bus
+	input         hdrom,			// TRX T370: read of the hard disk driver's ROM, 64 KB at +0x800000 of the sram
+	output [23:1] address,		// sram address bus
 	output [15:0] data,	  		// sram data das
 	input  [15:0] ramdata_in	// sram data das in
 );	 
@@ -60,7 +61,7 @@ _oe                  \_________________/     \_________________/     \__________
 */
 
 // generate enable signal if any of the banks is selected
-wire	enable = |bank[7:0]; // indicates memory access cycle
+wire	enable = |bank[7:0] | hdrom; // indicates memory access cycle
 
 assign _we   = (!hwr && !lwr) | !enable;
 assign _oe   = !rd  | !enable; 
@@ -68,7 +69,8 @@ assign _bhe  = !hwr | !enable;
 assign _ble  = !lwr | !enable;
 
 assign address[17:1]  = address_in[17:1];
-assign address[22:18] = bank[6] ? 5'b111_11 : //access f8-fb and !ovl and !halt, map to fc-ff
+assign address[23]    = hdrom;
+assign address[22:18] = hdrom ? 5'b0 : bank[6] ? 5'b111_11 : //access f8-fb and !ovl and !halt, map to fc-ff
                        (bank[7] ? {4'b111_1, address_in[18]} : //access to f8-ff or ovl 
                        (bank[5] ? {2'b00, bank[3]|bank[2], bank[3]|bank[1],address_in[18]} :  //chipram access
                        (bank[4] ? {2'b11, address_in[20:18]} :  // Slow RAM

@@ -15,8 +15,8 @@
 // Byte order in the DDR2: the Amiga word is stored big endian (byte 2w = high byte), so a file copied
 // verbatim by the application is what the core sees. Word w of a 128-bit burst is bits [16w+15:16w] with the
 // high byte in [16w+7:16w].
-// Memory map (word address a[21:0] = byte address / 2, 8 MB): chip 0.., fast from 0x200000, slow, Kickstart
-// 0x780000..; DDR2 word address = BASE + a (c_addr counts 16-bit words).
+// Memory map (word address a = byte address / 2): 8 MB of chip 0.., fast from 0x200000, slow, Kickstart 0x780000..; the chip port's
+// a[22] is the hard disk driver's ROM at 0x800000 (64 KB, the Amiga's $F00000, T370); DDR2 word address = BASE + a (c_addr counts 16-bit words).
 `timescale 1ns / 1ps
 module amiga_mem #(
     parameter [26:0] BASE = 27'h0800000          // DDR2 byte 0x1000000
@@ -30,7 +30,7 @@ module amiga_mem #(
     // chip bus (valid from the clock after the cycle start)
     input  wire        cs,
     input  wire        we,
-    input  wire [21:0] addr,
+    input  wire [22:0] addr,
     input  wire [1:0]  be,                        // {high byte, low byte}, active high
     input  wire [15:0] din,
     output wire [15:0] dout,
@@ -86,13 +86,13 @@ module amiga_mem #(
     reg [2:0]  st = S_IDLE;
     reg        r_src = 1'b0;                     // 0 chip, 1 p2
     reg        r_we = 1'b0;
-    reg [21:0] r_a = 22'd0;
+    reg [22:0] r_a = 23'd0;
     reg [1:0]  r_be = 2'b00;
     reg [15:0] r_din = 16'd0;
     // a chip request that arrives while the machine of this module is busy with a p2 request
     reg        q_valid = 1'b0;
     reg        q_we = 1'b0;
-    reg [21:0] q_a = 22'd0;
+    reg [22:0] q_a = 23'd0;
     reg [1:0]  q_be = 2'b00;
     reg [15:0] q_din = 16'd0;
     reg        chip_pend = 1'b0;                  // a chip bus request is taken and not answered yet
@@ -114,23 +114,23 @@ module amiga_mem #(
     wire        go_chip_live = (st == S_IDLE) & take_chip;
     wire        go_chip_q    = (st == S_IDLE) & ~take_chip & q_valid;
     wire        go_p2        = (st == S_IDLE) & ~take_chip & ~q_valid & p2_new;
-    wire [21:0] c_a_live = go_chip_live ? addr : (go_chip_q ? q_a : p2_addr);
-    wire [21:0] idx_a = (st == S_IDLE) ? c_a_live : r_a;           // address the cache is read with
+    wire [22:0] c_a_live = go_chip_live ? addr : (go_chip_q ? q_a : {1'b0, p2_addr});
+    wire [22:0] idx_a = (st == S_IDLE) ? c_a_live : r_a;           // address the cache is read with
     // the line index is hashed with the next address bits, so bitplanes at power-of-two distances do not collide
-    function [IW-1:0] hidx(input [18:0] line);
-        reg [18:0] h, f;
+    function [IW-1:0] hidx(input [19:0] line);
+        reg [19:0] h, f;
         begin
             h = line >> IW;                                          // the line bits above the index (they are all in the tag)
             f = (h << 3) ^ (h >> (IW - 3));                          // streams a power of two apart land 8 lines (not one) apart
             hidx = line[IW-1:0] ^ f[IW-1:0];
         end
     endfunction
-    wire [IW-1:0] idx   = hidx(idx_a[21:3]);
-    wire [18:0]   idx_nl = idx_a[21:3] + 19'd1;                  // the line after the one the cache is read with
+    wire [IW-1:0] idx   = hidx(idx_a[22:3]);
+    wire [19:0]   idx_nl = idx_a[22:3] + 20'd1;                  // the line after the one the cache is read with
     wire [IW-1:0] idx_n  = hidx(idx_nl);
 
     // tags: valid + 11 bits; two copies so the prefetch can look at the next line
-    localparam TW = 1 + 19 - IW;                                   // valid + the line bits above the index
+    localparam TW = 1 + 20 - IW;                                   // valid + the line bits above the index
     reg [TW-1:0] tag_a [0:(1<<IW)-1];
     reg [TW-1:0] tag_b [0:(1<<IW)-1];
     reg [TW-1:0] tag_q = 0, tag_nq = 0;
@@ -141,15 +141,15 @@ module amiga_mem #(
 
     // fill bookkeeping
     reg        fill_inflight = 1'b0;
-    reg [18:0] fill_line = 19'd0;
+    reg [19:0] fill_line = 20'd0;
     reg        fill_dirty = 1'b0;
     // a write to the line that is coming in, in this very clock, counts too (the install and the write meet)
-    wire       dirty_now = fill_dirty | ((st == S_LOOK) & r_we & (fill_line == r_a[21:3]));
+    wire       dirty_now = fill_dirty | ((st == S_LOOK) & r_we & (fill_line == r_a[22:3]));
     // the install of a line takes three clocks to show in the lookup (tag write, tag read, tag_q): a write that looks the line
     // up in the clocks after the fill is seen as done finds no tag, so it does not update the cached copy; its DDR2 command
     // comes after the fill's read, so the copy that gets installed is the old one. That write invalidates the line again.
     reg        ins1 = 1'b0, ins2 = 1'b0;
-    reg [18:0] ins_line = 19'd0;
+    reg [19:0] ins_line = 20'd0;
     reg        fill_pf = 1'b0;
     reg  [15:0] crit = 16'd0;                    // ui_clk: the wanted word of the line that is coming in (stable when fill_tgl toggles)
     reg        crit_valid = 1'b0;                 // the demand miss can be answered with the critical word of the fill
@@ -167,28 +167,28 @@ module amiga_mem #(
 
     // command FIFO sys -> ui
     reg         cf_wr = 1'b0;
-    reg  [41:0] cf_wdata = 42'd0;
+    reg  [42:0] cf_wdata = 43'd0;
     wire        cf_full;
-    wire [41:0] cf_rdata;
+    wire [42:0] cf_rdata;
     wire        cf_empty;
     reg         cf_rd = 1'b0;
-    amiga_trx_afifo #(.W(42), .AW(3)) cmdf (
+    amiga_trx_afifo #(.W(43), .AW(3)) cmdf (
         .wclk(sys_clk), .wrst(sys_rst), .wr(cf_wr), .wdata(cf_wdata), .full(cf_full),
         .rclk(ui_clk), .rrst(ui_rst), .rd(cf_rd), .rdata(cf_rdata), .empty(cf_empty));
 
     assign quiet = (st == S_IDLE) & ~chip_pend & ~q_valid & ~p2_active & ~fill_inflight & ~take_d & ~cf_wr & ui_idle_s[1];
 
     // lookup results (valid in LOOK)
-    wire [TW-2:0] want_tag = r_a[21:3+IW];
+    wire [TW-2:0] want_tag = r_a[22:3+IW];
     wire        hit = tag_q[TW-1] & (tag_q[TW-2:0] == want_tag);
     wire [2:0]  r_w = r_a[2:0];
     wire [15:0] hit_word = bank_q[r_w];
     // words 1..3 of the aligned 4-word group (the four banks of the group are read with the same index in the same clock)
     wire [47:0] hit48 = r_w[2] ? {bank_q[5], bank_q[6], bank_q[7]} : {bank_q[1], bank_q[2], bank_q[3]};
     assign answer_now = (st == S_LOOK) & ~r_src & (r_we ? ~cf_full : hit);
-    wire [18:0] nxt_line = r_a[21:3] + 19'd1;
+    wire [19:0] nxt_line = r_a[22:3] + 20'd1;
     wire [IW-1:0] nxt_idx = hidx(nxt_line);
-    wire [TW-2:0] nxt_tag = nxt_line[18:IW];
+    wire [TW-2:0] nxt_tag = nxt_line[19:IW];
     wire        nxt_cached = tag_nq[TW-1] & (tag_nq[TW-2:0] == nxt_tag);   // tag_nq: the next line's tag, read with the same address as tag_q
     wire        nxt_valid_addr = ~(r_a[21:3] == 19'h7FFFF);
 
@@ -209,7 +209,7 @@ module amiga_mem #(
             age <= age + 32'd1;
             if (age + 32'd1 > st_age_max) st_age_max <= age + 32'd1;
             if (age == 32'd1048576 && !st_stall_info[31])
-                st_stall_info <= {1'b1, r_we, r_src, st, fill_inflight, cf_full, cf_empty, crit_valid, r_a};
+                st_stall_info <= {1'b1, r_we, r_src, st, fill_inflight, cf_full, cf_empty, crit_valid, r_a[21:0]};
         end else age <= 32'd0;
     end
 
@@ -256,7 +256,7 @@ module amiga_mem #(
             fill_inflight <= 1'b0;
             tw_en <= 1'b1; tw_idx <= hidx(fill_line);
             ins1 <= 1'b1; ins_line <= fill_line;
-            tw_val <= dirty_now ? {TW{1'b0}} : {1'b1, fill_line[18:IW]};
+            tw_val <= dirty_now ? {TW{1'b0}} : {1'b1, fill_line[19:IW]};
             crit_q <= crit; crit48_q <= crit48; crit_valid <= ~fill_pf & ~dirty_now;
         end
 
@@ -293,15 +293,15 @@ module amiga_mem #(
                     // write-through: the command goes to the DDR2, the cached copy is updated on a hit
                     if (!cf_full) begin
                         cf_wr <= 1'b1;
-                        cf_wdata <= {2'b00, r_a[21:3], r_a[2:0], r_din, r_be};
+                        cf_wdata <= {2'b00, r_a[22:3], r_a[2:0], r_din, r_be};
                         st_writes <= st_writes + 32'd1;
                         if (hit) begin
                             a_din <= r_din;
                             a_we_hi[r_w] <= r_be[1]; a_we_lo[r_w] <= r_be[0];
                         end
-                        if (fill_inflight && fill_line == r_a[21:3]) fill_dirty <= 1'b1;
-                        if ((ins1 || ins2) && ins_line == r_a[21:3]) begin
-                            tw_en <= 1'b1; tw_idx <= hidx(r_a[21:3]); tw_val <= 0;
+                        if (fill_inflight && fill_line == r_a[22:3]) fill_dirty <= 1'b1;
+                        if ((ins1 || ins2) && ins_line == r_a[22:3]) begin
+                            tw_en <= 1'b1; tw_idx <= hidx(r_a[22:3]); tw_val <= 0;
                         end
                         st <= S_DONE;
                         if (!r_src) chip_pend <= 1'b0;
@@ -323,9 +323,9 @@ module amiga_mem #(
                     end else if (!fill_inflight && !cf_full) begin
                         // miss: fetch the line, wait for it
                         cf_wr <= 1'b1;
-                        cf_wdata <= {2'b01, r_a[21:3], r_a[2:0], 16'd0, 2'b00};
-                        fill_inflight <= 1'b1; fill_line <= r_a[21:3]; fill_dirty <= 1'b0; fill_pf <= 1'b0; crit_valid <= 1'b0;
-                        tw_en <= 1'b1; tw_idx <= hidx(r_a[21:3]); tw_val <= 0;
+                        cf_wdata <= {2'b01, r_a[22:3], r_a[2:0], 16'd0, 2'b00};
+                        fill_inflight <= 1'b1; fill_line <= r_a[22:3]; fill_dirty <= 1'b0; fill_pf <= 1'b0; crit_valid <= 1'b0;
+                        tw_en <= 1'b1; tw_idx <= hidx(r_a[22:3]); tw_val <= 0;
                         st_miss <= st_miss + 32'd1;
                         st <= S_RELOOK;
                     end
@@ -355,7 +355,7 @@ module amiga_mem #(
     // ------------------------------------------------------------------ ui_clk side
     reg  [2:0]  us = 3'd0;
     localparam U_IDLE = 3'd0, U_ISSUE = 3'd1, U_WAITR = 3'd2;
-    reg  [41:0] u_cmd = 42'd0;
+    reg  [42:0] u_cmd = 43'd0;
     reg         fill_tgl = 1'b0;
     assign fill_done_tgl = fill_tgl;
     assign u_idle = (us == U_IDLE) & cf_empty & ~c_en & ~c_wdf_wren & ~cf_rd;
@@ -367,8 +367,8 @@ module amiga_mem #(
     endfunction
 
     wire [127:0] sw_line = swap_line(c_rd_data);
-    wire [1:0]  u_kind = u_cmd[41:40];
-    wire [18:0] u_line = u_cmd[39:21];
+    wire [1:0]  u_kind = u_cmd[42:41];
+    wire [19:0] u_line = u_cmd[40:21];
     wire [2:0]  u_w    = u_cmd[20:18];
     wire [15:0] u_data = u_cmd[17:2];
     wire [1:0]  u_be   = u_cmd[1:0];
@@ -385,7 +385,7 @@ module amiga_mem #(
         end
         U_ISSUE: begin
             c_en <= 1'b1;
-            c_addr <= BASE + {5'd0, u_line, 3'd0};
+            c_addr <= BASE + {4'd0, u_line, 3'd0};
             if (u_kind == 2'b00) begin
                 c_cmd <= 3'b000;
                 c_wdf_wren <= 1'b1;

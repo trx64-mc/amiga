@@ -15,8 +15,8 @@
 // Byte order in the DDR2: the Amiga word is stored big endian (byte 2w = high byte), so a file copied
 // verbatim by the application is what the core sees. Word w of a 128-bit burst is bits [16w+15:16w] with the
 // high byte in [16w+7:16w].
-// Memory map (word address a[21:0] = byte address / 2, 8 MB): chip 0.., fast from 0x200000, slow, Kickstart
-// 0x780000..; DDR2 word address = BASE + a (c_addr counts 16-bit words).
+// Memory map (word address a = byte address / 2): 8 MB of chip 0.., fast from 0x200000, slow, Kickstart 0x780000..; the chip port's
+// a[22] is the hard disk driver's ROM at 0x800000 (64 KB, the Amiga's $F00000, T370); DDR2 word address = BASE + a (c_addr counts 16-bit words).
 // T138 (A1200 copy, amiga_mem.diff): the fast RAM port also carries the Zorro III board of 32 MB, p2_addr[24] = 1 and p2_addr[23:0] its
 // word address; it lives at DDR2 word address Z3_BASE + a (byte 0x6000000), outside the window. The cache keys on the 25 bits.
 `timescale 1ns / 1ps
@@ -33,7 +33,7 @@ module amiga_mem #(
     // chip bus (valid from the clock after the cycle start)
     input  wire        cs,
     input  wire        we,
-    input  wire [21:0] addr,
+    input  wire [22:0] addr,
     input  wire [1:0]  be,                        // {high byte, low byte}, active high
     input  wire [15:0] din,
     output wire [15:0] dout,
@@ -95,7 +95,7 @@ module amiga_mem #(
     // a chip request that arrives while the machine of this module is busy with a p2 request
     reg        q_valid = 1'b0;
     reg        q_we = 1'b0;
-    reg [21:0] q_a = 22'd0;
+    reg [22:0] q_a = 23'd0;
     reg [1:0]  q_be = 2'b00;
     reg [15:0] q_din = 16'd0;
     reg        chip_pend = 1'b0;                  // a chip bus request is taken and not answered yet
@@ -117,7 +117,7 @@ module amiga_mem #(
     wire        go_chip_live = (st == S_IDLE) & take_chip;
     wire        go_chip_q    = (st == S_IDLE) & ~take_chip & q_valid;
     wire        go_p2        = (st == S_IDLE) & ~take_chip & ~q_valid & p2_new;
-    wire [24:0] c_a_live = go_chip_live ? {3'b000, addr} : (go_chip_q ? {3'b000, q_a} : p2_addr);
+    wire [24:0] c_a_live = go_chip_live ? {2'b00, addr} : (go_chip_q ? {2'b00, q_a} : p2_addr);
     wire [24:0] idx_a = (st == S_IDLE) ? c_a_live : r_a;           // address the cache is read with
     // the line index is hashed with the next address bits, so bitplanes at power-of-two distances do not collide
     function [IW-1:0] hidx(input [21:0] line);
@@ -436,7 +436,7 @@ module amiga_mem #(
         end
         U_ISSUE: begin
             c_en <= 1'b1;
-            c_addr <= u_line[21] ? (Z3_BASE + {3'd0, u_line[20:0], 3'd0}) : (BASE + {5'd0, u_line[18:0], 3'd0});
+            c_addr <= u_line[21] ? (Z3_BASE + {3'd0, u_line[20:0], 3'd0}) : (BASE + {4'd0, u_line[19:0], 3'd0});
             if (u_kind == 2'b00) begin
                 c_cmd <= 3'b000;
                 c_wdf_wren <= 1'b1;
