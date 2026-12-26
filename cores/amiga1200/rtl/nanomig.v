@@ -723,7 +723,9 @@ always @(posedge clk_sys) if (ce28) begin
          end else begin
             // image has just been mounted. Examine it further
             // by reading first sector.
-            if(sdc_img_mounted[4+drv] && (ide_drv_state[drv] == IDE_DRV_STATE_NONE)) begin
+            // TRX: in every state. An eject and a mount made while ce28 stands (menu open) arrive as one announcement, so a
+            // drive that is there can be another image now: its size and its RDB are read again.
+            if(sdc_img_mounted[4+drv]) begin
                $display("HDD%0d: Total sector size: %0d", drv, sdc_img_size[40:9]);
                total_sectors[drv] <= sdc_img_size[40:9];
                ide_drv_state[drv] <= IDE_DRV_STATE_MNT;
@@ -794,7 +796,7 @@ always @(posedge clk_sys) if (ce28) begin
 
       // parsing the rdb in sector 0 of the harddisk image
       // gives the cylinders, heads and sectors to be used
-      if ( (ide_drv_state[drv] == IDE_DRV_STATE_PARSE) && sdc_byte_in_strobe ) begin
+      if ( (ide_drv_state[drv] == IDE_DRV_STATE_PARSE) && sdc_byte_in_strobe && !sdc_img_mounted[4+drv] ) begin
          case ( sdc_byte_addr )
             // check for 'RDSK' header and stop parsing if that fails
             0: if ( sdc_byte_in_data != "R") ide_drv_state[drv] <= IDE_DRV_STATE_NONE;
