@@ -73,8 +73,9 @@ the commands that could lose a file.
 
 Mount the images (`HD0` to `HD2`), then reset. There is nothing to install: no driver disk, no HDToolBox.
 
-- **Kickstart 1.2, 1.3 and 2.04** have no driver for this hard disk hardware (it is the Amiga 600's and 1200's). The core brings one: [lide.device](https://github.com/LIV2/lide.device), shown to the Amiga
+- **Kickstart 1.3 and 2.04** (and 1.2, not tried yet) have no driver for this hard disk hardware (it is the Amiga 600's and 1200's). The core brings one: [lide.device](https://github.com/LIV2/lide.device), shown to the Amiga
   as a ROM at `$F00000`. The disks are on the Workbench and boot, HD2 too. A Kickstart with a `scsi.device` of its own (2.05, 3.x for the A600 and A1200) starts as before, without it.
+  `tests/hd/run.sh` boots Kickstart 1.3, 2.04 and 2.05 from such disks on a simulation of this gateware, and writes and reads files on each of them.
 - **HDToolBox** says that there is no driver, because it looks for a `scsi.device`, and ours is called `lide.device`. It is not needed: an image of `Create blank HDF` is partitioned and formatted. To use it anyway
   (2.04 and later), start it as `HDToolBox lide.device`.
 - **`Create blank HDF` with a Kickstart 1.x running** makes an image that 1.x can read: the old file system, 10 MB to 197 MB, in partitions of at most 50 MB (`DH0` to `DH3`; the old file system cannot hold more in one).
