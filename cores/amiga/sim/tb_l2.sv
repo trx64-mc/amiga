@@ -182,16 +182,28 @@ module tb_l2;
     endfunction
     // the application's mailbox service: the RDB at LBA 0 (64 cylinders, 4 heads, 32 sectors), a pattern elsewhere
     reg mb_seen = 0;
-    // A1200 stripes: +HDF=<file> serves the mailbox from a real image (read only; writes are dropped)
-    integer hdf_fd = 0; reg [255*8-1:0] hdf_name; reg [7:0] hdf_buf [0:511];
-    initial if ($value$plusargs("HDF=%s", hdf_name)) hdf_fd = $fopen(hdf_name, "rb");
+    // +HDF=<file> +HDF1=<file> +HDF2=<file> serve the mailbox from real images; +HDF_RW: sectors written go into the files (else they are dropped)
+    integer hdf_fd = 0, hdf_fd1 = 0, hdf_fd2 = 0, hdf_cur = 0, hdf_writes = 0; reg hdf_rw; reg [31:0] hdf_len; reg [255*8-1:0] hdf_name; reg [7:0] hdf_buf [0:511];
+    initial begin
+        hdf_rw = $test$plusargs("HDF_RW");
+        if ($value$plusargs("HDF=%s", hdf_name)) hdf_fd = hdf_rw ? $fopen(hdf_name, "rb+") : $fopen(hdf_name, "rb");
+        if ($value$plusargs("HDF1=%s", hdf_name)) hdf_fd1 = hdf_rw ? $fopen(hdf_name, "rb+") : $fopen(hdf_name, "rb");
+        if ($value$plusargs("HDF2=%s", hdf_name)) hdf_fd2 = hdf_rw ? $fopen(hdf_name, "rb+") : $fopen(hdf_name, "rb");
+    end
+    task hdf_mount(input integer fd, input [16:0] sz, input [16:0] mnt);   // announced as the application does: the size, then the mount
+        integer r;
+        begin
+            r = $fseek(fd, 0, 2); hdf_len = $ftell(fd); $display("HDF: %0d bytes", hdf_len);
+            cw_write(sz, hdf_len[7:0]); cw_write(sz + 1, hdf_len[15:8]); cw_write(sz + 2, hdf_len[23:16]); cw_write(sz + 3, hdf_len[31:24]); cw_write(mnt, 8'h01);
+        end
+    endtask
     task hdf_read(input integer lba);
         integer q, r, k2;
         begin
-            r = $fseek(hdf_fd, 0, 0);
-            for (k2 = 0; k2 < (lba >> 21); k2 = k2 + 1) r = $fseek(hdf_fd, 1073741824, 1);
-            r = $fseek(hdf_fd, (lba & 32'h1FFFFF) * 512, 1);
-            r = $fread(hdf_buf, hdf_fd, 0, 512);
+            r = $fseek(hdf_cur, 0, 0);
+            for (k2 = 0; k2 < (lba >> 21); k2 = k2 + 1) r = $fseek(hdf_cur, 1073741824, 1);
+            r = $fseek(hdf_cur, (lba & 32'h1FFFFF) * 512, 1);
+            r = $fread(hdf_buf, hdf_cur, 0, 512);
             for (q = 0; q < 512; q = q + 1) win_poke8(24'hC80000 + q, hdf_buf[q]);
         end
     endtask
@@ -205,7 +217,11 @@ module tb_l2;
             lba = core.mb_lba;
             // T295 D10 K1 (b): the probe of HD1 is answered late, so that it is still running when the Amiga's data of a write has arrived
             if (k1_slow && !core.mb_we && core.mb_drv == 1 && lba == 0) begin k1_slow = 0; #3000000; end
-            if (!core.mb_we && hdf_fd != 0) begin
+            hdf_cur = core.mb_drv == 0 ? hdf_fd : core.mb_drv == 1 ? hdf_fd1 : hdf_fd2;
+            if (hdf_cur != 0 && core.mb_we) begin
+                hdf_writes = hdf_writes + 1;
+                if (hdf_rw) begin q = $fseek(hdf_cur, lba * 512, 0); for (q = 0; q < 512; q = q + 1) $fwrite(hdf_cur, "%c", ddr.mem[(WIN + 32'hC80000 + q) >> 4][8*(q & 15) +: 8]); $fflush(hdf_cur); end
+            end else if (!core.mb_we && hdf_cur != 0) begin
                 hdf_read(lba); hdf_reads = hdf_reads + 1;
             end else if (core.mb_we) begin
                 // a write: the drive, the sector and whether the 256 words are the test ROM's pattern of that drive (HD2 $A500+k, HD0 $C300+k)
@@ -500,9 +516,12 @@ module tb_l2;
         cw_write(17'h0A1, BOOT ? MEMCFG[7:0] : (MEMNB != 0 ? MEMNB[7:0] : (SLOW ? 8'h04 : 8'h01)));   // 1 MB chip (slow test: 512K chip + 512K slow)
         cw_write(17'h0A5, 8'h00);
         if (IDE) begin
-            if (hdf_fd != 0) begin cw_write(17'h184, 8'hE0); cw_write(17'h185, 8'h6A); cw_write(17'h186, 8'h32); cw_write(17'h187, 8'h01); end   // 20073312 sectors (AmigaVision.hdf)
+            if (hdf_fd != 0 && HDF_SECT == 0) hdf_mount(hdf_fd, 17'h184, 17'h180);
+            else if (hdf_fd != 0) begin cw_write(17'h184, 8'hE0); cw_write(17'h185, 8'h6A); cw_write(17'h186, 8'h32); cw_write(17'h187, 8'h01); end   // 20073312 sectors (AmigaVision.hdf)
             else begin cw_write(17'h184, 8'h00); cw_write(17'h185, 8'h00); cw_write(17'h186, 8'h40); cw_write(17'h187, 8'h00); end   // 4 MB
-            cw_write(17'h180, 8'h01);
+            if (hdf_fd == 0 || HDF_SECT != 0) cw_write(17'h180, 8'h01);
+            if (hdf_fd1 != 0) hdf_mount(hdf_fd1, 17'h18C, 17'h188);
+            if (hdf_fd2 != 0) hdf_mount(hdf_fd2, 17'h194, 17'h190);
             if (IDE2 == 2) begin cw_write(17'h18C, 8'h00); cw_write(17'h18D, 8'h00); cw_write(17'h18E, 8'h40); cw_write(17'h18F, 8'h00); cw_write(17'h188, 8'h01); end   // HD1: 4 MB, announced in the same burst as HD0 and HD2
             if (IDE2) begin cw_write(17'h194, 8'h00); cw_write(17'h195, 8'h00); cw_write(17'h196, 8'h40); cw_write(17'h197, 8'h00); cw_write(17'h190, 8'h01); end   // HD2: 4 MB
         end
@@ -521,7 +540,11 @@ module tb_l2;
                 #(DUMPUS * 1000.0);
                 cw_read(17'h0AC);
                 if (rd8[7]) dump_ppm(rd8[1:0], bk);
-                $display("BOOT: %0d s, frames %0d, hdf reads %0d", (bk + 1) * DUMPUS / 1000000, core.fb.frames, hdf_reads); $fflush;
+                $display("BOOT: %0d ms, frames %0d, hdf reads %0d, writes %0d", (bk + 1) * (DUMPUS / 1000), core.fb.frames, hdf_reads, hdf_writes); $fflush;
+                if (hm_done) begin   // hdtest is through: three seconds for the file system's last blocks
+                    #3000000000.0; cw_read(17'h0AC); if (rd8[7]) dump_ppm(rd8[1:0], bk + 1);
+                    $display("BOOT: the Amiga's test has ended, hdf reads %0d, writes %0d", hdf_reads, hdf_writes); $finish;
+                end
             end
             $display("BOOT: stop, frames %0d", core.fb.frames);
             $finish;
@@ -955,5 +978,6 @@ module tb_l2;
     end
 `include "tb_pause_mon.svh"
 `include "tb_shadow_mon.svh"
+`include "tb_hd_mon.svh"
     initial begin #(BOOT ? 9000000000000.0 : (PAUSE ? 20000000000.0 : 2000000000.0)); $display("FAIL timeout"); $finish; end
 endmodule

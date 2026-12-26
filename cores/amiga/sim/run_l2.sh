@@ -1,5 +1,6 @@
 #!/bin/sh
 # T85: amiga_core on mig_arb + behavioural DDR2, driven like the application. Verilator.
+# BOOT=1 KICK=<rom> [ADF=<adf>] boots a real Kickstart; with IDE=1 +HDF= +HDF1= +HDF2= +HDF_RW +HDROM= (RUNARGS) from hard disk images: tests/hd/run.sh
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(sh "$here/stage.sh" amiga)
@@ -13,7 +14,9 @@ mkdir -p "$out"
 if [ -n "$BOOT" ]; then
   python3 -c "
 import sys
-r=open('$KICK','rb').read(); a=open('$ADF','rb').read()
+r=open('$KICK','rb').read(); a=open('$ADF','rb').read() if '$ADF' else b''
+if len(r)==262144: r+=r
+if len(r)!=524288 or len(a)&1: sys.exit('KICK is 256 or 512 KB, ADF an even number of bytes')
 open('$out/rom.hex','w').write(''.join('%02x%02x\\n'%(r[i],r[i+1]) for i in range(0,len(r),2)))
 open('$out/adf.hex','w').write(''.join('%02x%02x\\n'%(a[i],a[i+1]) for i in range(0,len(a),2)))
 "

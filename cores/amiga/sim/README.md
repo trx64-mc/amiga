@@ -15,4 +15,4 @@ MultiCore's benches, rewritten to read this repository. One bench is one script;
 - `run_fb.sh` tests the frame writer of both cores: against the one of release 0.8.0 (`fb/ref_*`), and in its loop with the registers, the flip and a slow DDR2. `fbload/run.sh` runs it on the real DDR2 controller
   and arbiter under the chip bus load of the board, `run_fbdbl.sh` behind the real beam counter in the doubled modes.
 - `run_cfg.sh` reads the A1200's register bytes from `cores/amiga1200/sim/app_regs.txt`; nothing checks that file against the app's code.
-- `run_l2.sh` with `BOOT=1 KICK=<rom> ADF=<adf>` boots a real Kickstart: you bring the files.
+- `run_l2.sh` with `BOOT=1 KICK=<rom> ADF=<adf>` boots a real Kickstart: you bring the files. From hard disk images, with the driver ROM: `tests/hd/run.sh`.
