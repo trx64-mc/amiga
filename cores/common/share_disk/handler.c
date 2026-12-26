@@ -10,9 +10,10 @@
 enum { ACTION_CURRENT_VOLUME = 7, ACTION_LOCATE_OBJECT = 8, ACTION_FREE_LOCK = 15, ACTION_DELETE_OBJECT = 16, ACTION_RENAME_OBJECT = 17, ACTION_COPY_DIR = 19, ACTION_SET_PROTECT = 21,
        ACTION_CREATE_DIR = 22, ACTION_EXAMINE_OBJECT = 23, ACTION_EXAMINE_NEXT = 24, ACTION_DISK_INFO = 25, ACTION_INFO = 26, ACTION_FLUSH = 27, ACTION_SET_COMMENT = 28, ACTION_PARENT = 29, ACTION_INHIBIT = 31,
        ACTION_SET_DATE = 34, ACTION_SAME_LOCK = 40, ACTION_READ = 82, ACTION_WRITE = 87, ACTION_FINDUPDATE = 1004, ACTION_FINDINPUT = 1005, ACTION_FINDOUTPUT = 1006, ACTION_END = 1007,
-       ACTION_SEEK = 1008, ACTION_IS_FILESYSTEM = 1027, ACTION_EXAMINE_FH = 1034 };
+       ACTION_SEEK = 1008, ACTION_IS_FILESYSTEM = 1027, ACTION_EXAMINE_FH = 1034,
+       ACTION_TRX_STARTED = 0x54525831 };                       // no packet of AmigaDOS: tells the application that nobody holds a file or a lock of the time before; one that does not know it answers with an error
 enum { ERROR_NO_FREE_STORE = 103, ERROR_OBJECT_NOT_FOUND = 205, ERROR_ACTION_NOT_KNOWN = 209, ERROR_NO_DISK = 226 };
-enum { SHARED_LOCK = -2, ID_NO_DISK_PRESENT = -1, ID_VALIDATED = 82, ID_FFS_DISK = 0x444F5301 };
+enum { SHARED_LOCK = -2, ID_NO_DISK_PRESENT = -1, ID_WRITE_PROTECTED = 80, ID_VALIDATED = 82, ID_FFS_DISK = 0x444F5301 };
 enum { TR_ADDREQUEST = 9, UNIT_MICROHZ = 0, IND_WRITEEVENT = 11, IECLASS_DISKREMOVED = 0x0F, IECLASS_DISKINSERTED = 0x10 };
 #define BLOCK 4096                                             // the data part of the window
 #define LOOK_US 500000                                         // how often the folder's number is read,
@@ -184,10 +185,11 @@ static void packet(struct Handler *e, struct DosPacket *p)
         id->type = ID_NO_DISK_PRESENT;
         r1 = -1;
         if (e->shown || p->type == ACTION_INFO) {
-            REQ(8) = REQ(12) = REQ(16) = 0;
+            REQ(8) = REQ(12) = REQ(16) = REQ(24) = 0;
             if (!ask(e, p->type, 20)) {
                 id->blocks = REQ(12);
                 id->used = REQ(16);
+                if (REQ(24)) id->state = ID_WRITE_PROTECTED;    // an application that does not say it leaves the 0
             }
             id->type = ID_FFS_DISK;
             id->volume = BPTR(e->volume);
@@ -372,6 +374,7 @@ __attribute__((section(".entry"))) void entry(void)
     node->task = e->mine;                                       // one process for all, now and later
     const int here = folder() >= 0 && !OpenDevice("timer.device", UNIT_MICROHZ, e->tick) && !OpenDevice("timer.device", UNIT_MICROHZ, e->nap);
     if (here && OpenDevice("input.device", 0, e->input)) e->input = 0;
+    if (here) ask(e, ACTION_TRX_STARTED, 8);
     answer(e, start, -1, 0);
     int asked = 0;
     for (;;) {
