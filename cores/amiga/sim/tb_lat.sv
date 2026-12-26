@@ -77,7 +77,7 @@ module tb_lat #(parameter integer WR_DLY = 700, parameter integer RD_DLY = 900, 
     wire clk7_en = (phase == 2'd1);
     amiga_ce ce (.clk(sys_clk), .phase(phase), .pend(pend), .pause(1'b0), .ce28(ce28));
     amiga_mem #(.BASE(27'd0)) mem (.sys_clk(sys_clk), .sys_rst(sys_rst), .flush(~calib), .ce28(ce28), .clk7_en(clk7_en),
-        .cs(bus_cs), .we(we), .addr(addr), .be(be), .din(din), .dout(dout), .pend(pend),
+        .cs(bus_cs), .we(we), .addr({1'b0, addr}), .be(be), .din(din), .dout(dout), .pend(pend),
         .p2_sel(1'b0), .p2_wr(1'b0), .p2_addr(22'd0), .p2_be(2'b00), .p2_din(16'd0), .p2_dout(), .p2_ready(),
         .ui_clk(ui_clk), .ui_rst(ui_rst | ~calib), .c_addr(c_addr), .c_cmd(c_cmd), .c_en(c_en), .c_rdy(c_rdy),
         .c_wdf_data(c_wdf_data), .c_wdf_mask(c_wdf_mask), .c_wdf_wren(c_wdf_wren), .c_wdf_rdy(c_wdf_rdy),

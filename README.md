@@ -31,7 +31,7 @@ first on the A1200. Both cores read the same files.
   changes the media and resets the Amiga.
 - Media: `.adf` into `DF0:` to `DF3:` (`Create blank ADF`), `.hdf` into `HD0:` to `HD2:`, or `Mount folder as HD0` to `HD2`, and the setting `Shared folder` (below).
 - `Create blank HDF` at an empty hard disk slot makes a formatted, bootable hard disk image. Type name and size, `work 250MB` (10 MB to 4095 MB); without a
-  size it gets 500 MB. Then mount it, and install Workbench on it.
+  size it gets 500 MB. Then mount it, and install Workbench on it. With a Kickstart 1.x it is smaller: see [Hard disks](#hard-disks-hd0-hd1-hd2).
 - Screen modes: PAL and NTSC, interlaced screens woven, and the doubled modes of the monitor drivers (DBLPAL, DBLNTSC, Multiscan) up to 720 x 540 pixels.
 - `Frame follow` (F5 Video, default `Off`): the HDMI picture runs at the Amiga's own rate, for example 1080p at 49.92 Hz, so scrolling has no repeated or dropped frame. The rate is steady: the lines and the pixel clock
   stay, only the length of the blanking follows. When the Amiga changes between PAL and NTSC the screen may sync again once, and after a start, a reset or the menu it can take up to 15 seconds until every frame
@@ -71,8 +71,17 @@ the commands that could lose a file.
 
 ## Hard disks: HD0, HD1, HD2
 
-- HD0 and HD1 are the two drives of the Amiga's first IDE connector and need nothing. HD2 is on the second one, which AmigaOS does not look at by itself: it needs `IDEFix97` or `AtapiMagic` on the
-  Amiga, as on MiSTer.
+Mount the images (`HD0` to `HD2`), then reset. There is nothing to install: no driver disk, no HDToolBox.
+
+- **Kickstart 1.2, 1.3 and 2.04** have no driver for this hard disk hardware (it is the Amiga 600's and 1200's). The core brings one: [lide.device](https://github.com/LIV2/lide.device), shown to the Amiga
+  as a ROM at `$F00000`. The disks are on the Workbench and boot, HD2 too. A Kickstart with a `scsi.device` of its own (2.05, 3.x for the A600 and A1200) starts as before, without it.
+- **HDToolBox** says that there is no driver, because it looks for a `scsi.device`, and ours is called `lide.device`. It is not needed: an image of `Create blank HDF` is partitioned and formatted. To use it anyway
+  (2.04 and later), start it as `HDToolBox lide.device`.
+- **`Create blank HDF` with a Kickstart 1.x running** makes an image that 1.x can read: the old file system, 10 MB to 197 MB, in partitions of at most 50 MB (`DH0` to `DH3`; the old file system cannot hold more in one).
+  `DH0` boots. Every later Kickstart reads such an image too. With 2.04 and later it is one partition with the fast file system, as before.
+- **An image made elsewhere** works with 1.x when its partitions use the old file system or when the image itself carries the fast one (HDToolBox and HDInstTools can put it there). Otherwise the partition
+  is there, but `not a DOS disk`. `Mount folder as HD0` needs 2.04 or later.
+- HD2 is on the second IDE connector, which the `scsi.device` of 2.05 and 3.x does not look at: there it needs `IDEFix97` or `AtapiMagic` on the Amiga, as on MiSTer.
 - Many images say in their first block that no disk comes after them (every image made with amitools does, and one of a real Amiga's only disk), and AmigaOS then does not look for HD1. While another
   disk is mounted behind it, the core hides that note from the Amiga; the image is not changed. Mount the second disk, then reset.
 

@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 A500, A1200 = "cores/amiga/rtl/trx/", "cores/amiga1200/rtl/"
 SAME = ("amiga_fb.v", "amiga_dbl.v", "amiga_share.v")
 APP500, APP1200 = "cores/amiga/app/lib/", "cores/amiga1200/app/lib/"
-APP_SAME = ("amiga_share.cc", "amiga_share.h", "amiga_crop.cc", "amiga_crop.h")
+APP_SAME = ("amiga_share.cc", "amiga_share.h", "amiga_crop.cc", "amiga_crop.h", "amiga_hdrom.cc", "amiga_hdrom.h", "newhdf.cc", "newhdf.h")
 
 red = 0
 for name in SAME:

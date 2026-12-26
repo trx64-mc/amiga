@@ -935,7 +935,14 @@ always @(posedge clk_sys, posedge reset) begin
 		       ide_sdc_cnt <= ide_spb;
 		       ide_io_size <= ide_spb;
 		    end
-		 end else begin // if ( ide_cmd == 8'hc4 )
+		 end else if ( ide_cmd[7:4] == 4'h2 ) begin
+		    // TRX T370: read sectors (20) with more than one sector: the next one, a block of its own. It went on as a write here.
+		    ide_exec <= IDE_EXEC_READ_SECTOR;
+		    ide_exec_cnt <= 9'd0;
+		    ide_busy <= 1'b1;
+		    ide_sdc_cnt <= 8'd1;
+		    ide_io_size <= 8'd1;
+		 end else begin
 		    // write (single and multiple), read data written by amiga
 		    ide_exec <= IDE_EXEC_WRITE_SECTOR;
 		    ide_busy <= 1'b1;

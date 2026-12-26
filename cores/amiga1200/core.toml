@@ -4,7 +4,7 @@
 id           = "amiga1200"
 name         = "Amiga 1200 (AGA, 68020)"                 # the .cor manifest's name; app/desc.toml [core] name is the same text
 short        = "A120"
-version      = "0.9.0"
+version      = "0.10.0"
 experimental = false
 # the host files the gateware reads are the rows of stage.toml, not a key of this file.
 # the host's build switches (MultiCore's mono_env): TRX_FEATURES = jtag; TRX_DEFS = NO_C64VIDEO (no VIC path, no C64 text in hdmi_out; the Ethernet stays in),
@@ -14,7 +14,8 @@ defs         = "INFER_DPRAM ENABLE_TG68K NO_C64VIDEO"
 # every Verilog file of the Amiga, layer2_amiga1200.v too, is read as SystemVerilog (MultiCore read them all with read_verilog -sv)
 sv           = true
 # T362: the driver disk of the shared folder (tools/share_disk.py): the core writes it into its own folder on the stick at its start (record 8), packed, share-disk/disk.bin; "Insert driver disk" makes the ADF of it
-install_stage = "share_disk_stage.py"
+# T370: with it the hard disk driver for a Kickstart without one, hd-driver/lide.rom (vendor/lide), and its licence; the application reads it from the .cor itself (amiga_hdrom.cc)
+install_stage = "install_stage.py"
 # the files of rtl in the order MultiCore's build read them: Minimig-AGA without the A1200's own forks, the forks (nanomig, minimig, userio), the glue shared
 # with the Amiga 500 (rtl/trx/), the A1200's own sources, then the TG68K VHDL (its package first) and the SD block. Copies of blocks except rtl/trx/,
 # rtl/amiga_*.v and sd/sd_spi.vhd, which are in this folder.

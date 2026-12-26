@@ -11,6 +11,7 @@
 #include "winslot.h"
 #include "newdisk.h"
 #include "newhdf.h"
+#include "amiga_hdrom.h"
 #include "amiga_share.h"
 #include "amiga_crop.h"
 #include "corefolder.h"
@@ -509,9 +510,13 @@ static int am_init(CoreCtx *c, char *, int)
     return 0;
 }
 
+#if AM_W_ROM != HDROM_KICK
+#error "amiga_hdrom.h and the registers' header name two places of the Kickstart"
+#endif
 static int am_release(CoreCtx *c, char *, int)
 {
     sec_sync_all(c);                             // a folder disk is on its medium before the machine reads it again (T128 D5)
+    hdrom_load(c);                               // T370: $F00000 for the Kickstart that is in now, whatever loaded it
     rtc_load(c);
     c->io->wr(AM_CTRL, 0);
     c->io->mode_reset(false);

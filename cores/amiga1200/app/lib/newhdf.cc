@@ -1,22 +1,33 @@
 #include "newhdf.h"
 #include "amiga_ffs.h"
+#include "amiga_hdrom.h"
 #include "newfile.h"
 #include "ctx.h"
 #include <stdio.h>
 #include <string.h>
 
 // ---- the layout -------------------------------------------------------------------------------------------------------------------------
-bool nh_layout(uint32_t mb, NhLayout *l)
+bool nh_layout(uint32_t mb, bool old, NhLayout *l)
 {
-    if (mb < NH_MIN_MB || mb > NH_MAX_MB) {
+    if (mb < NH_MIN_MB || mb > (old ? NH_OLD_MAX_MB : NH_MAX_MB)) {
         return false;
     }
+    l->old = old;
     l->cylinders = mb * 2048u / FFS_CYL_BLOCKS;                       // whole cylinders, rounded down
     l->bytes = l->cylinders * FFS_CYL_BLOCKS * FFS_BLOCK;
-    l->part_blocks = (l->cylinders - 1) * FFS_CYL_BLOCKS;
-    l->root = l->part_blocks / 2;
-    l->nbm = (l->part_blocks - FFS_RESERVED + FFS_BM_BLOCKS - 1) / FFS_BM_BLOCKS;
-    l->nbmx = l->nbm > FFS_BM_PER_ROOT ? (l->nbm - FFS_BM_PER_ROOT + FFS_BM_EXT_PTRS - 1) / FFS_BM_EXT_PTRS : 0;
+    const uint32_t cyls = l->cylinders - 1;
+    l->nparts = old ? (cyls + NH_OLD_CYLS - 1) / NH_OLD_CYLS : 1;
+    uint32_t at = 1;
+    for (uint32_t i = 0; i < l->nparts; i++) {                         // of one size, up to a cylinder
+        NhPart &p = l->part[i];
+        p.first = at;
+        p.cylinders = cyls / l->nparts + (i < cyls % l->nparts);
+        at += p.cylinders;
+        p.blocks = p.cylinders * FFS_CYL_BLOCKS;
+        p.root = p.blocks / 2;
+        p.nbm = (p.blocks - FFS_RESERVED + FFS_BM_BLOCKS - 1) / FFS_BM_BLOCKS;
+        p.nbmx = p.nbm > FFS_BM_PER_ROOT ? (p.nbm - FFS_BM_PER_ROOT + FFS_BM_EXT_PTRS - 1) / FFS_BM_EXT_PTRS : 0;
+    }
     return true;
 }
 
@@ -65,7 +76,7 @@ bool nh_parse(const char *text, char *name, int namelen, uint32_t *mb)
     while (n && *text == ' ') { text++; n--; }
     int w = n;
     while (w && text[w - 1] != ' ') w--;
-    *mb = NH_DEF_MB;
+    *mb = 0;
     int rc = parse_size(text + w, n - w, mb);
     if (rc < 0) {
         return false;
@@ -81,16 +92,39 @@ bool nh_parse(const char *text, char *name, int namelen, uint32_t *mb)
 }
 
 // ---- the blocks --------------------------------------------------------------------------------------------------------------------------
-uint32_t nh_meta_blocks(const NhLayout &l) { return 2 + 1 + l.nbm + l.nbmx + 1 + 1; }
+static uint32_t part_meta(const NhPart &p) { return 2 + 1 + p.nbm + p.nbmx; }
 
-uint32_t nh_meta(const NhLayout &l, const char *vol, const uint8_t wall[6], uint32_t k, uint8_t *b)
+uint32_t nh_meta_blocks(const NhLayout &l)
 {
-    const uint32_t part = FFS_CYL_BLOCKS;                              // the partition starts at cylinder 1
+    uint32_t n = l.nparts + 1;
+    for (uint32_t i = 0; i < l.nparts; i++) n += part_meta(l.part[i]);
+    return n;
+}
+
+static void boot_block(uint8_t *boot, const NhPart &l, bool old)
+{
+    ffs_build_boot(boot, l.root);
+    if (old) {
+        uint32_t sum = 0;
+        ffs_wr(boot, 0, FFS_DOSTYPE & ~0xFFu);
+        ffs_wr(boot, 1, 0);
+        for (int i = 0; i < 256; i++) {
+            const uint32_t v = ffs_rd(boot, i);
+            sum += v;
+            if (sum < v) sum++;
+        }
+        ffs_wr(boot, 1, ~sum);
+    }
+}
+
+// block k of a partition's metadata; its number in the partition
+static uint32_t part_block(const NhPart &l, bool old, const char *vol, const uint8_t wall[6], uint32_t k, uint8_t *b)
+{
     if (k < 2) {
         uint8_t boot[2 * FFS_BLOCK];
-        ffs_build_boot(boot, l.root);
+        boot_block(boot, l, old);
         memcpy(b, boot + k * FFS_BLOCK, FFS_BLOCK);
-        return part + k;
+        return k;
     }
     k -= 2;
     if (k == 0) {
@@ -103,7 +137,7 @@ uint32_t nh_meta(const NhLayout &l, const char *vol, const uint8_t wall[6], uint
             memset(&d, 0, sizeof(d));
         }
         ffs_build_root(b, vol, d, heads, 0xFFFFFFFFu, pages, np, l.nbmx ? l.root + 1 + l.nbm : 0);
-        return part + l.root;
+        return l.root;
     }
     k--;
     if (k < l.nbm) {                                                   // bit i of page k is block 2 + k * 4064 + i, set = free
@@ -112,29 +146,49 @@ uint32_t nh_meta(const NhLayout &l, const char *vol, const uint8_t wall[6], uint
         uint32_t blk = FFS_RESERVED + k * FFS_BM_BLOCKS;
         for (int i = 0; i < FFS_BM_PER_BLOCK; i++, blk += 32) {
             uint32_t v = 0xFFFFFFFFu;
-            if (blk + 32 > l.part_blocks || (blk < used1 && blk + 32 > used0)) {
+            if (blk + 32 > l.blocks || (blk < used1 && blk + 32 > used0)) {
                 v = 0;
                 for (uint32_t j = 0; j < 32; j++) {
-                    if (blk + j < l.part_blocks && (blk + j < used0 || blk + j >= used1)) v |= 1u << j;
+                    if (blk + j < l.blocks && (blk + j < used0 || blk + j >= used1)) v |= 1u << j;
                 }
             }
             longs[i] = v;
         }
         ffs_build_bitmap(b, longs);
-        return part + l.root + 1 + k;
+        return l.root + 1 + k;
     }
     k -= l.nbm;
-    if (k < l.nbmx) {
-        uint32_t ptrs[FFS_BM_EXT_PTRS];
-        int n = 0;
-        for (uint32_t i = FFS_BM_PER_ROOT + k * FFS_BM_EXT_PTRS; i < l.nbm && n < FFS_BM_EXT_PTRS; i++) ptrs[n++] = l.root + 1 + i;
-        const uint32_t own = l.root + 1 + l.nbm + k;
-        ffs_build_bm_ext(b, ptrs, n, k + 1 < l.nbmx ? own + 1 : 0);
-        return part + own;
+    uint32_t ptrs[FFS_BM_EXT_PTRS];
+    int n = 0;
+    for (uint32_t i = FFS_BM_PER_ROOT + k * FFS_BM_EXT_PTRS; i < l.nbm && n < FFS_BM_EXT_PTRS; i++) ptrs[n++] = l.root + 1 + i;
+    const uint32_t own = l.root + 1 + l.nbm + k;
+    ffs_build_bm_ext(b, ptrs, n, k + 1 < l.nbmx ? own + 1 : 0);
+    return own;
+}
+
+uint32_t nh_meta(const NhLayout &l, const char *vol, const uint8_t wall[6], uint32_t k, uint8_t *b)
+{
+    for (uint32_t i = 0; i < l.nparts; i++) {
+        const NhPart &p = l.part[i];
+        if (k < part_meta(p)) {
+            char name[FFS_NAME_MAX + 1];
+            if (i) snprintf(name, sizeof(name), "%.28s-%u", vol, (unsigned)i + 1);
+            else snprintf(name, sizeof(name), "%s", vol);
+            return p.first * FFS_CYL_BLOCKS + part_block(p, l.old, name, wall, k, b);
+        }
+        k -= part_meta(p);
     }
-    if (k == l.nbmx) {
-        ffs_build_part(b, l.cylinders, "DH0");
-        return 1;
+    if (k < l.nparts) {
+        const NhPart &p = l.part[k];
+        const char dev[4] = { 'D', 'H', (char)('0' + k), 0 };
+        ffs_build_part(b, l.cylinders, dev);
+        ffs_wr(b, 4, k + 1 < l.nparts ? k + 2 : 0xFFFFFFFFu);
+        ffs_wr(b, 5, k == 0);                                          // DH0 boots
+        ffs_wr(b, 41, p.first);
+        ffs_wr(b, 42, p.first + p.cylinders - 1);
+        if (l.old) ffs_wr(b, 48, FFS_DOSTYPE & ~0xFFu);
+        ffs_seal(b, 2, 64);
+        return 1 + k;
     }
     ffs_build_rdb(b, l.cylinders);
     memcpy(b + 42 * 4, "Blank disk      ", 16);                       // the product name; ffs_build_rdb names the folder disk
@@ -172,6 +226,12 @@ static int nh_fail(OpOut &o, const char *why)
     return OPE_FAILED;
 }
 
+static bool old_kickstart(CoreCtx *c)
+{
+    const int v = c->io ? hdrom_kick_version(c) : 0;
+    return v && v < 36;
+}
+
 static int nh_begin(CoreCtx *c, const char *path, OpOut &o)
 {
     if (!c->fs) {
@@ -182,8 +242,13 @@ static int nh_begin(CoreCtx *c, const char *path, OpOut &o)
     const char *text = slash ? slash + 1 : path;
     char name[100], target[260];
     uint32_t mb;
-    if (!nh_parse(text, name, sizeof(name), &mb) || !nh_layout(mb, &g_nh.l)) {
-        snprintf(o.msg, o.msglen, "The size can be %uMB to %uMB.", (unsigned)NH_MIN_MB, (unsigned)NH_MAX_MB);
+    const bool old = old_kickstart(c);
+    if (!nh_parse(text, name, sizeof(name), &mb) || !nh_layout(mb ? mb : old ? NH_OLD_DEF_MB : NH_DEF_MB, old, &g_nh.l)) {
+        if (old) {
+            snprintf(o.msg, o.msglen, "With Kickstart 1.x the size can be %uMB to %uMB, in partitions of %uMB.", (unsigned)NH_MIN_MB, (unsigned)NH_OLD_MAX_MB, (unsigned)NH_OLD_DEF_MB);
+        } else {
+            snprintf(o.msg, o.msglen, "The size can be %uMB to %uMB.", (unsigned)NH_MIN_MB, (unsigned)NH_MAX_MB);
+        }
         return OPE_FAILED;
     }
     const int dl = slash ? (int)(slash + 1 - path) : 0;
@@ -201,7 +266,7 @@ static int nh_begin(CoreCtx *c, const char *path, OpOut &o)
     uint64_t room;
     const char *where = dir;
     if (where[0] && c->fs->free_bytes(where, &room) && room < (uint64_t)g_nh.l.bytes + 65536u) {
-        snprintf(o.msg, o.msglen, "Not enough free space: %uMB are needed, %uMB are free.", (unsigned)mb, (unsigned)(room / NH_MB));
+        snprintf(o.msg, o.msglen, "Not enough free space: %uMB are needed, %uMB are free.", (unsigned)(g_nh.l.bytes / NH_MB + 1), (unsigned)(room / NH_MB));
         return OPE_FAILED;
     }
     uint8_t zero[FFS_BLOCK];
@@ -301,7 +366,11 @@ static int op_create_hdf(CoreCtx *c, const OpArgs &a, OpOut &o)
         return OPE_OK;
     }
     c->job_pct = 100;
-    snprintf(o.msg, o.msglen, "Created %s (%uMB).", g_nh.full, (unsigned)(g_nh.l.bytes / NH_MB));
+    char parts[48] = "";
+    if (g_nh.l.old) {
+        snprintf(parts, sizeof(parts), g_nh.l.nparts > 1 ? ", old file system, DH0 to DH%u" : ", old file system", (unsigned)g_nh.l.nparts - 1);
+    }
+    snprintf(o.msg, o.msglen, "Created %s (%uMB%s).", g_nh.full, (unsigned)(g_nh.l.bytes / NH_MB), parts);
     snprintf(c->notice, sizeof(c->notice), "%s", o.msg);
     c->notice_pending = true;
     return OPE_OK;
@@ -316,7 +385,7 @@ static const char *state_suggest_hdf(CoreCtx *c)
     }
     char n[40];
     nf_suggest(c->fs, c->media_dir, "blank", ".hdf", n, sizeof(n));
-    snprintf(buf, sizeof(buf), "%s %uMB", n, (unsigned)NH_DEF_MB);
+    snprintf(buf, sizeof(buf), "%s %uMB", n, (unsigned)(old_kickstart(c) ? NH_OLD_DEF_MB : NH_DEF_MB));
     return buf;
 }
 

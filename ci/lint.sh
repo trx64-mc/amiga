@@ -62,6 +62,8 @@ PY
     python3 -I tests/tools/test_same_files.py || bad "tests/tools/test_same_files.py"
     step "the driver disk of the shared folder: its programs are made from their sources (T362)"
     python3 -I tools/share_disk.py check || bad "tools/share_disk.py check"
+    step "the hard disk driver for a Kickstart without one is made from its sources (T370)"
+    python3 -I tools/lide_rom.py check || bad "tools/lide_rom.py check"
     step "syntax"
     while IFS= read -r f; do python3 -m py_compile "$f" 2>&1 || bad "$f"; done < <(git ls-files '*.py')
     while IFS= read -r f; do bash -n "$f" || bad "$f"; done < <(git ls-files '*.sh')

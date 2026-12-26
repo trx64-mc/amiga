@@ -24,7 +24,7 @@ module tb_fuzz;
     end
 
     // chip bus signals
-    reg cs = 0, we = 0; reg [21:0] addr = 0; reg [1:0] be = 0; reg [15:0] din = 0;
+    reg cs = 0, we = 0; reg [22:0] addr = 0; reg [1:0] be = 0; reg [15:0] din = 0;
     wire [15:0] m_dout; wire m_pend;
     wire [15:0] p2_dout; wire p2_ready;
     reg p2_pending = 0, p2_wr = 0, p2_rdy0 = 0; reg [21:0] p2_addr = 0; reg [1:0] p2_be = 0; reg [15:0] p2_din = 0;
@@ -84,6 +84,12 @@ module tb_fuzz;
         if (mem.st == 3'd1 && !mem.r_we && mem.hit && mem.r_w[2] && !mem.fill_inflight && !mem.nxt_cached && mem.nxt_valid_addr && !mem.cf_full) evlog(8'd5, {mem.nxt_line[18:0], 3'd0}, 0);
         if (mem.fill_done && mem.fill_inflight) evlog(mem.dirty_now ? 8'd7 : 8'd6, {mem.fill_line, 3'd0}, mem.fill_pf);
     end
+
+    // T370: 64 KB at 0x800000 behind address bit 23, filled before the run and never written
+    function [15:0] romw(input [14:0] w); romw = (w * 16'h06B5) ^ 16'h5A3C; endfunction
+    reg [15:0] rv;
+    integer rk;
+    initial begin #1; for (rk = 0; rk < 32768; rk = rk + 1) begin rv = romw(rk[14:0]); ddr.mem[(23'h400000 + rk) >> 3][16 * (rk & 7) +: 16] = {rv[7:0], rv[15:8]}; end end
 
     // ---- the generator
     reg [15:0] sh [0:(1<<22)-1];
@@ -145,19 +151,20 @@ module tb_fuzz;
             if (rnd(100) < IDLEP) begin
                 cs <= 0; we <= 0; have <= 0;
             end else begin : issue
-                reg [21:0] a; reg [1:0] b; reg [15:0] d; reg w;
+                reg [21:0] a; reg [1:0] b; reg [15:0] d; reg w, hi;
                 a = region_of(pick_addr(0));
                 w = (rnd(100) < WRP);
                 b = (rnd(10) == 0) ? (rnd(2) ? 2'b01 : 2'b10) : 2'b11;
                 d = $random(seed);
-                cs <= 1; we <= w; addr <= a; be <= b; din <= d;
+                hi = !w && rnd(8) == 0;               // T370: a read of the hard disk driver's ROM: the same cache lines, another tag
+                cs <= 1; we <= w; addr <= hi ? {8'h80, a[14:0]} : {1'b0, a}; be <= b; din <= d;
                 hist[hp % 16] <= a; hp <= hp + 1;
                 if (w) begin
                     if (b[1]) sh[a][15:8] = d[15:8];
                     if (b[0]) sh[a][7:0] = d[7:0];
                     have <= 0; nwr <= nwr + 1;
                 end else begin
-                    have <= 1; want <= sh[a]; want_a <= a; nrd <= nrd + 1;
+                    have <= 1; want <= hi ? romw(a[14:0]) : sh[a]; want_a <= a; nrd <= nrd + 1;
                 end
             end
         end

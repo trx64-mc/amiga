@@ -72,7 +72,7 @@ static uint32_t be(const Bytes &b, int l) { const uint8_t *p = &b[(size_t)l * 4]
 static uint32_t sum(const Bytes &b, int longs) { uint32_t s = 0; for (int i = 0; i < longs; i++) s += be(b, i); return s; }
 
 // the image as the gateware (nanomig.v: longs 16, 17, 18 of the RDSK block), the boot ROM and FFS read it
-static void check_image(const SparseFile &f, const char *vol)
+static void check_image(const SparseFile &f, const char *volname, int parts = 1, uint32_t dostype = 0x444F5303u)
 {
     auto blk = [&](uint64_t b) { auto i = f.blk.find(b); return i == f.blk.end() ? Bytes(512, 0xA5) : i->second; };
     Bytes r = blk(0);
@@ -81,17 +81,23 @@ static void check_image(const SparseFile &f, const char *vol)
     uint64_t cyl = be(r, 16), sec = be(r, 17), heads = be(r, 18);
     CHECK_EQ(cyl * sec * heads * 512, f.size);
     CHECK(cyl <= 65535);
-    Bytes p = blk(be(r, 7));                                           // the partition list
-    CHECK(!memcmp(&p[0], "PART", 4)); CHECK_EQ(sum(p, 64), 0); CHECK_EQ(be(p, 4), 0xFFFFFFFFu);
-    CHECK(be(p, 5) & 1);                                               // bootable
-    CHECK_EQ(p[36], 3); CHECK(!memcmp(&p[37], "DH0", 3));
-    CHECK_EQ(be(p, 33), 128); CHECK_EQ(be(p, 35), heads); CHECK_EQ(be(p, 37), sec); CHECK_EQ(be(p, 48), 0x444F5303u);
+    uint64_t next = be(r, 7), end = 1;                                 // the partition list: one behind the other, without a gap
+    for (int pi = 0; pi < parts; pi++) {
+    const std::string vs = pi ? std::string(volname) + "-" + (char)('1' + pi) : volname;
+    const char *vol = vs.c_str();
+    Bytes p = blk(next);
+    next = be(p, 4);
+    CHECK(!memcmp(&p[0], "PART", 4)); CHECK_EQ(sum(p, 64), 0); CHECK_EQ(next == 0xFFFFFFFFu, pi == parts - 1);
+    CHECK_EQ(be(p, 5) & 1, pi == 0);                                   // the first is bootable
+    CHECK_EQ(p[36], 3); CHECK(!memcmp(&p[37], "DH", 2)); CHECK_EQ(p[39], '0' + pi);
+    CHECK_EQ(be(p, 33), 128); CHECK_EQ(be(p, 35), heads); CHECK_EQ(be(p, 37), sec); CHECK_EQ(be(p, 48), dostype);
     uint64_t low = be(p, 41), high = be(p, 42), reserved = be(p, 38);
-    CHECK(low >= 1 && high == cyl - 1);
+    CHECK(low == end && high >= low && high < cyl); end = high + 1;
+    if (pi == parts - 1) CHECK_EQ(high, cyl - 1);
     uint64_t base = low * heads * sec, n = (high - low + 1) * heads * sec;
-    CHECK_EQ(base + n, f.size / 512);
+    if (dostype == 0x444F5300u) CHECK(n <= 2 + 25 * 4064);             // the root block of the old file system has no bitmap extension
     Bytes b0 = blk(base), b1 = blk(base + 1);
-    CHECK_EQ(be(b0, 0), 0x444F5303u);
+    CHECK_EQ(be(b0, 0), dostype);
     uint64_t s = 0;
     for (int i = 0; i < 128; i++) s += (uint64_t)be(b0, i) + be(b1, i);
     while (s >> 32) s = (s & 0xFFFFFFFFu) + (s >> 32);
@@ -121,6 +127,8 @@ static void check_image(const SparseFile &f, const char *vol)
     }
     CHECK_EQ(bad, 0);
     CHECK_EQ(nfree, (long)(n - 2 - used.size()));
+    if (dostype == 0x444F5300u) CHECK_EQ(be(rt, 104), 0);
+    }
 }
 
 struct CoreRig {
@@ -150,9 +158,9 @@ int main(void)
 {
     // ---- the text of the prompt
     struct { const char *t, *name; uint32_t mb; bool ok; } const cases[] = {
-        { "work 250MB", "work", 250, true }, { "work", "work", 500, true }, { "2GB", "", 2048, true }, { "", "", 500, true }, { "my disk 0.5gb ", "my disk", 512, true },
+        { "work 250MB", "work", 250, true }, { "work", "work", 0, true }, { "2GB", "", 2048, true }, { "", "", 0, true }, { "my disk 0.5gb ", "my disk", 512, true },
         { "4GB", "", 4095, true }, { "x 5GB", "", 0, false }, { "x 9MB", "", 0, false }, { "x 10MB", "x", 10, true }, { "x 4095MB", "x", 4095, true }, { "x 4096MB", "", 0, false },
-        { "x 99999999999GB", "", 0, false }, { "GB", "GB", 500, true }, { "a 1.5.2GB", "a 1.5.2GB", 500, true }, { "a250MB", "a250MB", 500, true },
+        { "x 99999999999GB", "", 0, false }, { "GB", "GB", 0, true }, { "a 1.5.2GB", "a 1.5.2GB", 0, true }, { "a250MB", "a250MB", 0, true },
     };
     for (auto &c : cases) {
         char n[40]; uint32_t mb = 0;
@@ -216,6 +224,27 @@ int main(void)
     {   // what the prompt starts with
         CoreRig r(&THE_DESC);
         CHECK_STR(ops_state(&r.c, "amiga.suggest.hdf"), "blank 500MB");
+    }
+    // ---- T370: a Kickstart 1.x in the window: the old file system, more partitions above 50 MB, its own limit; 2.04 as before
+    struct { int kick; const char *t; int parts; } const olds[] = { { 34, "a", 1 }, { 33, "a 10MB", 1 }, { 34, "a 50MB", 1 }, { 34, "a 51MB", 2 }, { 34, "a 100MB", 3 }, { 34, "a 197MB", 4 }, { 37, "a", 0 }, { 40, "a 500MB", 0 } };
+    for (auto &c : olds) {
+        CoreRig r(&THE_DESC); SparseFs fs; r.c.fs = &fs;
+        uint8_t k[16] = { 0x11, 0x11, 0x4E, 0xF9, 0, 0xFC, 0, 0xD2, 0, 0, 0xFF, 0xFF, 0, (uint8_t)c.kick, 0, 5 };
+        if (c.kick >= 36) k[1] = 0x14;
+        r.io.ddr_write(0x780000, k, sizeof(k));
+        OpResult res;
+        CHECK_EQ(create(r, (std::string("/usb0/hd/") + c.t).c_str(), &res), 0);
+        const SparseFile &f = fs.files["/usb0/hd/a.hdf"];
+        if (c.parts) check_image(f, "a", c.parts, 0x444F5300u); else check_image(f, "a");
+        CHECK_EQ(strstr(res.msg, "old file system") != 0, c.parts != 0); CHECK_EQ(strstr(res.msg, "DH0 to DH") != 0, c.parts > 1);
+        CHECK_STR(ops_state(&r.c, "amiga.suggest.hdf"), c.parts ? "blank 50MB" : "blank 500MB");
+        if (c.parts) { CHECK(create(r, "/usb0/hd/b 198MB", &res) != 0); CHECK(strstr(res.msg, "197MB") != 0); CHECK_EQ(fs.files.size(), 1u); }
+        if (const char *out = getenv("NEWHDF_OUT")) {
+            FILE *o = fopen((std::string(out) + "/k" + std::to_string(c.kick) + "-" + std::to_string(f.size >> 20) + ".hdf").c_str(), "wb");
+            for (auto &b : f.blk) { fseeko(o, (off_t)(b.first * 512), SEEK_SET); fwrite(b.second.data(), 1, 512, o); }
+            fseeko(o, (off_t)f.size - 1, SEEK_SET); fputc(0, o);
+            fclose(o);
+        }
     }
     DONE("newhdf");
 }

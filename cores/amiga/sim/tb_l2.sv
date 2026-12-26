@@ -244,6 +244,7 @@ module tb_l2;
         end
     end
     integer hdf_reads = 0;
+    integer hdrom_fd; reg [255*8-1:0] hdrom_name; reg [7:0] hdrom_buf [0:65535];
     integer wr_n = 0, wr_drv [0:9], wr_lba [0:9], wr_ok [0:9];
     // T295 D10 (ide3): K1 phases (0 waiting for the ROM, 1 HD1 ejected for (a), 2 HD1 mounted during (a), 3 ejected for (b), 4 mounted for (b), 5 ejected, 6 mounted for M-A (i),
     // 7 ejected, 8 mounted for M-A (ii), 9 ejected and mounted for L3),
@@ -504,6 +505,11 @@ module tb_l2;
             cw_write(17'h180, 8'h01);
             if (IDE2 == 2) begin cw_write(17'h18C, 8'h00); cw_write(17'h18D, 8'h00); cw_write(17'h18E, 8'h40); cw_write(17'h18F, 8'h00); cw_write(17'h188, 8'h01); end   // HD1: 4 MB, announced in the same burst as HD0 and HD2
             if (IDE2) begin cw_write(17'h194, 8'h00); cw_write(17'h195, 8'h00); cw_write(17'h196, 8'h40); cw_write(17'h197, 8'h00); cw_write(17'h190, 8'h01); end   // HD2: 4 MB
+        end
+        if (BOOT && $value$plusargs("HDROM=%s", hdrom_name)) begin   // T370: the hard disk driver at $F00000, as the application puts it there
+            for (bk = 0; bk < 65536; bk = bk + 1) hdrom_buf[bk] = 0;
+            hdrom_fd = $fopen(hdrom_name, "rb"); $display("HDROM: %0d bytes", $fread(hdrom_buf, hdrom_fd));
+            for (bk = 0; bk < 65536; bk = bk + 1) win_poke8(24'h800000 + bk, hdrom_buf[bk]);
         end
         if (BOOT) begin
             cw_write(17'h0A5, 8'h04); if (hdf_fd == 0) cw_write(17'h100, 8'h01);

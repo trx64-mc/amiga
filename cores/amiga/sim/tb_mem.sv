@@ -44,7 +44,7 @@ module tb_mem;
 
     amiga_mem #(.BASE(27'd0)) mem (
         .sys_clk(clk), .sys_rst(por), .flush(flush), .ce28(ce28), .clk7_en(clk7_en),
-        .cs(~n_oe | ~n_we), .we(~n_we), .addr(ram_address[22:1]), .be(~{n_bhe, n_ble}), .din(ram_data),
+        .cs(~n_oe | ~n_we), .we(~n_we), .addr(ram_address[23:1]), .be(~{n_bhe, n_ble}), .din(ram_data),
         .dout(m_dout), .pend(m_pend),
         .p2_sel(fastram_sel), .p2_wr(fastram_wr), .p2_addr(fastram_addr[22:1]), .p2_be(~{fastram_uds, fastram_lds}),
         .p2_din(fastram_din), .p2_dout(p2_dout), .p2_ready(p2_ready),

@@ -28,7 +28,7 @@ module tb_wide;
     wire c_rdy = app_rdy & ((c_cmd == 3'b001) | app_wdf_rdy);
     amiga_mem #(.BASE(27'd0)) mem (
         .sys_clk(clk), .sys_rst(por), .flush(flush), .ce28(ce28), .clk7_en(clk7_en),
-        .cs(cs), .we(we), .addr(addr), .be(2'b11), .din(din), .dout(dout), .dout48(dout48_w), .pend(pend),
+        .cs(cs), .we(we), .addr({1'b0, addr}), .be(2'b11), .din(din), .dout(dout), .dout48(dout48_w), .pend(pend),
         .p2_sel(p2_sel), .p2_wr(1'b0), .p2_addr(p2_addr), .p2_be(2'b11), .p2_din(16'd0),
         .p2_dout(p2_dout), .p2_dout48(p2_dout48_w), .p2_ready(p2_ready),
         .ui_clk(ui_clk), .ui_rst(ui_rst | ~calib), .c_addr(c_addr), .c_cmd(c_cmd), .c_en(c_en), .c_rdy(c_rdy),

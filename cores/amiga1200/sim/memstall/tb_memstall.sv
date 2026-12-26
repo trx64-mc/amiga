@@ -16,7 +16,7 @@ module tb_memstall;
   mig_ui_model #(.MEM_WORDS(1<<20),.RD_LAT(MIGLAT),.CALIB(100)) ddr(.ui_clk(ui),.ui_rst(ur),.calib_done(cal),.app_addr(ca),.app_cmd(cc),
     .app_en(cen&(cc==1|wrdy)),.app_rdy(rdy),.app_wdf_data(cd),.app_wdf_mask(cm),.app_wdf_wren(cw&rdy),.app_wdf_rdy(wrdy),.app_rd_data(rd),.app_rd_data_valid(rv));
   reg p2=0,p2w=0,r0=0; reg [24:0] p2a=25'h100000; wire p2r; wire p2s=p2&&(p2r===r0);
-  amiga_mem #(.BASE(0)) mem(.sys_clk(clk),.sys_rst(por),.flush(flush),.ce28(ce28),.clk7_en(en7),.cs(cs),.we(we),.addr(addr),.be(2'b11),.din(din),.dout(q),.pend(pend),
+  amiga_mem #(.BASE(0)) mem(.sys_clk(clk),.sys_rst(por),.flush(flush),.ce28(ce28),.clk7_en(en7),.cs(cs),.we(we),.addr({1'b0, addr}),.be(2'b11),.din(din),.dout(q),.pend(pend),
     .p2_sel(p2s),.p2_wr(p2w),.p2_addr(p2a),.p2_be(2'b11),.p2_din(16'd0),.p2_ready(p2r),.ui_clk(ui),.ui_rst(ur|~cal),.c_addr(ca),.c_cmd(cc),.c_en(cen),
     .c_rdy(rdy&((cc==1)|wrdy)),.c_wdf_data(cd),.c_wdf_mask(cm),.c_wdf_wren(cw),.c_wdf_rdy(wrdy),.c_rd_data(rd),.c_rd_valid(rv));
   integer sd=7; function integer rnd(input integer n); integer v; begin v=$random(sd); if(v<0)v=-v; rnd=v%n; end endfunction
