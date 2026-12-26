@@ -4,7 +4,7 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
-b=$(ls -d "$root"/.sdk/trx64-sdk-*/ | head -1)
+b=$root/.sdk/trx64-sdk-$(sed -n "s/^sdk_version=//p" "$root/sdk.pin")
 c=$(mktemp -d); trap 'rm -rf "$c"' EXIT
 mkdir -p "$c/lib" "$c/sdk/src" "$c/sdk/tests"
 cp "$here"/Dockerfile "$here"/patch.py "$here"/uae_hook.cpp "$here"/share_window.h "$here"/share_window.cc "$c/"

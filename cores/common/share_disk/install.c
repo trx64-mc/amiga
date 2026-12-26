@@ -167,25 +167,29 @@ static int drop(struct Env *e, const char *name)
     say(e, "%s\ncould not be deleted (error %ld).", "OK", (ULONG)name, (ULONG)err);
     return 0;
 }
+static int back(struct Env *e, const char *from, const char *to)
+{
+    if (Rename(from, to)) return 1;
+    LONG err = IoErr();
+    say(e, "%s\ncould not be put back (error %ld).", "OK", (ULONG)from, (ULONG)err);
+    return 0;
+}
 static void run(struct Env *e, UBYTE *buf)
 {
     int entry = ours(e, buf);
-    if (!entry && !there(e, HANDLER)) {
+    if (!entry && !there(e, HANDLER) && (there(e, ENTRY) || !there(e, OLD_ENTRY))) {
         say(e, "The driver of the shared folder is not installed\non this system disk. Nothing was changed.", "OK", 0, 0);
         return;
     }
     if (!say(e, "This deletes the driver of the shared folder from\nthe system disk:\n\n    " HANDLER "\n    " ENTRY "\n    " ICON, "Remove|Cancel", 0, 0)) {
         return;
     }
-    int ok = 1;
-    if (entry) {
-        ok = drop(e, ENTRY);
-        if (ok) ok = drop(e, ICON);
-        if (ok && there(e, OLD_ENTRY)) {
-            ok = Rename(OLD_ENTRY, ENTRY) != 0;
-            if (there(e, OLD_ICON)) Rename(OLD_ICON, ICON);
-        }
+    // Each step looks at what is there, not at what the steps before it did: started again after a failure, it goes on where it stopped. The handler goes last, so there is something to start again for.
+    int ok = !entry || drop(e, ENTRY);
+    if (ok && !there(e, ENTRY)) {
+        ok = drop(e, ICON) && (!there(e, OLD_ENTRY) || back(e, OLD_ENTRY, ENTRY));
     }
+    if (ok && there(e, OLD_ICON) && there(e, ENTRY) && !there(e, ICON)) ok = back(e, OLD_ICON, ICON);
     if (ok) ok = drop(e, HANDLER);
     if (ok) {
         say(e, "Removed. The volume Shared is gone after\nthe next reset.", "OK", 0, 0);

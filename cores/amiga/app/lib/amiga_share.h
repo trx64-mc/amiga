@@ -14,7 +14,7 @@
 #define SHARE_REL_MAX 400             // the path of a lock below the shared folder
 #define SHARE_REQ_MAX 1000            // the largest request (the driver's buffer holds 4 KB minus the header, a name is 255 bytes at most)
 #define SHARE_BUF 4096                // the data buffer of the window at +0x1000
-#define SHARE_ROOT_KEY 0x7FFFFFFFu    // the lock of the root: always good, also after a reset and with another folder (the Amiga's assign MiSTer: holds one for as long as it runs)
+#define SHARE_ROOT_KEYS 0x70000000u   // the lock of the root has a key from here on, another one for every other folder; key 0 is the root of whatever folder there is (the driver's "no lock", its assign MiSTer:)
 #define SHARE_CROP_BYTES 1024         // MiSTer's table of the picture's cuts, Amiga_vadjust.dat or Minimig_vadjust.dat in the root
 
 // The window as the engine reaches it: bytes at an offset of the 8 KB. The board's is the core window (register reads and writes), the test's a byte array.
@@ -29,11 +29,15 @@ class Share {
 public:
     Share();
     ~Share();
-    void bind(CoreFs *fs) { fs_ = fs; }
+    typedef bool (*Held)(void *ctx, const char *path);              // is `path` in use by the core itself: a mounted image, or a folder one lies in
+    void bind(CoreFs *fs, Held held = 0, void *ctx = 0) { fs_ = fs; held_ = held; held_ctx_ = ctx; }
     // The shared folder: a directory of the medium. False and the reason when it is none. A new folder closes everything of the old one (D: "a changed folder").
     void set_root(const char *folder);         // empty or no path: nothing is shared
     void clear_root();                      // eject: nothing is shared, every file is closed and every lock forgotten
-    void reset();                           // the Amiga reset, the core's restart: every file closed, every lock forgotten, the folder stays
+    void reset();                           // the Amiga reset or its driver started again, the core's restart: every file written back and closed, every lock forgotten, the folder stays
+    // What the Amiga has written goes to the medium, the files stay open. 0, or 1 and the reason when one fails for the first time: whoever asks again goes on without it.
+    int flush(char *msg, int msglen);
+    bool pending() const;                   // a file holds something its medium does not have yet
     const char *root() const { return root_; }
     uint8_t number() const { return root_[0] ? number_ : 0; }      // 0 no folder, else 1 .. 255, another one for every other folder: what the driver on the Amiga reads
     // Without a folder the volume is an empty root in memory: nothing is there, a file written ends well and is gone, so a program that writes to MiSTer: (AmigaVision) goes on.
@@ -45,9 +49,12 @@ public:
     int nfiles() const;
 
 private:
-    struct Lock { uint32_t key; uint8_t mode; char rel[SHARE_REL_MAX]; };
-    struct File { uint32_t key; CoreFile *f; uint64_t pos, size; bool wr, icon; char rel[SHARE_REL_MAX]; };
+    struct Lock { uint32_t key; uint8_t mode; char rel[SHARE_REL_MAX]; uint32_t last_key; char last[56]; };     // last: the entry the last examine next through it gave
+    struct File { uint32_t key; CoreFile *f; uint64_t pos, size; bool wr, icon, dirty, told; char rel[SHARE_REL_MAX]; };
+    struct Order { uint32_t key; uint16_t at; };
     CoreFs *fs_;
+    Held held_;
+    void *held_ctx_;
     char root_[FS_PATH_MAX];
     Lock *locks_;
     File *files_;
@@ -57,11 +64,11 @@ private:
     uint8_t crop_[SHARE_CROP_BYTES], cap_[SHARE_CROP_BYTES];     // the table in force and the one being written
     bool crop_have_;
     uint32_t crop_gen_, cap_key_, cap_len_;  // cap_key_: the open file it is written through, 0 none
-    // the one listing: the entries of the directory of `list_key`'s lock
-    uint32_t list_key_;
+    // the one listing: the entries of the folder list_rel_, and those of them the Amiga sees in the order of their disk keys
+    char list_rel_[SHARE_REL_MAX];
     FsEntryShort *ents_;
+    Order *order_;
     int nents_;
-    int nlisted_;
     Lock *lock_of(uint32_t key);
     File *file_of(uint32_t key);
     Lock *add_lock(uint8_t mode, const char *rel, int *err);
@@ -69,8 +76,19 @@ private:
     void host_path(const char *rel, char *out, int n) const;
     bool kind(const char *rel, bool *dir, uint64_t *size);
     bool own_icon(const char *rel);
-    int list_dir(uint32_t key, const char *rel);
+    int list_dir(const char *rel);
     void drop_listing();
+    bool after(const Order &o, uint32_t key, const char *name) const;
+    void forget_entry(const char *rel);
+    int missing();
+    bool read_only();
+    bool is_open(const char *rel, bool writers);        // a file at `rel` or below it is open (writers: to be written); names without regard to case, as the medium's
+    bool is_locked(const char *rel);
+    bool rename_case(const char *path, const char *path2);
+    int make_writer(File &f);
+    void capture(const File &f, bool update);
+    bool sync_file(File &f);
+    void leave_root();
     int do_request(uint32_t type, const uint8_t *rq, uint32_t sz, uint8_t *rs, uint32_t *rlen, ShareWin &w);
     void close_all();
 };
@@ -89,6 +107,8 @@ bool share_poll(CoreCtx *c, const ShareSpec &s);
 void share_set_folder(CoreCtx *c, const char *folder);
 const uint8_t *share_crop_table(CoreCtx *c, uint32_t *gen);      // Share::crop_table
 void share_reset(CoreCtx *c);               // the machine is held or reset: files closed, locks forgotten
+int share_media_flush(CoreCtx *c, char *msg, int msglen);        // CoreDesc::media_flush and media_pending: reset, "Return to host menu", Load config, power off
+bool share_media_pending(CoreCtx *c);
 // The driver disk as the .cor carries it (record 8 takes no file of 880 KB): "TRXDISK1", then for each block that is not empty its number (16 bit, big endian, ascending) and its 512 bytes, then
 // 0xFFFF (tools/share_disk.py pack). Writes the whole ADF. False when the packed file is not there or not one, or when the medium does not take the ADF.
 bool share_disk_make(CoreFs *fs, const char *packed, const char *adf);
