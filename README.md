@@ -44,7 +44,7 @@ FTP or from a PC is in the next listing, with no reset. Files go both ways. It n
 1. **Make a copy of your hard disk image** (the `.hdf` file) and keep it. The next steps put three small files on that disk, and with a copy nothing can go wrong for good.
 2. Start the Amiga and wait for the Workbench. In the menu, F5, pick the folder in the row `Shared folder` (`Create folder here` makes a new one).
 3. In the same menu, below it, choose `Insert driver disk`. The menu says which drive it is in. Close the menu: a disk `Shared folder` is on the Workbench.
-4. Open that disk and double-click `Install`. The disk `Shared` appears at once, and from now on at every start. Then eject the driver disk. (As after every write to a hard disk, wait a few seconds before you reset or switch off.)
+4. Open that disk and double-click `Install`. The disk `Shared` appears at once, and from now on at every start. (After an update of the core, `Install` once more brings the driver up to date.) Then eject the driver disk. (As after every write to a hard disk, wait a few seconds before you reset or switch off.)
 
 `Remove` on the driver disk takes the three files away again (`L/trxshare-handler`, `Devs/DOSDrivers/SHARE` and its icon). To stop sharing without removing anything, choose `No folder` in the menu:
 the disk `Shared` goes, and it comes back with the next folder, both without a reset. On a real Amiga or in another emulator the driver does nothing and costs no time.
@@ -63,7 +63,8 @@ the disk `Shared` goes, and it comes back with the next folder, both without a r
 - Hidden files of the medium are not listed; a folder that only holds such files cannot be deleted: `directory not empty`.
 
 The driver is ours, after MiSTer's file system ([cores/common/share_disk](cores/common/share_disk), [vendor/misterfs/NOTICE](vendor/misterfs/NOTICE)); it talks through 8 KB of memory at `$DD4000`.
-MiSTer's own driver works with these cores too. `tests/share/emu` runs the driver on a real Kickstart in an emulator.
+MiSTer's own driver works with these cores too. `tests/share/emu` runs the driver on a real Kickstart in an emulator; `safe.sh` there goes through
+the commands that could lose a file.
 
 ## Hard disks: HD0, HD1, HD2
 
