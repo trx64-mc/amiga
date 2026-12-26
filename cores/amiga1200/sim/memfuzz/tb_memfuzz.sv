@@ -47,7 +47,7 @@ module tb_memfuzz;
         .app_wdf_rdy(app_wdf_rdy), .app_rd_data(app_rd_data), .app_rd_data_valid(app_rd_valid));
     wire c_rdy = app_rdy & ((c_cmd == 3'b001) | app_wdf_rdy);
 
-    amiga_mem #(.BASE(27'd0), .Z3_BASE(27'h0400000)) mem (
+    amiga_mem #(.BASE(27'd0), .Z3_BASE(27'h0600000)) mem (
         .sys_clk(clk), .sys_rst(por), .flush(flush), .ce28(ce28), .clk7_en(clk7_en),
         .cs(cs), .we(we), .addr(addr), .be(be), .din(din), .dout(m_dout), .dout48(m48), .pend(m_pend),
         .p2_sel(p2_sel), .p2_wr(p2_wr), .p2_addr(p2_addr), .p2_be(p2_be), .p2_din(p2_din), .p2_dout(p2_dout), .p2_dout48(p48), .p2_ready(p2_ready),
