@@ -155,6 +155,10 @@ module tb_ide;
             xfer(un, 8'h30, 100 + i, cnts[i], 1, 9);
             xfer(un, 8'h20, 99 + i, cnts[i], 1, 0);
         end
+        for (un = 0; un < 3; un = un + 2) begin   // the count register 0: 256 sectors
+            xfer(un, 8'hC4, 40, 256, 32, 0); xfer(un, 8'hC5, 300, 256, 32, 7); xfer(un, 8'hC4, 299, 256, 32, 0);
+            xfer(un, 8'h20, 50, 256, 1, 0); xfer(un, 8'h30, 600, 256, 1, 8); xfer(un, 8'h20, 601, 256, 1, 0);
+        end
         for (k = 0; k < 4; k = k + 1) for (i = 0; i < SECS * 512; i = i + 1) if (disk[k][i] !== want[k][i]) begin
             bad = bad + 1; if (bad < 30) $display("FAIL disk %0d sector %0d byte %0d is %02x, want %02x", k, i / 512, i % 512, disk[k][i], want[k][i]); end
         if (bad == 0) $display("PASS tb_ide: %0d commands, %0d sectors read, %0d written", checks, nr, nw); else $display("FAIL tb_ide: %0d", bad);
