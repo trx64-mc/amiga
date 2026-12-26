@@ -64,6 +64,8 @@ PY
     python3 -I tools/share_disk.py check || bad "tools/share_disk.py check"
     step "the hard disk driver for a Kickstart without one is made from its sources (T370)"
     python3 -I tools/lide_rom.py check || bad "tools/lide_rom.py check"
+    step "Frame follow's program in host/hdmi_timing.v is the one of tools/follow_rom.py (T370)"
+    python3 -I tools/follow_rom.py check || bad "tools/follow_rom.py check"
     step "syntax"
     while IFS= read -r f; do python3 -m py_compile "$f" 2>&1 || bad "$f"; done < <(git ls-files '*.py')
     while IFS= read -r f; do bash -n "$f" || bad "$f"; done < <(git ls-files '*.sh')

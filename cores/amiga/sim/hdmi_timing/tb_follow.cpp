@@ -1,7 +1,8 @@
 // T370 bench: Frame follow of host/hdmi_timing.v at full size (Verilator). A model of the core gives its frame ends (jitter, PAL, a cleared LOF, interlace, NTSC, a doubled mode, a pause
 // as for the menu); a model of the application shows a frame 0.3 .. 6 ms after its end at the next output frame. Checked on every output frame: the number of lines is the row's (but in the
 // long frame of a jump), its lines differ by at most one pixel, sync pulse, back porch and active area are the row's; and per phase, once locked: the frame's length holds within a
-// few pixels, no core frame is shown twice or not at all. One line per phase; PASS at the end.
+// few pixels, no core frame is shown twice or not at all. A followed row's sync pulse begins at cx 4 (where the data island's preamble begins) and its front porch is 8 pixels or more.
+// One line per phase; PASS at the end.
 #include "Vhdmi_timing.h"
 #include "verilated.h"
 #include <cmath>
@@ -24,7 +25,7 @@ static void run(const Run &r)
     const double clkhz = r.pix * r.gear;
     double now = 0, ev = 5000, evj = 5000; long core = 0, shown = 0, avail_n = 0; bool fa = false;
     double avail_t = 0; long pend = 0;
-    int pcy = -1; bool php = false, pde = false; long x = 0, lmin = 1 << 30, lmax = 0, flen = 0; int lines = 0, act = 0, hsw = 0, bp = 0, dew = 0; bool vsync = false;
+    int pcy = -1; bool php = false, pde = false; long x = 0, lmin = 1 << 30, lmax = 0, flen = 0; int lines = 0, act = 0, hsw = 0, bp = 0, dew = 0, fp = 0, at = -1, fpmin = 1 << 30; bool vsync = false;
     bool started = false;
     unsigned jumps = 0;
     for (const Phase &p : r.ph) {
@@ -46,6 +47,8 @@ static void run(const Run &r)
                     lines++; flen += x; lmin = std::min(lmin, x); lmax = std::max(lmax, x);
                     if (hsw != r.hs) bad("sync pulse", hsw, r.hs);
                     if (dew && (dew != r.hact || bp != r.hbp)) bad("active pixels / back porch", dew * 10000.0 + bp, r.hact * 10000.0 + r.hbp);
+                    if (r.fol && (at != 4 || fp < 8)) bad("sync pulse at cx / front porch", at * 10000.0 + fp, 40008);
+                    fpmin = std::min(fpmin, fp);
                     if (dew) act++;
                 }
                 x = 0; hsw = bp = dew = 0;
@@ -69,14 +72,15 @@ static void run(const Run &r)
                 pcy = d.cy;
             }
             const bool hp = d.hs == (r.row == 12 || r.row == 6 ? 0 : 1);
+            if (hp && !hsw) { at = d.cx; fp = x; }
             if (hp) hsw++; else if (hsw && !d.de && !dew) bp++;
             if (d.de) dew++;
             x++;
         }
         const unsigned st = d.fol_st;
         const double mean = r.pix / ((double)(lo + hi) / 2), want = p.still ? 0 : TICK / (p.line_ck * (p.lines_a + p.lines_b) / 2);
-        printf("row %2d %-26s core %7.4f Hz out %7.4f Hz | line %u + 0..1 x %d lines | frame %ld..%ld px, changed in %d of %d, biggest step %ld | shown twice %ld, not shown %ld | long frames so far %u, vic %d\n",
-               r.row, p.name, want, mean, st & 4095, r.vtot, lo, hi, changed, p.frames - p.settle, biggest, rep, drop, st >> 16, d.vic);
+        printf("row %2d %-26s core %7.4f Hz out %7.4f Hz | line %u + 0..1 x %d lines | frame %ld..%ld px, changed in %d of %d, biggest step %ld | shown twice %ld, not shown %ld | long frames so far %u, vic %d | sync at cx %d, shortest front porch %d\n",
+               r.row, p.name, want, mean, st & 4095, r.vtot, lo, hi, changed, p.frames - p.settle, biggest, rep, drop, st >> 16, d.vic, at, fpmin); fpmin = 1 << 30;
         if (((st >> 12) & 1) != p.in) bad("line length in use", (st >> 12) & 1, p.in);
         if (p.in && !p.still) {
             if (rep || drop) bad("shown twice / not shown", rep + drop, 0);
@@ -85,7 +89,7 @@ static void run(const Run &r)
         if (hi - lo > (p.in ? 400 : 0)) bad("the frame's length moves by", hi - lo, p.in ? 400 : 0);
     }
 }
-int main(int argc, char **argv)      // argument: the first n runs only
+int main(int argc, char **argv)      // arguments: how many runs, and the first of them (from 0): the six side by side take a sixth of the time
 {
     const double P = 227 * 8, N = 227.5 * 8;
     const Run runs[] = {
@@ -97,9 +101,9 @@ int main(int argc, char **argv)      // argument: the first n runs only
         { 12, 1, 625, 64, 68, 720, 576, 5, 27050460, { { "PAL 313", 313, 313, P, 600, 400, true, false }, { "NTSC on 576p", 262, 263, N, 400, 250, false, false } } },
         { 2, 0, 1125, 44, 148, 1920, 1080, 1, 148869143, { { "Off", 313, 313, P, 200, 10, false, false } } },
     };
-    int left = argc > 1 ? atoi(argv[1]) : 100;
+    int left = argc > 1 ? atoi(argv[1]) : 100, skip = argc > 2 ? atoi(argv[2]) : 0;
     setvbuf(stdout, 0, _IOLBF, 0);
-    for (const Run &r : runs) if (left-- > 0) run(r);
+    for (const Run &r : runs) if (skip-- <= 0 && left-- > 0) run(r);
     printf(fails ? "FAIL hdmi_timing follow: %d\n" : "PASS hdmi_timing follow\n", fails);
     return fails != 0;
 }
