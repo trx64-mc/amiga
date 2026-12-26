@@ -163,7 +163,12 @@ static bool ata_wait_ready(struct IDEUnit *unit, ULONG tries) {
     for (int i=0; i < tries; i++) {
         // Try a bunch of times before imposing the speed penalty of the timer...
         for (int j=0; j<1000; j++) {
+#ifdef MINIMIG_IDE
+            // One status for both drives of a port: after a command to a slave that is not there it is ERR without RDY until the next command, also with the master selected
+            if ((*unit->drive.status_command & ata_flag_busy) == 0) return true;
+#else
             if ((*unit->drive.status_command & (ata_flag_ready | ata_flag_busy)) == ata_flag_ready) return true;
+#endif
         }
         sleep_us(tr,ATA_RDY_WAIT_LOOP_US);
     }

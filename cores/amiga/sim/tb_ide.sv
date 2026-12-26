@@ -72,7 +72,7 @@ module tb_ide;
         begin
             b = un == 2 ? 24'hDA1000 : 24'hDA0000; t = l / scs[un];
             wrb(b, 6, 8'hA0 | (un == 1 ? 8'h10 : 0));
-            until_st(b, 8'h40, 8'h40, ok); if (!ok) fail("not ready before a command");
+            until_st(b, 8'h00, 8'h00, ok); if (!ok) fail("busy before a command");      // ata_wait_ready: after the IDENTIFY of an absent slave the status is 01
             wrb(b, 2, cnt); wrb(b, 3, l % scs[un] + 1); wrb(b, 4, t / hds[un]); wrb(b, 5, (t / hds[un]) >> 8); wrb(b, 1, 0);
             wrb(b, 6, 8'hA0 | (un == 1 ? 8'h10 : 0) | (t % hds[un])); wrb(b, 7, cmd);
         end
