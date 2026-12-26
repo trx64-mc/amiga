@@ -18,7 +18,8 @@
 //   value; 1 On); read 0x4F0C = the value taken. Off: every row is the host's own, rows 0..2 included, and the power-up row is 2, exactly as before
 //   T188. On: a request for row 0, 1 or 2 (the 50 Hz television rows) runs T188's Amiga rows 12, 13, 14 of hdmi_modes_amiga.vh, on which hdmi_timing
 //   follows the core. 0x4F07 reports the requested row (0..2) either way. A change of the value is a change of the effective row: the CDCE is
-//   written again and the timing generator restarts like after a request. The version byte (0x4F05) is 4.
+//   written again and the timing generator restarts like after a request, on every row (T370). The version byte (0x4F05) is 4.
+//   read 0x4F0D  line length [7:0]; 0x4F0E  {0, no core event, rate known, the followed line length is in use, line length [11:8]}; 0x4F0F  long frames made (hdmi_timing fol_st)
 // An accepted request (and any change of the effective row, e.g. the family bit) holds vm_rst for 8 clk50 clocks: cdce_mode starts its two
 // writes again, the transmitters follow (top.v), the pixel clock moves, mmcm_pix relocks and hdmi_timing takes mode_pix while its reset is high.
 // The connections to the overlay window are the write decode here and the read mux (rhit / rdata over overlay.v's rdata, one clk_sys after
@@ -29,7 +30,7 @@ module mode_req (
     input  wire [14:0] addr,
     input  wire [7:0]  wdata,
     output reg  [7:0]  rdata = 8'd0,
-    output reg         rhit = 1'b0,        // rdata is this module's (addr one clock before was 0x4F04..0x4F09)
+    output reg         rhit = 1'b0,        // rdata is this module's (addr one clock before was 0x4F04..0x4F0F, not 0x4F0B)
     input  wire        clk50,
     input  wire        c64_type,           // static: the core is held to the VIC frame lock
     input  wire        fam_v60,            // clk50: the System Mode's family (mode_ctl cdce_v60)
@@ -37,6 +38,8 @@ module mode_req (
     output wire        vm_rst,             // clk50: restart cdce_mode
     input  wire        clk_pix,
     output reg  [3:0]  mode_pix = 4'd2,    // clk_pix: vm_mode, for hdmi_timing (taken while its rst is high)
+    output reg         fol_pix = 1'b0,     // clk_pix: Frame follow, for hdmi_timing (taken with the mode)
+    input  wire [23:0] fol_st,             // clk_pix: hdmi_timing.fol_st
     input  wire        gt_ready,           // any clock
     input  wire        pix_locked,         // any clock
     input  wire        running,            // hdmi_timing.running (clk_pix)
@@ -76,34 +79,38 @@ module mode_req (
     wire [3:0] req_n   = (take && ok) ? req_val[3:0] : req_m;
     wire [3:0] eff_r   = c64_type ? (((req_n >= 4'd6) ? req_n - 4'd6 : req_n) + fam_off) : req_n;
     (* ASYNC_REG = "TRUE" *) reg [1:0] fol_s = 2'b00;
+    reg        fol_q = 1'b0;
     wire [3:0] eff_n   = (fol_s[1] && eff_r < 4'd3) ? eff_r + 4'd12 : eff_r;      // T234: On = T188's Amiga rows 12..14; Off = the host's rows as they are
     always @(posedge clk50) begin
         tgl_s <= {tgl_s[1:0], req_tgl};
-        fol_s <= {fol_s[0], fol};
+        fol_s <= {fol_s[0], fol}; fol_q <= fol_s[1];
         if (hold != 4'd0) hold <= hold - 4'd1;
         req_m <= req_n;
         if (take) begin ack_cnt <= ack_cnt + 8'd1; refused <= ~ok; end
-        if ((take && ok) || eff_n != vm_mode) begin vm_mode <= eff_n; hold <= 4'd8; end
+        if ((take && ok) || eff_n != vm_mode || fol_q != fol_s[1]) begin vm_mode <= eff_n; hold <= 4'd8; end
     end
 
     // ---- clk_pix: the mode for hdmi_timing
     (* ASYNC_REG = "TRUE" *) reg [3:0] mp1 = 4'd2;
-    always @(posedge clk_pix) begin mp1 <= vm_mode; mode_pix <= mp1; end
+    (* ASYNC_REG = "TRUE" *) reg fp1 = 1'b0;
+    always @(posedge clk_pix) begin mp1 <= vm_mode; mode_pix <= mp1; fp1 <= fol_q; fol_pix <= fp1; end
 
     // ---- clk_sys: the status
     (* ASYNC_REG = "TRUE" *) reg [2:0] gt_s = 3'd0, pl_s = 3'd0, ru_s = 3'd0;
     (* ASYNC_REG = "TRUE" *) reg [3:0] mq_a = 4'd0, mq_b = 4'd0;
     (* ASYNC_REG = "TRUE" *) reg [7:0] ack_a = 8'd0, ack_b = 8'd0;
     (* ASYNC_REG = "TRUE" *) reg       ref_a = 1'b0, ref_b = 1'b0;
+    (* ASYNC_REG = "TRUE" *) reg [23:0] fst_a = 24'd0, fst_b = 24'd0;
     wire [3:0] mq_row = (mq_b >= 4'd12) ? mq_b - 4'd12 : mq_b;             // T234: the requested row, whichever table row runs it
     always @(posedge clk_sys) begin
         gt_s <= {gt_s[1:0], gt_ready};
         pl_s <= {pl_s[1:0], pix_locked};
         ru_s <= {ru_s[1:0], running};
         mq_a <= mode_q; mq_b <= mq_a;
+        fst_a <= fol_st; fst_b <= fst_a;
         ack_a <= ack_cnt; ack_b <= ack_a;
         ref_a <= refused; ref_b <= ref_a;
-        rhit <= addr[14:4] == 11'h4F0 && ((addr[3:0] >= 4'd4 && addr[3:0] <= 4'd10) || addr[3:0] == 4'd12);
+        rhit <= addr[14:4] == 11'h4F0 && ((addr[3:0] >= 4'd4 && addr[3:0] <= 4'd10) || addr[3:0] >= 4'd12);
         case (addr[3:0])
         4'd4: rdata <= 8'h48;
         4'd5: rdata <= 8'd4;
@@ -112,6 +119,9 @@ module mode_req (
         4'd7: rdata <= {4'd0, mq_row};
         4'd8: rdata <= wr_cnt;
         4'd12: rdata <= {7'd0, fol};
+        4'd13: rdata <= fst_b[7:0];
+        4'd14: rdata <= fst_b[15:8];
+        4'd15: rdata <= fst_b[23:16];
         default: rdata <= ack_b;
         endcase
     end

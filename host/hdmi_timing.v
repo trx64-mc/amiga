@@ -18,12 +18,13 @@
 //
 // For the encoder: sx_e = g * B (first active TMDS clock of the line), fw_m1 = g * htot - 1, sy = Bv, ey = Bv + vact = vtot, and the
 // phase ph_e: clocks since the pixel registers last changed, so that g * cx + ph_e is the position in TMDS clocks.
-// T188 D3 (the Amiga copies only, FOLLOW = 1): on T188's Amiga rows (m 12..14, Frame follow On, T234) the frame length follows the core. core_tgl is a toggle of the core's
-// frame-complete event (sys_clk domain, crossed here). At every frame start the phase (lines since the last core event, `age`) is compared with the
-// set point S = 21/32 of the frame (13 ms of 20: after the application's flip latency, before the next core frame) and the frame gets
-// E = -(age - S) / 4 lines (rounded, limits EMIN -8 .. EMAX +16, T188 D5): E > 0 lines repeated at the last front porch line before the sync pulse, E < 0 lines taken
-// out of the back porch, right after the sync pulse. A phase that runs away (output faster than the core) shortens the next frame, a lagging one lengthens it. No core event for three frames, a 60 Hz
-// row or FOLLOW = 0: E = 0, the frame of the table. cy values of the active area, cy = 0 and cy = 1 are never repeated or skipped.
+// T370 (FOLLOW = 1, `fol` taken with the mode): the frame follows the core with a constant geometry. The pixel clock and the number of lines stay the row's;
+// the length of the line is the core's frame divided by the lines, and the remainder makes the first r lines of every frame one pixel longer. The pixels are added at
+// cx = 1 of the front porch (cx stands there), so a followed row has a front porch of HFP_MIN pixels in cx and everything behind cx = 1 is where it always is.
+//   t    the core's frame in pixels: the mean of 32 frames. A new rate (more than a pixel per line away, twice in a row) is taken at once, a smaller difference by an eighth
+//   c    every 16 frames, for all 16: a 256th of the phase error (lines and pixels since the core's last frame end, set point 21/32 of the frame as T188), at most two pixels a line
+// A line length outside HFP_MIN .. 17/16 of the row's: the row as it is in the table. No core event (menu, reset): the last geometry stays. A rate that moves the
+// line by more than 32 pixels (50 / 60 Hz), or a first measurement right after a start, gives one long frame that takes the phase at once.
 module hdmi_timing #(
     parameter FOLLOW = 0
 ) (
@@ -53,13 +54,20 @@ module hdmi_timing #(
     output reg  [10:0] ey_e,
     output reg  [2:0]  ph_e,
     output wire [3:0]  mode_q,          // the mode this generator runs (JTAG read-out)
-    input  wire        core_tgl,        // T188 D3: toggle, one per complete core frame (any clock domain; crossed here). Unused with FOLLOW = 0
-    output wire signed [5:0] follow_e   // T188 D3: the lines the frame has more (+) or fewer (-) than the table's, for the readout and the bench
+    input  wire        core_tgl,        // toggle, one per complete core frame or field (any clock domain; crossed here). Unused with FOLLOW = 0
+    input  wire        fol,             // clk, static while running: follow the core (taken while rst is high)
+    output wire [23:0] fol_st           // {long frames made (8), 0, no core event, rate known, line length in use (else the table's), line length (12)}
 );
 `include "hdmi_modes_amiga.vh"   // T234: a name of its own - Vivado runs in host/, where host/hdmi_modes.vh (no rows 12..14) would be found first
 
     // ---- the mode: captured while rst, derived values a clock later (rst is held for several clocks, running waits for them)
     reg  [3:0]   m = 4'd2;
+    reg          fo = 1'b0;
+    localparam [11:0] HFP_MIN = 12'd8;
+    reg  [11:0]  hfp_e = 12'd0, ext_nom = 12'd0;     // the front porch in cx; what the table's line has more
+    reg  [12:0]  h_max = 13'd0, h_60 = 13'd0;        // the longest line followed; below h_60 a 50 Hz television row runs near 60 Hz
+    reg  [12:0]  h_tab = 13'd0;
+    reg          r60 = 1'b0;                         // the followed line is shorter than h_60
     assign mode_q = m;
     assign valid = hm_valid(m);
     wire do_align = align && hm_locked(m);
@@ -82,18 +90,22 @@ module hdmi_timing #(
     reg  [11:0] hfp, hs0, hs1, htot_m1;      // hs0 .. hs1 - 1: the sync pulse
     reg         hpol, vpol;
     reg  [10:0] vfp_r, vs0, vs1, vtot_m1;
-    reg  [10:0] vs0m1, vs1m1;                // last front porch line before the sync pulse, last sync line
     reg  [3:0]  wait_n = 4'd0;
     wire [12:0] htot = {1'b0, htot_m1} + 13'd1;
     always @(posedge clk) begin
-        if (rst) m <= mode;
-        vic <= r_vic; gear <= r_gear; hact <= r_hact; vact <= r_vact; hpol <= r_hpol; vpol <= r_vpol;
+        if (rst) begin m <= mode; fo <= fol && (FOLLOW != 0); end
+        hfp_e <= fo ? HFP_MIN : r_hfp;
+        ext_nom <= fo ? r_hfp - HFP_MIN : 12'd0;
+        h_tab <= {1'b0, htot_m1} + {1'b0, ext_nom} + 13'd1;
+        h_max <= h_tab + {4'd0, h_tab[12:4]};
+        h_60  <= h_tab - {4'd0, h_tab[12:4]} - {5'd0, h_tab[12:5]};
+        vic <= r60 && m == 4'd13 ? 7'd4 : r60 && m == 4'd14 ? 7'd16 : r_vic;          // the 60 Hz code of the same resolution
+        gear <= r_gear; hact <= r_hact; vact <= r_vact; hpol <= r_hpol; vpol <= r_vpol;
         rate <= hm_rate(m);
-        hfp <= r_hfp; hs0 <= r_hfp; hs1 <= r_hfp + r_hsync;
-        xact0 <= r_hfp + r_hsync + r_hbp;
-        htot_m1 <= r_hfp + r_hsync + r_hbp + r_hact - 12'd1;
+        hfp <= hfp_e; hs0 <= hfp_e; hs1 <= hfp_e + r_hsync;
+        xact0 <= hfp_e + r_hsync + r_hbp;
+        htot_m1 <= hfp_e + r_hsync + r_hbp + r_hact - 12'd1;
         vs0 <= r_vfp; vs1 <= r_vfp + r_vsync;
-        vs0m1 <= r_vfp - 11'd1; vs1m1 <= r_vfp + r_vsync - 11'd1;
         yact0 <= r_vfp + r_vsync + r_vbp;
         vtot_m1 <= r_vfp + r_vsync + r_vbp + r_vact - 11'd1;
         sy_e <= r_vfp + r_vsync + r_vbp;
@@ -114,43 +126,132 @@ module hdmi_timing #(
         fw_m1 <= times_g(htot_m1 + 12'd1, gear) - 13'd1;
     end
 
-    // ---- T188 D3: the frame follows the core (see the header)
-    localparam signed [5:0] EMIN = -6'sd8, EMAX = 6'sd16;
+    // ---- T370: the frame follows the core (see the header)
+    wire [10:0] vtot = ey_e;
     reg  [15:0] s_a = 16'd0;                 // 21 x vtot, two stages after the row (m is stable long before running)
-    reg  [10:0] s_set = 11'd0;               // the set point (lines)
+    reg  [11:0] s_l = 12'd0;                 // `age` in the last long line: the frame then starts at the set point
+    reg  [11:0] age_lim = 12'd0;             // 1.5 frames without a core event: the core does not run
     always @(posedge clk) begin
-        s_a   <= {ey_e, 4'd0} + {3'd0, ey_e, 2'd0} + {5'd0, ey_e};
-        s_set <= s_a[15:5];
+        s_a     <= {vtot, 4'd0} + {3'd0, vtot, 2'd0} + {5'd0, vtot};
+        s_l     <= {1'b0, s_a[15:5]} + {1'b0, vs1} + 12'd1;
+        age_lim <= {1'b0, vtot} + {2'b00, vtot[10:1]};
     end
-    wire        fol_en = (FOLLOW != 0) && (m >= 4'd12);     // T234: only T188's Amiga rows 12..14 (Frame follow On) follow the core
     (* ASYNC_REG = "TRUE" *) reg [2:0] cs = 3'd0;
     always @(posedge clk) cs <= {cs[1:0], core_tgl};
     wire        cev = cs[2] ^ cs[1];
-    reg         cseen = 1'b0;                // a core frame event since the last line end
-    reg         fr_seen = 1'b0;              // ... since the frame start
-    reg  [11:0] age = 12'd0;                 // lines since the last core event (saturates)
-    reg  [1:0]  miss = 2'd3;                 // frames without a core event (3 = none for three frames: the core is not running)
-    reg  signed [5:0] fe = 6'sd0;
-    reg  [4:0]  pad = 5'd0, skip = 5'd0;
-    assign follow_e = fe;
-    wire [11:0] age_n = cseen ? 12'd0 : (&age ? age : age + 12'd1);
-    wire        alive_n = fr_seen || cseen || (miss != 2'd3);
-    // Run 1788 (-2.043 ns, age -> skip, 11 levels): the law is pipelined. age is stable for the whole line, so the
-    // three stages settle long before the frame's last line ends; the one input that can still change in that line,
-    // cseen, only selects between two registered candidates (age_n = 0 or age + 1).
-    wire [11:0] age_i = &age ? age : age + 12'd1;
-    reg  signed [12:0] err_a = 13'sd0, err_c = 13'sd0;             // stage 1: age_n - S for age_n = age + 1 / 0
-    reg  signed [12:0] tg_a  = 13'sd0, tg_c  = 13'sd0;             // stage 2: proportional, a quarter of the phase error in lines, rounded
-    reg  signed [5:0]  cl_a  = 6'sd0,  cl_c  = 6'sd0;              // stage 3: clamped to EMIN .. EMAX
+    wire        go = fo && running;
+    reg         cseen = 1'b0;                // a core event since the last line end
+    reg  [11:0] age = 12'hFFF;               // lines since the last core event
+    reg         dead = 1'b1;
+    always @(posedge clk) dead <= age > age_lim;
+
+    // the core's frame in pixels: tm, the mean of 32
+    reg  [21:0] pc = 22'd0;                  // pixels since the last core event
+    reg  [26:0] wc = 27'd0;
+    reg  [4:0]  nev = 5'd0;
+    reg         wrun = 1'b0, tm_v = 1'b0;
+    reg  [21:0] tm = 22'd0;
     always @(posedge clk) begin
-        err_a <= $signed({1'b0, age_i}) - $signed({2'b0, s_set});
-        err_c <= -$signed({2'b0, s_set});
-        tg_a  <= -((err_a + 13'sd2) >>> 2);
-        tg_c  <= -((err_c + 13'sd2) >>> 2);
-        cl_a  <= (tg_a > $signed({7'd0, EMAX})) ? EMAX : (tg_a < $signed(-{7'd0, -EMIN})) ? EMIN : tg_a[5:0];
-        cl_c  <= (tg_c > $signed({7'd0, EMAX})) ? EMAX : (tg_c < $signed(-{7'd0, -EMIN})) ? EMIN : tg_c[5:0];
+        tm_v <= 1'b0;
+        if (cev) pc <= 22'd0; else if (ce && !(&pc)) pc <= pc + 22'd1;
+        if (ce) wc <= wc + 27'd1;
+        if (!go || dead) wrun <= 1'b0;
+        else if (cev) begin
+            nev <= nev + 5'd1;
+            if (!wrun || nev == 5'd31) begin nev <= 5'd0; wc <= {26'd0, ce}; end
+            if (wrun && nev == 5'd31) begin tm <= wc[26:5]; tm_v <= 1'b1; end
+            wrun <= 1'b1;
+        end
     end
-    wire signed [5:0] fe_n = !(fol_en && alive_n) ? 6'sd0 : cseen ? cl_c : cl_a;
+    reg  [21:0] t = 22'd0, tc = 22'd0;       // the frame in use, a new rate seen once
+    reg         known = 1'b0, cand = 1'b0, far_t = 1'b0, far_c = 1'b0, v1 = 1'b0, v2 = 1'b0;
+    reg  signed [22:0] d_t = 23'sd0, d_c = 23'sd0;
+    wire signed [22:0] vts = $signed({12'd0, vtot});
+    reg         relk = 1'b0;                 // a new rate, not yet taken by the divider
+    reg         relk_clr = 1'b0;
+    always @(posedge clk) begin
+        v1 <= tm_v; v2 <= v1;
+        d_t <= $signed({1'b0, tm}) - $signed({1'b0, t});
+        d_c <= $signed({1'b0, tm}) - $signed({1'b0, tc});
+        far_t <= d_t > vts || d_t < -vts;
+        far_c <= d_c > vts || d_c < -vts;
+        if (relk_clr) relk <= 1'b0;
+        if (!go) begin known <= 1'b0; cand <= 1'b0; relk <= 1'b0; v1 <= 1'b0; v2 <= 1'b0; end
+        else if (v2) begin
+            cand <= 1'b0;
+            if (known && !far_t) t <= t + {{2{d_t[22]}}, d_t[22:3]};
+            else if (!known || (cand && !far_c)) begin t <= tm; known <= 1'b1; relk <= 1'b1; end
+            else begin tc <= tm; cand <= 1'b1; end
+        end
+    end
+
+    // the next frame's line: (t + c) / vtot, a bit a clock
+    reg         fs = 1'b0;                   // a frame has started
+    reg  [21:0] ph_s = 22'd0;
+    reg  [3:0]  g = 4'd0;
+    reg  [4:0]  dn = 5'd0;
+    reg  [3:0]  fcnt = 4'd0;
+    reg  [6:0]  ftot = 7'd0;                 // frames since the start (saturates): the screen is still taking the picture
+    reg  signed [23:0] sp = 24'sd0, err = 24'sd0;
+    reg         neg = 1'b0, rk = 1'b0, ok = 1'b0, big = 1'b0;
+    reg  signed [15:0] c = 16'sd0;
+    reg  [21:0] q = 22'd0;
+    reg  [10:0] rem = 11'd0;
+    wire [12:0] tr = {1'b0, rem, q[21]} - {2'b00, vtot};
+    wire signed [15:0] c_max = $signed({4'd0, vtot, 1'b0});
+    reg  signed [13:0] dx = 14'sd0, dl = 14'sd0;
+    reg  [11:0] ext_n = 12'd0, ext_n1 = 12'd1, ext_f = 12'd0, ext_f1 = 12'd1;   // pixels added to a line, and with the one more: the next frame's, this frame's
+    reg  [10:0] r_n = 11'd0;
+    reg         in_n = 1'b0, in_f = 1'b0, jmp_n = 1'b0, jmp_clr = 1'b0;
+    always @(posedge clk) begin
+        relk_clr <= 1'b0;
+        if (jmp_clr) jmp_n <= 1'b0;
+        if (!go) begin
+            g <= 4'd0; fcnt <= 4'd0; ftot <= 7'd0; in_n <= 1'b0; jmp_n <= 1'b0; r_n <= 11'd0;
+            ext_n <= ext_nom; ext_n1 <= ext_nom + 12'd1;
+        end else begin
+            if (fs) begin
+                ph_s <= pc; fcnt <= fcnt + 4'd1;
+                if (!(&ftot)) ftot <= ftot + 7'd1;
+                if (known && (fcnt == 4'd0 || relk)) g <= 4'd1;
+            end
+            case (g)
+            4'd1: begin rk <= relk; relk_clr <= relk; sp <= $signed({3'b000, t[21:1]}) + $signed({5'd0, t[21:3]}); g <= 4'd2; end
+            4'd2: begin sp <= sp + $signed({7'd0, t[21:5]}); g <= 4'd3; end
+            4'd3: begin err <= $signed({2'b00, ph_s}) - sp; g <= 4'd4; end
+            4'd4: begin sp <= err + $signed({3'b000, t[21:1]}); g <= 4'd5; end
+            4'd5: begin if (sp[23]) err <= err + $signed({2'b00, t}); g <= 4'd6; end
+            4'd6: begin c <= dead ? 16'sd0 : -(err >>> 8); g <= 4'd7; end
+            4'd7: begin if (c > c_max) c <= c_max; else if (c < -c_max) c <= -c_max; g <= 4'd8; end
+            4'd8: begin q <= t + {{6{c[15]}}, c}; rem <= 11'd0; dn <= 5'd21; g <= 4'd9; end
+            4'd9: begin
+                q <= {q[20:0], ~tr[12]}; rem <= tr[12] ? {rem[9:0], q[21]} : tr[10:0];
+                dn <= dn - 5'd1; if (dn == 5'd0) g <= 4'd10;
+            end
+            4'd10: begin ok <= q >= {10'd0, htot_m1} && q <= {9'd0, h_max}; dx <= $signed({1'b0, q[12:0]}) - $signed({2'b00, htot_m1}) - 14'sd1; g <= 4'd11; end
+            4'd11: begin dl <= dx - $signed({2'b00, ext_f}); g <= 4'd12; end
+            4'd12: begin big <= dl > 14'sd32 || dl < -14'sd32; ok <= ok && !dx[13]; g <= 4'd13; end
+            4'd13: begin
+                in_n <= ok; ext_n <= ok ? dx[11:0] : ext_nom; r_n <= ok ? rem : 11'd0;
+                jmp_n <= ok && rk && !dead && (big || !(&ftot)); g <= 4'd14;
+            end
+            4'd14: begin ext_n1 <= ext_n + 12'd1; g <= 4'd0; end
+            default: ;
+            endcase
+        end
+    end
+    reg  [10:0] rl = 11'd0;                  // the lines with one pixel more that are still to come
+    reg  [11:0] ex = 12'd0;                  // the pixels this line still stands at cx = 1
+    reg         pad = 1'b0, hit = 1'b0;      // the long frame: the first line of the back porch repeats until the core's phase is there
+    reg  [11:0] padn = 12'd0;
+    reg  [7:0]  njmp = 8'd0;
+    reg  [11:0] h_len = 12'd0;
+    always @(posedge clk) begin
+        hit <= (age >= s_l && age < s_l + 12'd16) || dead || padn[11];
+        h_len <= htot_m1 + 12'd1 + ext_f;
+        r60 <= in_f && {1'b0, h_len} < h_60;
+    end
+    assign fol_st = {njmp, 1'b0, dead, known, in_f, h_len};
 
     // ---- pixel phase and counters
     reg  [2:0]  ph = 3'd0;
@@ -160,12 +261,14 @@ module hdmi_timing #(
     wire last_h = hc == htot_m1;
     always @(posedge clk) begin
         if (cev) cseen <= 1'b1;
+        fs <= 1'b0; jmp_clr <= 1'b0;
         if (rst) begin
-            fe <= 6'sd0; pad <= 5'd0; skip <= 5'd0; age <= 12'd0; miss <= 2'd3; cseen <= 1'b0; fr_seen <= 1'b0;
+            age <= 12'hFFF; cseen <= 1'b0; pad <= 1'b0; padn <= 12'd0; njmp <= 8'd0; rl <= 11'd0; in_f <= 1'b0;
             running <= 1'b0; aligned <= 1'b0; wait_n <= 4'd0; ph <= 3'd0; ce <= 1'b0; ph_e <= 3'd0;
             hc <= 12'd0; vc <= 11'd0; de <= 1'b0; hs <= 1'b0; vs <= 1'b0; cx <= 12'd0; cy <= 11'd0; rgb <= 24'd0;
         end else if (!running) begin
             wait_n <= wait_n + 4'd1;
+            ex <= ext_nom; ext_f <= ext_nom; ext_f1 <= ext_nom + 12'd1;
             if (wait_n == 4'd8 && valid) begin running <= 1'b1; ce <= (gear == 4'd1); ph <= 3'd0; end
         end else begin
             ph <= ph_n;
@@ -181,20 +284,21 @@ module hdmi_timing #(
                     hc <= xact0; vc <= yact0; aligned <= 1'b1;
                 end else if (last_h) begin
                     hc <= 12'd0;
-                    // T188 D3: pad lines repeat the last front porch line, skipped lines are taken from the start of the back porch
-                    if (fol_en && vc == vs0m1 && pad != 5'd0) begin
-                        pad <= pad - 5'd1;
-                    end else if (fol_en && vc == vs1m1 && skip != 5'd0) begin
-                        vc <= vc + 11'd1 + {6'd0, skip}; skip <= 5'd0;
-                    end else
-                        vc <= (vc == vtot_m1) ? 11'd0 : vc + 11'd1;
-                    age <= age_n; cseen <= cev;
-                    if (vc == vtot_m1) begin             // the next line starts a frame: phase against the set point, the length of this frame
-                        fe <= fe_n; fr_seen <= 1'b0;
-                        miss <= (fr_seen || cseen) ? 2'd0 : (miss == 2'd3 ? miss : miss + 2'd1);
-                        pad  <= (fe_n > 6'sd0) ? fe_n[4:0] : 5'd0;
-                        skip <= (fe_n < 6'sd0) ? -fe_n[4:0] : 5'd0;
-                    end else if (cseen) fr_seen <= 1'b1;
+                    age <= cseen ? 12'd0 : (&age ? age : age + 12'd1); cseen <= cev;
+                    ex <= rl != 11'd0 ? ext_f1 : ext_f;
+                    if (rl != 11'd0) rl <= rl - 11'd1;
+                    if (pad && vc == vs1 && !hit) padn <= padn + 12'd1;
+                    else if (vc == vtot_m1) begin
+                        vc <= 11'd0; fs <= 1'b1;
+                        ext_f <= ext_n; ext_f1 <= ext_n1; in_f <= in_n; ex <= r_n != 11'd0 ? ext_n1 : ext_n; rl <= r_n != 11'd0 ? r_n - 11'd1 : 11'd0;
+                        pad <= jmp_n; padn <= 12'd0; jmp_clr <= jmp_n;
+                        if (jmp_n) njmp <= njmp + 8'd1;
+                    end else begin
+                        vc <= vc + 11'd1;
+                        if (vc == vs1) pad <= 1'b0;
+                    end
+                end else if (hc == 12'd1 && ex != 12'd0) begin
+                    ex <= ex - 12'd1;
                 end else
                     hc <= hc + 12'd1;
             end
