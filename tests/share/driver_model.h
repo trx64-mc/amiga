@@ -9,6 +9,8 @@
 #include "messages.h"
 #undef long
 #include "amiga_share.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include <vector>
 #include <string>
 
@@ -24,7 +26,8 @@ static void putbe(uint8_t *p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; p[2]
 
 struct Driver {
     Window win;
-    Share *sh;
+    Share *sh = 0;
+    void (*via)(Window &) = 0;                    // who answers in place of `sh`: the application's service
     int bells = 0;
     uint8_t *req() { return win.m + 4; }
     uint8_t *data() { return win.m + 0x1000; }
@@ -39,7 +42,7 @@ struct Driver {
         n = (uint16_t)(((n + 77) << 8) | (n & 0xFF));
         win.m[0] = n >> 8; win.m[1] = (uint8_t)n;
         bells++;
-        sh->serve(win);
+        if (via) via(win); else sh->serve(win);
         win.m[2] = win.m[0]; win.m[3] = win.m[1];
         uint16_t p1 = (uint16_t)((win.m[2] << 8) | win.m[3]);
         if (p1 != n) { fprintf(stderr, "the driver would wait for ever\n"); abort(); }
@@ -149,6 +152,9 @@ struct Driver {
         uint8_t *q = req(); putbe(q + 4, 25); putbe(q + 8, 0); putbe(q + 12, 0); putbe(q + 16, 0); call((int)sizeof(DiskInfoRequest));
         *total = be(req() + 12); *used = be(req() + 16);
     }
+    // what our own driver asks beyond MiSTer's (handler.c): its start, and the word behind the answer to a disk info
+    R started() { return raw(0x54525831, 8); }
+    void info_ro(uint32_t *ro) { uint32_t t, u; putbe(req() + 24, 0); info(&t, &u); *ro = be(req() + 24); }
     R raw(uint32_t type, size_t sz) { uint8_t *q = req(); putbe(q + 4, type); call((int)sz); R r; r.res1 = resp_ok(req()) ? 1 : 0; r.res2 = resp_err(req()); return r; }
 };
 #endif

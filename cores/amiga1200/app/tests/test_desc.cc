@@ -338,7 +338,7 @@ int main(int, char **argv)
     // T180 D4: a core that keeps media of its own (an engine the base does not know: the Apple's and the Atari's drives, the CPC's FDC, the drive library of the
     // Commodore cores, the SNES and Neo Geo saves) hands its write-back to the base, which calls it on every exit that lets a medium go (media_writeback)
     {
-        static const char *const own[] = { 0 };                              // the A1200's media are the base engines' (window and sector media): no flush of its own to hand over
+        static const char *const own[] = { "AMIG", 0 };                      // the A1200's files of the shared folder (amiga_share.cc)
         for (const char *id : own) {
             if (!id) continue;
             const CoreDesc *d = 0;

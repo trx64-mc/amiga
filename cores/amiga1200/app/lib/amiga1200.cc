@@ -608,6 +608,8 @@ static CoreDesc make(int v)
     d.freeze = { AM_STATUS, AM_ST_PAUSED, 200, false };
     d.init = am_init;
     d.release = am_release;
+    d.media_flush = share_media_flush;
+    d.media_pending = share_media_pending;
     d.reset_ms = 20;
     d.service_op = "amiga.poll";                 // media.poll plus the audio KPI line
     d.service_period_ms = 5;                     // an open menu is Freeze (Alex, 2026-10-20): the machine is held and no poll runs

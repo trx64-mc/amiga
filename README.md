@@ -7,8 +7,8 @@ Two cores for TRX64U MultiCore on the C64 Ultimate and the Ultimate 64 Elite II 
 | Amiga (OCS/ECS, 68000) | `cores/amiga/` | `AMIG` | Amiga 500: Minimig-AGA chipset behind NanoMig's wrapper, Jorge Cwik's fx68k 68000 |
 | Amiga 1200 (AGA, 68020) | `cores/amiga1200/` | `A120` | Amiga 1200: the same chipset in its AGA form, the TG68K kernel as 68020, an SD interface with IOB flops at 25 MHz |
 
-Each core is a large core: its own bitstream, its own `.cor`, its own app. The two share no files; each folder holds its own copy of what it
-needs (the A1200's glue is a fork of the A500's).
+Each core is a large core: its own bitstream, its own `.cor`, its own app. Each folder holds its own copy of what it needs
+(the A1200's glue is a fork of the A500's); the driver of the shared folder, `cores/common/share_disk/`, is there once for both.
 
 ## What they are
 
@@ -53,10 +53,14 @@ the disk `Shared` goes, and it comes back with the next folder, both without a r
 
 - `MiSTer:` is another name of the shared folder, for programs written for MiSTer (AmigaVision). It is there with and without a folder; without one it is empty, and what is written to it is gone.
 - Names are Latin-1 on the Amiga and UTF-8 on the medium; characters AmigaDOS or the medium cannot hold are written as FS-UAE writes them (`%2a`). A name that is not Latin-1, longer than 106 bytes or longer
-  than 54 bytes in UTF-8 is not listed. At most 2048 entries of a folder are listed, 24 locks and 8 files are open at a time.
+  than 54 bytes in UTF-8 is not listed, nor is one with a `%` that stands for something else (`50%20off.txt`). At most 2048 entries of a folder are listed, 24 locks and 8 files are open at a time.
 - Protection bits, comments and dates that the Amiga sets are not stored. The date of a file is in the listing, not where a file is looked at by its name.
 - The disk shows the free space of the medium, at most 2 GB.
-- While the stick or the network drive of the folder is not there, every access answers `No disk in drive`. A reset of the Amiga or another folder closes every open file.
+- While the stick or the network drive of the folder is not there, every access answers `No disk in drive`. A reset, also one made on the Amiga, writes back and closes every open file; so does another
+  folder in the menu, and what programs still hold of the old one is an error then. `Return to host menu`, `Load config...` and power off write back first.
+- A folder on an FTP host (`/FTP/...`) is read only, because FTP does not say whether a file arrived. Network drives (NFS, SMB) can be written.
+- An image that is in a drive (`DF0:` to `HD2:`) cannot be deleted, renamed or overwritten through the shared folder, nor can what is in a folder mounted as a hard disk: `object is in use`.
+- Hidden files of the medium are not listed; a folder that only holds such files cannot be deleted: `directory not empty`.
 
 The driver is ours, after MiSTer's file system ([cores/common/share_disk](cores/common/share_disk), [vendor/misterfs/NOTICE](vendor/misterfs/NOTICE)); it talks through 8 KB of memory at `$DD4000`.
 MiSTer's own driver works with these cores too. `tests/share/emu` runs the driver on a real Kickstart in an emulator.
