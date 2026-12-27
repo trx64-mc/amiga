@@ -148,12 +148,12 @@ def stage(cid):
     shutil.copytree(os.path.join(ROOT, "cores"), os.path.join(st, "cores"), symlinks=True)
     # the foundation's tools/core_toml.py finds the cores with an app of their own ("lanes", which tests/coreapp/srclist.sh reads to declare their descriptors, so
     # the render build of a core can name its own) in cores/<id>/mono/core.toml, the layout of MultiCore's tree; this repository's descriptor is cores/<id>/core.toml
-    # (the same flat table), so the staged copy gets it there too. The repository itself has no mono/ folder.
+    # (the same flat table), so the staged copy gets it there too.
     cores = os.path.join(st, "cores")
     for n in sorted(os.listdir(cores)):
         d, mono = os.path.join(cores, n), os.path.join(cores, n, "mono")
-        if os.path.isfile(os.path.join(d, "core.toml")) and not os.path.exists(mono):
-            os.makedirs(mono)
+        if os.path.isfile(os.path.join(d, "core.toml")) and not os.path.exists(os.path.join(mono, "core.toml")):
+            os.makedirs(mono, exist_ok=True)
             shutil.copy(os.path.join(d, "core.toml"), os.path.join(mono, "core.toml"))
     return st
 
