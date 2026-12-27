@@ -201,12 +201,12 @@ int main()
         CHECK_EQ(m.r->io.ddr[AM_W_ROM + 100], 0x99);                                // not reloaded
         CHECK_EQ(m.r->io.ddr[0x1000], 0x77);
         m.r->st->set(0, 3);                                                         // another file is chosen
-        CHECK_EQ(boot_cold_reset(&m.r->c, msg, sizeof(msg)), 0);                    // "Reset Amiga" reloads it
+        CHECK_EQ(boot_cold_reset(&m.r->c, msg, sizeof(msg)), 0);                    // the menu's Reset reloads it
         CHECK(m.window_is(AM_W_ROM, mega));
         CHECK_EQ(m.r->io.ddr[0x1000], 0);                                           // a cold start: no leftovers
         CHECK_STR(romset_state().loaded, "MegaAGS-Kickstart.rom");
         m.r->io.ddr[AM_W_ROM + 100] = 0x99;
-        CHECK_EQ(boot_reload(&m.r->c, msg, sizeof(msg)), 0);                        // "Reload Kickstart, Reset": always
+        CHECK_EQ(boot_reload(&m.r->c, msg, sizeof(msg)), 0);                        // Restart Core under a host before 0.4.0: always
         CHECK(m.window_is(AM_W_ROM, mega));
         // the stick is gone: the reload refuses, the machine is not touched
         m.fs.files.clear();

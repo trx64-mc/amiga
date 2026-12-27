@@ -366,7 +366,7 @@ static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
 }
 
 // T206: "Mount DF0 and reset" - the disk goes into DF0 and the machine is reset, so the Kickstart boots from it (the Kickstart asks DF0 for a bootable disk
-// at start). The mount is the base's (window.mount); the reset is boot_cold_reset, as "Reset Amiga" (it reloads the Kickstart when the choice names another file).
+// at start). The mount is the base's (window.mount); the reset is boot_cold_reset, as the menu's Reset (it reloads the Kickstart when the choice names another file).
 static int op_mount_reset(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
     if (win_mount(c, 0, a.s(0), o.msg, o.msglen)) {

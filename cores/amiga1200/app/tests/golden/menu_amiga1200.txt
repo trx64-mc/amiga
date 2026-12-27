@@ -1,8 +1,8 @@
 core AMIG Amiga 1200 (AGA, 68020)
 area F1 Home
   tab 1 Home
-    task Reset Amiga (closes the menu)
-    task Reload Kickstart, Reset (closes the menu)
+    fixed Reset
+    fixed Restart Core
     media DF0
     media DF1
     media DF2
@@ -45,7 +45,6 @@ area F5 A1200
 area F8 System (shifted)
   tab 1 System
     heading Actions
-    fixed Restart core
     fixed Return to host menu
     fixed Power cycle
     fixed Power off

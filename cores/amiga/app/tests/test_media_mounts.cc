@@ -541,10 +541,10 @@ int main()
         a.boot();
         a.open_menu();
         char foot[240], buf[200];
-        // S1: no information lines on Home; the cursor walks Reset / Reload, the seven drives and the two config rows, every row takes it
+        // S1: no information lines on Home; the cursor walks Reset / Restart Core, the seven drives and the two config rows, every row takes it
         CHECK_STR(a.m->tab_id(), "home");
-        CHECK_STR(a.left(0).c_str(), "Reset Amiga");
-        CHECK_STR(a.left(1).c_str(), "Reload Kickstart, Reset");
+        CHECK_STR(a.left(0).c_str(), "Reset");
+        CHECK_STR(a.left(1).c_str(), "Restart Core");
         const char *gone[] = { "Core", "Application", "Network", "Media", "ROMs", "Libraries", "Build", "Eject DF0", "Create blank ADF" };
         for (const char *g : gone) CHECK(a.find_row(g) < 0);
         const char *drives[] = { "DF0", "DF1", "DF2", "DF3", "HD0", "HD1", "HD2" };       // T295: HD2 is a drive like HD0 and HD1
@@ -552,7 +552,7 @@ int main()
         CHECK(a.find_row("Save as config...") == 9 && a.find_row("Load config...") == 10);        // S5
         for (int i = 0; i < a.m->tree().a[0].tabs[0].count; i++) {
             const MenuEntry &e = a.m->tree().e[a.m->tree().a[0].tabs[0].first + i];
-            CHECK(e.kind == EK_TASK || e.kind == EK_MEDIA || e.kind == EK_SAVE_SET || e.kind == EK_LOAD_SET);      // nothing the cursor walks does nothing
+            CHECK(e.kind == EK_RESET || e.kind == EK_RESTART_CORE || e.kind == EK_TASK || e.kind == EK_MEDIA || e.kind == EK_SAVE_SET || e.kind == EK_LOAD_SET);      // nothing the cursor walks does nothing
         }
         int n = a.m->rows();
         a.m->key(KEY_UP);
@@ -605,8 +605,8 @@ int main()
         CHECK(!a.mounted_df(0));
         CHECK(strstr(a.m->toast_text(), "DF0 ejected") != 0);
         CHECK_STR(a.m->tab_id(), "home");
-        // S4: Reset and Reload are the core's own reset tasks and close the menu
-        CHECK(a.go_to("Reload Kickstart, Reset"));
+        // S4: Reset and Restart Core are the base's rows and close the menu
+        CHECK(a.go_to("Restart Core"));
         MenuCtl::Result rr = a.m->key(KEY_RETURN);
         if (rr != MenuCtl::R_CLOSE) { a.m->dialog(buf, sizeof(buf)); rr = a.m->key(KEY_RETURN); }       // a confirmation first
         CHECK_EQ(rr, MenuCtl::R_CLOSE);
@@ -616,7 +616,7 @@ int main()
         CHECK_STR(a.m->tree().a[a.m->area()].name, "APP");
         const char *app[] = { "Storage", "Persist medium mounts" };       // this rig extends the persist item only (home_extend and hk_extend: test_home, test_hotkeys)
         for (const char *g : app) CHECK(a.find_row(g) >= 0);
-        CHECK(a.find_row("Chip RAM") < 0 && a.find_row("Eject DF0") < 0 && a.find_row("Reset Amiga") < 0);
+        CHECK(a.find_row("Chip RAM") < 0 && a.find_row("Eject DF0") < 0 && a.find_row("Restart Core") < 0);
         // S8: F5 is the machine: no storage, menu or hotkey rows
         a.m->key(KEY_F5);
         CHECK(a.find_row("Chip RAM") >= 0);

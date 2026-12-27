@@ -16,6 +16,7 @@
 #include "uic.h"
 #include "rawkeys.h"
 #include "volume.h"
+#include "setloc.h"
 extern const CoreDesc amiga_desc;               // T239.5 D13: this file's cases are the Amiga 500's, built as its app (run.sh amigaapp, cores/amiga/app/lib)
 
 struct Host : MenuHost {
@@ -148,6 +149,32 @@ int main()
     FakeIo io; FakeFs fs; CoreCtx c;
     memset(&c, 0, sizeof(c));
     c.desc = &amiga_desc; c.io = &io; c.fs = &fs;
+    // #519: one token for the whole board, where the host keeps its settings: here a card
+    setloc_set_pointer(SETM_SD, true, 0x1234, "");
+    setloc_set_state(SETS_THERE);
+    char tokfile[SETLOC_PATH_MAX];
+    { const SetPath p(SETF_API_TOKEN); snprintf(tokfile, sizeof(tokfile), "%s", p.path); }
+    // a browser asks, the board shows the question, RETURN allows, the same request picks the token up
+    auto grant = [&](int *status) {
+        const std::string ask = "{\"secret\":\"uiapptest1\"}";
+        const bool was = c.started;
+        char text[240];
+        bool close = false;
+        int s1 = 0;
+        c.started = true;                                                         // the core runs: the board opens the menu for the question
+        const std::string q = http("POST", "/v1/ui/grant", ask, "", &s1);
+        CHECK_EQ(s1, 202);
+        g_ui = true;
+        CHECK_EQ(uiapp_grant_pass(text, sizeof(text), &close), GRANT_SHOW);
+        CHECK(field(q, "code").size() == 4 && strstr(text, field(q, "code").c_str()) != 0);
+        io.t += 1100;                                                             // the board takes no key in the first second
+        uiapp_local_key(KEY_RETURN);
+        CHECK_EQ(uiapp_grant_pass(text, sizeof(text), &close), GRANT_OVER);
+        if (close) g_open = false;                                                // the menu was opened for the question
+        g_ui = false;
+        c.started = was;
+        return http("POST", "/v1/ui/grant", ask, "", status);
+    };
     snprintf(c.cor_path, sizeof(c.cor_path), "/sd/cores/amiga1200.cor");
     Settings st(c.desc->settings, c.desc->nsettings, c.desc->store, &fs, "/sd/cores/amiga1200/amiga1200.cfg", 0);
     st.load();
@@ -225,13 +252,14 @@ int main()
     b = http("GET", "/v1/ui/hello", "", "", &st_);
     CHECK_EQ(st_, 200); CHECK(has(b, "\"grant\":true")); CHECK(has(b, "\"ui\":2")); CHECK(has(b, "\"app\":\"core\""));
     http("GET", "/", "", "", &st_); CHECK_EQ(st_, 200);
-    b = http("POST", "/v1/ui/grant", "", "", &st_);
+    b = grant(&st_);
     CHECK_EQ(st_, 200);
     std::string tok = field(b, "token");
     CHECK_EQ(tok.size(), 32u);
-    CHECK(fs.text("/sd/cores/amiga1200/ui.token").substr(0, 32) == tok);       // on the medium before the answer left
+    CHECK(fs.text(tokfile).substr(0, 32) == tok);                                 // on the medium before the answer left
     http("POST", "/v1/ui/grant", "", "", &st_);
-    CHECK_EQ(st_, 403);                                                           // a second fresh login does not get it
+    CHECK_EQ(st_, 400);                                                           // without a word of its own nobody gets it, and the board is not asked
+    CHECK(!uiapp_grant_up());
     http("GET", "/v1/info", "", "", &st_); CHECK_EQ(st_, 401);
     http("GET", "/v1/info?t=" + tok, "", "", &st_); CHECK_EQ(st_, 200);
     http("GET", "/v1/info", "", "Authorization: Bearer " + tok + "\r\n", &st_); CHECK_EQ(st_, 200);
@@ -657,13 +685,13 @@ int main()
     }
 
     // ---- the token file deleted: the next login is a new token, the old one is dead (S17) ---------------------------------------------------------------------------------------------
-    fs.remove("/sd/cores/amiga1200/ui.token");
+    fs.remove(tokfile);
     io.t += 2500;
     pump();
     io.t += 2500;
     pump();
     http("GET", "/v1/info?t=" + tok, "", "", &st_); CHECK_EQ(st_, 401);
-    b = http("POST", "/v1/ui/grant", "", "", &st_);
+    b = grant(&st_);
     CHECK_EQ(st_, 200);
     std::string tok2 = field(b, "token");
     CHECK(tok2.size() == 32 && tok2 != tok);

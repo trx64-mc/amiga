@@ -39,6 +39,8 @@ HTTP = 18080 + os.getpid() % 500
 #        ('w', ms, png)       wait, png
 #        ('c', command, png)  a control command, then png
 STEPS = [
+    ('m', '[ui] the board asks about web access', '10-board-asks'),      # the board takes no key in the first second: the wait after the line covers it
+    ('k', 'return', '11-allowed-at-the-board'),
     ('m', '[ui] open -> taken', '20-rest-open-menu'),
     ('m', '[ui] key f3 -> taken', '21-library-root'),
     ('m', '[ui] activate fs:usb0 -> taken', '22-library-usb0'),
@@ -134,9 +136,13 @@ try:
     # ---- S2 / S14 / S15 ----------------------------------------------------------------------------------------------------------------------------------
     check(rest('GET', '/v1/info', token=False)[0] == 401, 'S15 GET /v1/info without the token: 401')
     check(rest('GET', '/v1/ui/state', token=False)[0] == 401, 'S2 GET /v1/ui/state without the token: 401')
-    st, b = rest('POST', '/v1/ui/grant', token=False)
-    tok = j(b).get('token'); check(st == 200 and tok and len(tok) == 32, 'S14 the first login hands the token out')
-    check(rest('POST', '/v1/ui/grant', token=False)[0] == 403, 'S14 control: a second fresh login does not get it')
+    check(rest('POST', '/v1/ui/grant', token=False)[0] == 400, 'S14 control: a login without a secret is refused')
+    st, b = rest('POST', '/v1/ui/grant', {'secret': 'uimvp0001'}, token=False)
+    check(st == 202 and len(j(b).get('code', '')) == 4, 'S14 the board is asked: 202 with the code')
+    t0 = time.time()
+    while st == 202 and time.time() - t0 < 60:               # RETURN at the board allows it (STEPS), the same request picks the token up
+        time.sleep(0.5); st, b = rest('POST', '/v1/ui/grant', {'secret': 'uimvp0001'}, token=False)
+    tok = j(b).get('token'); check(st == 200 and tok and len(tok) == 32, 'S14 the token after RETURN at the board')
     check(rest('GET', '/v1/info')[0] == 200, 'S16 token as URL parameter accepted')
     check(rest('GET', '/v1/info?t=' + tok[:-1] + ('0' if tok[-1] != '0' else '1'), token=False)[0] == 401, 'S16 control: one digit changed is refused')
     s = state(); check(s.get('menu_open') is False and s.get('keys_owner') == 'closed', 'state: the menu is closed, keys_owner closed')
@@ -273,9 +279,8 @@ try:
     check(not os.path.exists(os.path.join(stick, 'games', 'x.adf')), 'the deleted file is gone on the stick after the answer')
     check(os.path.exists(os.path.join(stick, 'games', 'y.adf')), 'the other file stays')
     tf = [os.path.join(dp, f) for dp, _, fs in os.walk(stick) for f in fs if f == 'ui.token']
-    check(len(tf) == 1 and open(tf[0]).read().strip() == tok, 'S17 the token is a plain file on the medium: %s' % tf)
-    # S17's deletion half (the file removed: the next login gets a new token, the old one is dead) is native: test_uiapp and test_uicore; a host-side delete here
-    # is undone by the emulator's usb-dir sync, a guest-side one is a library walk that this MVP run does not repeat.
+    check(not tf, 'S17 the settings lie in the flash here: the token waits for the host, no file in the core folder: %s' % tf)
+    # S17 with a file (the settings on a card; the file removed: the next login gets a new token, the old one is dead) is native: test_uiapp
 finally:
     try: p.wait(timeout=60)
     except Exception: p.kill()

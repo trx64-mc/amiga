@@ -1,6 +1,6 @@
 # Amiga 500 and Amiga 1200
 
-Two cores for TRX64U MultiCore on the C64 Ultimate and the Ultimate 64 Elite II (XC7A50T), in one repository:
+Two cores for TRX64U MultiCore on the C64 Ultimate and the Ultimate 64 Elite II (XC7A50T or XC7A100T), in one repository:
 
 | Core | Folder | ID register | Machine |
 |---|---|---|---|
@@ -9,6 +9,12 @@ Two cores for TRX64U MultiCore on the C64 Ultimate and the Ultimate 64 Elite II 
 
 Each core is a large core: its own bitstream, its own `.cor`, its own app. Each folder holds its own copy of what it needs
 (the A1200's glue is a fork of the A500's); the driver of the shared folder, `cores/common/share_disk/`, is there once for both.
+
+## New in 0.10.0
+
+- **For both FPGAs**: a release holds one file for a board with the XC7A50T (`amiga.cor`, `amiga1200.cor`) and one for a board with the XC7A100T (`amiga_100T.cor`, `amiga1200_100T.cor`), with the same version. F8 System of host 0.4.0 shows the board's FPGA. On the card the name is always `amiga.cor` or `amiga1200.cor`.
+- **`Reset` and `Restart Core`** are the first two rows of F1. `Reset` resets the machine and loads the Kickstart again when you chose another one. `Restart Core` starts the core completely new, as from the host's menu: the core, the ROMs and the settings. The files in the media slots stay in. This needs MultiCore 0.4.0; an older host loads the ROMs again and resets the machine. The rows `Reset Amiga`, `Reload Kickstart, Reset` and `Restart core` (F8) are gone.
+- **A new browser asks at the board**: the screen shows a question with a code, and RETURN allows it. One permission is good for the host and for all cores that have this change.
 
 ## What they are
 
@@ -26,7 +32,7 @@ first on the A1200. Both cores read the same files.
 ## Settings and media
 
 - Settings (F5): Kickstart file, Chip / Slow / Fast RAM, Chipset, Floppy drives, Floppy write protect, Real-time clock, `MiSTer crop` (Video page, below Picture), mouse sensitivity and
-  acceleration, button map for port 2. Reset rows: `Reset Amiga`, `Reload Kickstart, Reset`.
+  acceleration, button map for port 2. `Reset` and `Restart Core` are the first rows of F1.
 - `Load config...` starts the core completely new with the config's settings and media, as a start from the host menu. This needs MultiCore 0.4.0; an older host
   changes the media and resets the Amiga.
 - Media: `.adf` into `DF0:` to `DF3:` (`Create blank ADF`), `.hdf` into `HD0:` to `HD2:`, or `Mount folder as HD0` to `HD2`, and the setting `Shared folder` (below).
