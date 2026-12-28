@@ -21,62 +21,74 @@ OUT = ["clr_ev", "clr_fs", "hlen", "ext", "rm1", "inf", "r60", "ready", "pad", "
 
 PROGRAM = """
 ; ---- start: V lines, HT the table's line, HC the line in cx are set by the row's four words, then here
-init:   STI ONE 1 | STI TWO 2 | STI C4 4 | STI C33 33 | STI C64 64 | STI ZERO 0
-        LD ZERO | SUB C33 | ADD ONE | ST M32
+init:   STI ONE 1 | STI TWO 2 | STI ZERO 0
         LD ZERO | SUB ONE | ST M1 | ST T | ST TC | ST RK | ST FC | OUT rm1 | OUT dead
-        LD ZERO | OUT inf | OUT r60 | OUT cm | OUT nj | ST J | STI D 3
+        LD ZERO | OUT inf | OUT r60 | OUT cm | OUT nj | ST J | ST DP | STI D 3
         LD V | ST A | ADD A | ST A | ADD A | ST A | ADD A | ST A | ADD A | ST A | ADD A | ST A | ADD A | ST V64
-        LD HT | OUT hlen | ST LO | J off halt | SUB HC | OUT ext | OUT ready
+        LD HT | OUT hlen | J off halt | SUB HC | OUT ext | OUT ready
 idle:   J ev event | J fs frame | J comm commit | J padw padw | J idle
 halt:   J halt
-; ---- a frame of the core has ended. N: -32 .. -1 the window runs. T: its length, the mean of 32; negative: not known. TC: a new length seen once
-event:  STS E | OUT clr_ev
-        LD D | SUB TWO | SUB ONE | J pos restart
-        LD N | ADD ONE | ST N | J neg evend
-        LD E | SUB W | HALF A | HALF A | HALF A | HALF A | HALF A | ST B
-        LD E | ST W | LD M32 | ST N
+; ---- a frame of the core has ended. DP: the length of the one before; one that differs from it by more than 1/64 (a missing or a late event, a program that moves the beam) starts the window again.
+; It uses A, B and PH only: Q, X, INF and PJ of the frame before may still wait for the commit. N: 0 .. 15 the window runs. T: the frame's length, the mean of 16; negative: not known. TC: a new length seen, CNT times again
+event:  STS E | OUT clr_ev | LD ZERO | ST D | OUT dead
+        LD E | SUB PE | ST B | LD E | ST PE
+        LD B | SUB DP | ST PH | J pos v1 | LD ZERO | SUB PH
+v1:     ST PH | LD B | ST DP | HALF A | HALF A | HALF A | HALF A | HALF A | HALF A | SUB PH | J neg restart
+        STI A 16 | LD N | ADD ONE | ST N | SUB A | J neg idle
+        LD E | SUB W | HALF A | HALF A | HALF A | HALF A | ST B
+        LD E | ST W | LD ZERO | ST N
         LD T | J neg first
-        LD B | SUB T | ST X | J pos e1 | LD ZERO | SUB X
+        LD B | SUB T | ST PH | J pos e1 | LD ZERO | SUB PH
 e1:     SUB V | SUB ONE | J pos far
-        LD X | HALF A | HALF A | HALF A | ADD T | ST T | LD M1 | ST TC | J evend
-far:    LD B | SUB TC | ST X | J pos e2 | LD ZERO | SUB X
-e2:     SUB V | SUB ONE | J neg twice
-        LD B | ST TC | J evend
-twice:  LD ONE | J take
+        LD PH | HALF A | HALF A | HALF A | ADD T | ST T | LD M1 | ST TC | J idle
+far:    LD B | SUB TC | ST PH | J pos e2 | LD ZERO | SUB PH
+e2:     SUB V | SUB ONE | J neg again
+        LD B | ST TC | LD ZERO | ST CNT | J idle
+; the same new length again: up to 1/32 away is the same standard and is taken now, the frame glides there; more is another standard, taken after four windows with a long frame
+again:  LD CNT | ADD ONE | ST CNT
+        LD B | SUB T | ST PH | J pos t1 | LD ZERO | SUB PH
+t1:     ST PH | LD T | HALF A | HALF A | HALF A | HALF A | HALF A | SUB PH | J neg other
+        LD ONE | J take
+other:  LD CNT | SUB TWO | SUB ONE | J neg idle | LD TWO | J take
 first:  LD TWO | OUT known
-take:   ST RK | LD B | ST T | LD M1 | ST TC
-evend:  LD ZERO | ST D | OUT dead | J idle
-restart: LD E | ST W | LD M32 | ST N | J evend
+take:   ST RK | LD B | ST T | LD M1 | ST TC | J idle
+restart: LD E | ST W | LD ZERO | ST N | J idle
 ; ---- an output frame has started. D: frames since the core's last event; two or more: the core stands, the last geometry stays
 frame:  STS PH | OUT clr_fs
         LD D | ADD ONE | ST D | LD TWO | SUB D | OUT dead | LD D | SUB TWO | J pos idle
         LD T | J neg idle
-        LD FC | ADD ONE | ST FC | J pos calc | LD RK | J neg idle
-; every 16 frames, or a new rate at once: 21/32 of a frame is the set point SP, 1/256 of the error is spread over each of the next frames, at most two pixels a line
+        LD M1 | ST PJ
+        LD FC | ADD ONE | ST FC | J pos calc | LD RK | J neg slew
+; every 16 frames, or a new rate at once: 21/32 of a frame is the set point SP, 1/256 of the error is spread over each of the next frames, at most two pixels a line. TGT: the length wanted
 calc:   STI A 16 | LD ZERO | SUB A | ST FC
         LD T | HALF X | HALF A | HALF B | HALF A | HALF A | ADD B | ADD X | ST SP
         LD PH | SUB E | SUB SP | ST PH | ADD X | J pos c1 | LD PH | ADD T | ST PH
 c1:     LD PH | HALF A | HALF A | HALF A | HALF A | HALF A | HALF A | HALF A | HALF PH
         LD V | ADD V | ST X | SUB PH | J pos c2 | LD X | ST PH
 c2:     LD PH | ADD X | J pos c3 | LD ZERO | SUB X | ST PH
-c3:     LD T | SUB PH | ST X | LD ZERO | ST Q
-; the line Q = frame / lines, X lines of it are a pixel longer
-d1:     LD X | SUB V64 | J neg d2 | ST X | LD Q | ADD C64 | ST Q | J d1
-d2:     LD X | SUB V | J neg d3 | ST X | LD Q | ADD ONE | ST Q | J d2
-d3:     LD Q | SUB HC | SUB C4 | J neg bad
-        LD HT | HALF A | HALF A | HALF A | HALF A | ADD HT | SUB Q | J neg bad
-        LD M1 | ST PJ | ST INF
-; a long frame: the first rate known, or a new one that moves the line by more than 32 pixels. SL: its repeated line ends that long after the core's event, in a window of WL
-        LD RK | J neg wait | SUB TWO | J pos jump
-        LD Q | SUB LO | ST A | J pos g1 | LD ZERO | SUB A
-g1:     SUB C33 | J neg wait
-jump:   LD ZERO | ST PJ
+c3:     LD T | SUB PH | ST TGT
+; a long frame: the first rate known, or another standard. SL: its repeated line ends that long after the core's event, in a window of WL
+        LD RK | SUB TWO | J neg slew
+        LD ZERO | ST PJ | LD TGT | ST CUR
         LD T | HALF A | HALF A | HALF A | HALF A | HALF A | HALF WL | HALF A | ADD SP | ST SL
+; every frame: CUR, the length in use, goes towards TGT by at most 1/8 pixel a line, so no line changes by more than one pixel from a frame to the next
+slew:   LD V | HALF A | HALF A | HALF A
+        LD TGT | SUB CUR | J neg down
+        SUB A | J neg there | LD CUR | ADD A | J put
+down:   ADD A | J pos there | LD CUR | SUB A | J put
+there:  LD TGT
+put:    ST CUR | ST X | LD ZERO | ST Q
+; the line Q = frame / lines, X lines of it are a pixel longer
+d1:     LD X | SUB V64 | J neg d2 | ST X | STI A 64 | LD Q | ADD A | ST Q | J d1
+d2:     LD X | SUB V | J neg d3 | ST X | LD Q | ADD ONE | ST Q | J d2
+d3:     STI A 4 | LD Q | SUB HC | SUB A | J neg bad
+        LD HT | HALF A | HALF A | HALF A | HALF A | ADD HT | SUB Q | J neg bad
+        LD M1 | ST INF
 wait:   LD M1 | ST RK | OUT cm | J idle
 bad:    LD HT | ST Q | LD ZERO | ST X | ST INF | LD M1 | ST PJ | J wait
 ; ---- in the last line of the frame: the next frame's line
 commit: LD ZERO | OUT cm
-        LD Q | OUT hlen | ST LO | SUB HC | OUT ext | LD X | SUB ONE | OUT rm1 | LD INF | OUT inf
+        LD Q | OUT hlen | SUB HC | OUT ext | LD X | SUB ONE | OUT rm1 | LD INF | OUT inf
         LD HT | HALF A | HALF A | HALF A | HALF B | HALF A | ADD B | ADD Q | SUB HT | OUT r60
         LD PJ | J neg idle | OUT pad | LD J | ADD ONE | ST J | OUT nj | J idle
 ; ---- the repeated line of a long frame

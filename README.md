@@ -40,7 +40,8 @@ first on the A1200. Both cores read the same files.
   size it gets 500 MB. Then mount it, and install Workbench on it. With a Kickstart 1.x it is smaller: see [Hard disks](#hard-disks-hd0-hd1-hd2).
 - Screen modes: PAL and NTSC, interlaced screens woven, and the doubled modes of the monitor drivers (DBLPAL, DBLNTSC, Multiscan) up to 720 x 540 pixels.
 - `Frame follow` (F5 Video, default `Off`): the HDMI picture runs at the Amiga's own rate, for example 1080p at 49.92 Hz, so scrolling has no repeated or dropped frame. The rate is steady: the lines and the pixel clock
-  stay, only the length of the blanking follows. When the Amiga changes between PAL and NTSC the screen may sync again once, and after a start, a reset or the menu it can take up to 15 seconds until every frame
+  stay, only the length of the blanking follows. When a program makes the Amiga's frame a little longer or shorter (312 instead of 313 lines), the rate glides there in small steps and the screen keeps its picture.
+  When the Amiga changes between PAL and NTSC the screen may sync again once, and after a start, a reset or the menu it can take up to 15 seconds until every frame
   is shown exactly once. Which HDMI mode follows what: 720p and 1080p at 50 Hz follow PAL and NTSC. 576p and 1280 x 1024 at 50 Hz follow PAL only, not NTSC. The modes at 60 Hz follow NTSC only, not PAL. What a mode
   cannot follow is shown as with `Off`.
 - Picture place (PAL): the picture is centred after a reset and when the menu closes, and then stays. It moves by itself only when a screen would be cut
