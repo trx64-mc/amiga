@@ -8,9 +8,9 @@ version      = "0.10.0"
 parts        = ["t50", "t100"]
 experimental = false
 # the host files the gateware reads are the rows of stage.toml, not a key of this file.
-# the host's build switches (MultiCore's mono_env): TRX_FEATURES = jtag; TRX_DEFS = NO_C64VIDEO (no VIC path, no C64 text in hdmi_out; the Ethernet stays in),
+# the host's build switches (MultiCore's mono_env): TRX_FEATURES = none: no JTAG debug master (tools/trxdbg.sh does not reach this core; it frees 1210 LUTs and 3 block RAMs on the XC7A50T), "" would mean jtag; TRX_DEFS = NO_C64VIDEO (no VIC path, no C64 text in hdmi_out; the Ethernet stays in),
 # plus the Amiga's own defines: INFER_DPRAM (block RAM by inference), ENABLE_TG68K (cpu_wrapper.v builds the TG68K, not the fx68k).
-features     = "jtag"
+features     = "none"
 defs         = "INFER_DPRAM ENABLE_TG68K NO_C64VIDEO"
 # every Verilog file of the Amiga, layer2_amiga1200.v too, is read as SystemVerilog (MultiCore read them all with read_verilog -sv)
 sv           = true
