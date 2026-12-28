@@ -15,6 +15,8 @@ module tb_memfuzz;
     parameter IDLEP = 30;              // percent of bus cycles without a chip request
     parameter P2LIM = 400;             // the longest a fast RAM request may wait, in clocks
     parameter P2P = 3;                 // percent of the clocks (when idle) in which the CPU's fast RAM port starts a request
+    parameter ALIGN = 0;               // 1: the port starts where the 68020 does, right behind the tick before the 7 MHz tick (percent P2P of the cycles), so it meets
+                                       // the chip request in its lookup; one in four starts 1 to 3 clocks later (T381)
     reg clk = 0, ui_clk = 0;
     always #15.86 clk = ~clk;
     always #6.667 ui_clk = ~ui_clk;
@@ -79,12 +81,12 @@ module tb_memfuzz;
         end
     endtask
     always @(posedge clk) begin
-        if (mem.st == 3'd1 && mem.r_we && !mem.cf_full && !flush) evlog(mem.hit ? 8'd1 : 8'd8, mem.r_a, {mem.r_be, mem.r_din});
+        if (mem.st == 3'd1 && mem.r_we && !mem.cf_stop && !mem.p2_back && !flush) evlog(mem.hit ? 8'd1 : 8'd8, mem.r_a, {mem.r_be, mem.r_din});
         if (mem.st == 3'd1 && !mem.r_we && mem.hit && !flush) evlog(8'd2, mem.r_a, mem.hit_word);
         if (mem.st == 3'd1 && !mem.r_we && !mem.hit && !flush) evlog(8'd9, mem.r_a, 0);
         if (mem.st == 3'd4 && mem.crit_valid && !flush) evlog(8'd3, mem.r_a, mem.crit);
-        if (mem.st == 3'd1 && !mem.r_we && !mem.hit && !mem.fill_inflight && !mem.cf_full && !flush) evlog(8'd4, {mem.r_a[21:3], 3'd0}, 0);
-        if (mem.st == 3'd1 && !mem.r_we && mem.hit && mem.r_w[2] && !mem.fill_inflight && !mem.nxt_cached && mem.nxt_valid_addr && !mem.cf_full) evlog(8'd5, {mem.nxt_line[18:0], 3'd0}, 0);
+        if (mem.st == 3'd1 && !mem.r_we && !mem.hit && !mem.fill_inflight && !mem.cf_stop && !flush) evlog(8'd4, {mem.r_a[21:3], 3'd0}, 0);
+        if (mem.st == 3'd1 && !mem.r_we && mem.hit && mem.r_w[2] && !mem.fill_inflight && !mem.nxt_cached && mem.nxt_valid_addr && !mem.cf_stop) evlog(8'd5, {mem.nxt_line[18:0], 3'd0}, 0);
         if (mem.fill_done && mem.fill_inflight) evlog(mem.dirty_now ? 8'd7 : 8'd6, {mem.fill_line, 3'd0}, mem.fill_pf);
     end
 
@@ -175,6 +177,8 @@ module tb_memfuzz;
             $display("fuzz: lat %0d miss %0d stall %0d seed %0d: %0d cycles, %0d reads (%0d checked), %0d writes, %0d mismatches; cache reads %0d miss %0d prefetch %0d",
                 MIGLAT, MIGMISS, MIGSTALL, SEED, ncyc, nrd, nchk, nwr, bad, mem.st_reads, mem.st_miss, mem.st_pf);
             $display("held %0d of %0d clocks, fast RAM reads %0d, longest wait %0d clocks", ce.st_hold, cyc, p2_n, p2_max);
+            $display("cut: chip requests over a CPU read that hits %0d, over a miss %0d, over a write %0d; behind the CPU %0d", n_cut_hit, n_cut_rd, n_cut_wr, n_q);
+            if (ALIGN != 0 && (n_cut_hit < 100 || n_cut_rd < 100 || n_cut_wr < 100)) begin bad = bad + 1; $display("MISMATCH: the run did not reach the cases it is for"); end
             if (p2_max > P2LIM) begin bad = bad + 1; $display("MISMATCH: the fast RAM port waited longer than %0d clocks", P2LIM); end
             if (bad == 0) $display("PASS tb_fuzz"); else $display("FAIL tb_fuzz");
             $finish;
@@ -183,7 +187,18 @@ module tb_memfuzz;
 
     // ---- the CPU's fast RAM port: own region, toggle handshake
     reg [15:0] p2_want = 0; reg p2_isrd = 0; integer p2_bad = 0, p2_n = 0, p2_age = 0, p2_max = 0;
+    reg p2_go; integer p2_dl = 0;
+    integer n_cut_hit = 0, n_cut_rd = 0, n_cut_wr = 0, n_q = 0;      // a chip request over a CPU read that is answered, over one that is not, over a write; and one that waits
+    always @(posedge clk) if (!flush && mem.take_chip) begin
+        if (mem.go_chip_live && mem.cut) begin if (mem.p2_rd_ans) n_cut_hit <= n_cut_hit + 1; else if (mem.r_we) n_cut_wr <= n_cut_wr + 1; else n_cut_rd <= n_cut_rd + 1; end
+        if (!mem.go_chip_live) n_q <= n_q + 1;
+    end
     always @(posedge clk) if (!flush) begin
+        if (ALIGN == 0) p2_go = rnd(100) < P2P;
+        else begin
+            p2_go = (p2_dl == 1); if (p2_dl > 0) p2_dl = p2_dl - 1;
+            if (ce28 && phase == 2'd0 && rnd(100) < P2P) begin if (rnd(4) == 0) p2_dl = 1 + rnd(3); else p2_go = 1; end
+        end
         p2_age <= p2_pending ? p2_age + 1 : 0;
         if (p2_age > p2_max) p2_max <= p2_age;
         if (p2_pending && p2_ready !== p2_rdy0) begin
@@ -195,7 +210,7 @@ module tb_memfuzz;
                     if (p2_bad < 4) $display("MISMATCH fast RAM at %0t: word %07x got %04x want %04x", $time, p2_addr, p2_dout, p2_want);
                 end
             end
-        end else if (!p2_pending && rnd(100) < P2P) begin : p2issue
+        end else if (!p2_pending && p2_go) begin : p2issue
             reg [22:0] a; reg [1:0] b; reg [15:0] d; reg w;
             a = (rnd(16) == 0 ? rnd(2) : (p2_addr[24] ? 1 : 0)) ? 23'h400000 : 23'h100000;      // which board: mostly the one of the last access
             a = a + (rnd(4) == 0 ? rnd(POOL) : (p2_addr[13:0] + 1 + rnd(2)) % POOL);

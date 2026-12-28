@@ -92,7 +92,7 @@ module amiga_mem #(
     reg [24:0] r_a = 25'd0;
     reg [1:0]  r_be = 2'b00;
     reg [15:0] r_din = 16'd0;
-    // a chip request that arrives while the machine of this module is busy with a p2 request
+    // a chip request that cannot start in the clock it arrives in (below) waits here
     reg        q_valid = 1'b0;
     reg        q_we = 1'b0;
     reg [22:0] q_a = 23'd0;
@@ -113,12 +113,18 @@ module amiga_mem #(
     always @(posedge sys_clk) ui_idle_s <= {ui_idle_s[0], u_idle};
     wire p2_new = p2_sel & ~p2_active & ~flush;
 
-    // which request starts now (IDLE only)
-    wire        go_chip_live = (st == S_IDLE) & take_chip;
-    wire        go_chip_q    = (st == S_IDLE) & ~take_chip & q_valid;
-    wire        go_p2        = (st == S_IDLE) & ~take_chip & ~q_valid & p2_new;
+    // Which request starts now (T381). The CPU's access begins one or two clocks before the chip bus asks, so it is in its lookup, or just answered, when the
+    // chip request arrives. The chip request gets the lookup port in that clock (cut): a CPU read that hits is answered in it, everything else of the CPU steps
+    // back (p2_back, below). It depends on registers only, not on the CPU's hit, so the tag compare is not in the way to the cache's address.
+    // After an answer the port is free at once, except behind a write: a write that hit goes into the cache in S_DONE, with r_a's index.
+    reg         p2_stepped = 1'b0;
+    wire        free = (st == S_IDLE) | ((st == S_DONE) & ~r_we);
+    wire        cut  = ((st == S_LOOK) | (st == S_RELOOK)) & r_src & ~p2_stepped;
+    wire        go_chip_live = (free | cut) & take_chip;
+    wire        go_chip_q    = free & ~take_chip & q_valid;
+    wire        go_p2        = free & ~take_chip & ~q_valid & p2_new;
     wire [24:0] c_a_live = go_chip_live ? {2'b00, addr} : (go_chip_q ? {2'b00, q_a} : p2_addr);
-    wire [24:0] idx_a = (st == S_IDLE) ? c_a_live : r_a;           // address the cache is read with
+    wire [24:0] idx_a = (free | go_chip_live) ? c_a_live : r_a;    // address the cache is read with
     // the line index is hashed with the next address bits, so bitplanes at power-of-two distances do not collide
     function [IW-1:0] hidx(input [21:0] line);
         reg [21:0] h, f;
@@ -170,6 +176,7 @@ module amiga_mem #(
     reg         cf_wr = 1'b0;
     reg  [44:0] cf_wdata = 45'd0;
     wire        cf_full;
+    wire        cf_stop = cf_full | cf_wr;        // cf_full shows a write two clocks later (cf_wr is a register): no command right behind another
     wire [44:0] cf_rdata;
     wire        cf_empty;
     reg         cf_rd = 1'b0;
@@ -190,14 +197,15 @@ module amiga_mem #(
     // The critical word is stable in ui_clk registers since before fill_tgl moved, so the miss is answered in the clock fill_done shows (two clocks sooner).
     wire crit_valid = (st == S_RELOOK) & fill_done & fill_inflight & ~fill_pf & ~fill_dirty;
     wire [15:0] crit_q = crit;                     // the shared shadow monitor (cores/amiga/sim/tb_shadow_mon.svh) checks an answer by these two names
-    assign answer_now = ((st == S_LOOK) & ~r_src & (r_we ? ~cf_full : hit)) | (crit_valid & ~r_src);
-    // A read of the CPU's fast RAM port that waits for the DDR2 (its own miss, or a prefetch under way) steps back when the chip bus asks: the chipset's word is
-    // mostly in the cache, and without this the whole machine stood still for the CPU's miss. Nothing is lost: the port keeps its request (p2_sel and the
-    // address stay until p2_ready toggles), p2_new takes it again when the chip request is answered, and the fill goes on and installs its line, so the retry is
-    // mostly a hit. Not always: the chip's line can have the same cache index and throw it out again. So a read steps back once, then it stays.
-    reg         p2_stepped = 1'b0;
-    wire        p2_wait = r_src & ~r_we & (((st == S_RELOOK) & ~crit_valid) | ((st == S_LOOK) & ~hit & fill_inflight));
-    wire        p2_back = p2_wait & (take_chip | q_valid) & ~p2_stepped;
+    assign answer_now = ((st == S_LOOK) & ~r_src & (r_we ? ~cf_stop : hit)) | (crit_valid & ~r_src);
+    // When a chip request starts in a clock in which the CPU's access is not answered (its own miss, a fill under way, or any write), the access steps back:
+    // the chipset's word is mostly in the cache, and the machine would stand still for the CPU's miss. Nothing is lost: the port keeps its request (p2_sel, the
+    // address and the data stay until p2_ready toggles), p2_new takes it again when the chip request is answered, a write has done nothing yet, and a read's fill
+    // goes on and installs its line, so the retry is mostly a hit. Not always: the chip's line can have the same cache index and throw it out again. So an access
+    // steps back once, then it stays and a chip request waits in q.
+    wire        p2_rd_ans = r_src & ~r_we & (((st == S_LOOK) & hit) | crit_valid);
+    wire        p2_back = cut & take_chip & ~p2_rd_ans;
+    reg         p2_fin = 1'b0;                    // the CPU's access was answered in the last clock: p2_ready toggles now
     wire [21:0] nxt_line = r_a[24:3] + 22'd1;
     wire [IW-1:0] nxt_idx = hidx(nxt_line);
     wire [TW-2:0] nxt_tag = nxt_line[21:IW];
@@ -262,7 +270,7 @@ module amiga_mem #(
     wire [21:0] pq_out = pq[pq_n[1:0] - 2'd1];
     wire       pq_out_dead = pq_dead[pq_n[1:0] - 2'd1];
     wire       pq_have = (pq_n > 3'd0 && pq[0] == nxt_line) || (pq_n > 3'd1 && pq[1] == nxt_line) || (pq_n > 3'd2 && pq[2] == nxt_line);
-    wire       pq_push = (st == S_LOOK) && !flush && !sys_rst && !r_we && hit && r_w[2] && !nxt_here && nxt_valid_addr && (fill_inflight || cf_full)
+    wire       pq_push = (st == S_LOOK) && !flush && !sys_rst && !r_we && hit && r_w[2] && !nxt_here && nxt_valid_addr && (fill_inflight || cf_stop)
                          && !(fill_inflight && fill_line == nxt_line) && !pq_full && !pq_have;
     wire [3:0] pq_gone = pq_dead | {pq[3] == fill_line, pq[2] == fill_line, pq[1] == fill_line, pq[0] == fill_line};
     always @(posedge sys_clk) begin
@@ -273,6 +281,7 @@ module amiga_mem #(
     // ---- the request machine
     always @(posedge sys_clk) begin
         if (flush || sys_rst) begin pq_n <= 3'd0; p2_stepped <= 1'b0; end
+        p2_fin <= 1'b0;
         fd_s <= {fd_s[1:0], fill_done_tgl};
         ins1 <= 1'b0; ins2 <= ins1;
         tw_en <= 1'b0;
@@ -299,28 +308,18 @@ module amiga_mem #(
             end
         end else begin
             fl_cnt <= 0;
-            // a chip request that finds the machine busy waits in q
-            if (take_chip && st != S_IDLE) begin
+            // a chip request that cannot start waits in q
+            if (take_chip && !go_chip_live) begin
                 q_valid <= 1'b1; q_we <= we; q_a <= addr; q_be <= be; q_din <= din;
             end
-            if (take_chip) chip_pend <= 1'b1;
             case (st)
-            S_IDLE: begin
-                if (go_chip_live || go_chip_q || go_p2) begin
-                    st <= S_LOOK;
-                    r_src <= ~(go_chip_live | go_chip_q);
-                    r_we  <= go_chip_live ? we : (go_chip_q ? q_we : p2_wr);
-                    r_a   <= c_a_live;
-                    r_be  <= go_chip_live ? be : (go_chip_q ? q_be : p2_be);
-                    r_din <= go_chip_live ? din : (go_chip_q ? q_din : p2_din);
-                    if (go_chip_q) q_valid <= 1'b0;
-                    if (go_p2) p2_active <= 1'b1;
-                end
-            end
+            S_IDLE: ;
             S_LOOK: begin
-                if (r_we) begin
+                if (p2_back && r_we) begin
+                    // the CPU's write steps back and has done nothing
+                end else if (r_we) begin
                     // write-through: the command goes to the DDR2, the cached copy is updated on a hit
-                    if (!cf_full) begin
+                    if (!cf_stop) begin
                         cf_wr <= 1'b1;
                         cf_wdata <= {2'b00, r_a[24:3], r_a[2:0], r_din, r_be};
                         st_writes <= st_writes + 32'd1;
@@ -333,16 +332,16 @@ module amiga_mem #(
                             tw_en <= 1'b1; tw_idx <= hidx(r_a[24:3]); tw_val <= 0;
                         end
                         st <= S_DONE;
-                        if (!r_src) chip_pend <= 1'b0;
+                        if (!r_src) chip_pend <= 1'b0; else p2_fin <= 1'b1;
                     end
                 end else begin
                     if (hit) begin
                         if (!r_src) begin chip_dout <= hit_word; chip_dout48 <= hit48; chip_pend <= 1'b0; end
-                        else begin p2_dout <= hit_word; p2_dout48 <= hit48; end
+                        else begin p2_dout <= hit_word; p2_dout48 <= hit48; p2_fin <= 1'b1; end
                         st <= S_DONE;
                         st_reads <= st_reads + 32'd1;
                         // prefetch the next line when a stream passes the middle of this one
-                        if (r_w[2] && !fill_inflight && !nxt_here && nxt_valid_addr && !cf_full) begin
+                        if (r_w[2] && !fill_inflight && !nxt_here && nxt_valid_addr && !cf_stop) begin
                             cf_wr <= 1'b1;
                             cf_wdata <= {2'b01, nxt_line, 3'd0, 16'd0, 2'b00};
                             fill_inflight <= 1'b1; fill_line <= nxt_line; fill_w <= 3'd0; fill_dirty <= 1'b0; fill_pf <= 1'b1;
@@ -351,7 +350,7 @@ module amiga_mem #(
                         end
                     end else if (!fill_inflight && (ins1 || ins2) && ins_line == r_a[24:3]) begin
                         // the line came in one or two clocks ago and its new tag is not read back yet: look again next clock (before, this fetched it once more)
-                    end else if (!fill_inflight && !cf_full) begin
+                    end else if (!fill_inflight && !cf_stop) begin
                         // miss: fetch the line, wait for it
                         cf_wr <= 1'b1;
                         cf_wdata <= {2'b01, r_a[24:3], r_a[2:0], 16'd0, 2'b00};
@@ -372,20 +371,34 @@ module amiga_mem #(
                 // or a prefetch was what came, look again (the read of the cache is running)
                 if (crit_valid) begin
                     if (!r_src) begin chip_dout <= crit; chip_dout48 <= crit48; chip_pend <= 1'b0; end
-                    else begin p2_dout <= crit; p2_dout48 <= crit48; end
+                    else begin p2_dout <= crit; p2_dout48 <= crit48; p2_fin <= 1'b1; end
                     st_reads <= st_reads + 32'd1;
                     st <= S_DONE;
                 end else if (!fill_inflight && !tw_en) st <= S_LOOK;
             end
-            S_DONE: begin
-                st <= S_IDLE;
-                if (r_src) begin p2_ready <= ~p2_ready; p2_active <= 1'b0; p2_stepped <= 1'b0; end
-            end
-            default: st <= S_IDLE;
+            default: st <= S_IDLE;                 // S_DONE
             endcase
-            // a queued prefetch goes out when the request machine does not use the command FIFO or the tag port in this clock. cf_full shows a write two clocks
-            // later (cf_wr is a register): no command may follow another in the next clock, so not behind a cf_wr and not right before a S_LOOK.
-            if (((st == S_DONE) || ((st == S_IDLE) && !take_chip && !q_valid && !p2_new)) && !cf_wr && !fill_inflight && !cf_full && !tw_en && pq_n != 0) begin
+            if (p2_fin) begin p2_ready <= ~p2_ready; p2_active <= 1'b0; p2_stepped <= 1'b0; end
+            // the CPU's access steps back; a fill of its own that it waits for, or starts in this clock, goes on for nobody (fill_pf)
+            if (p2_back) begin
+                st <= S_IDLE; p2_active <= 1'b0; p2_stepped <= 1'b1;
+                fill_pf <= 1'b1;
+            end
+            // the next request: from S_IDLE, from S_DONE, or the chip bus over the CPU's access
+            if (go_chip_live || go_chip_q || go_p2) begin
+                st <= S_LOOK;
+                r_src <= go_p2;
+                r_we  <= go_chip_live ? we : (go_chip_q ? q_we : p2_wr);
+                r_a   <= c_a_live;
+                r_be  <= go_chip_live ? be : (go_chip_q ? q_be : p2_be);
+                r_din <= go_chip_live ? din : (go_chip_q ? q_din : p2_din);
+                if (go_chip_q) q_valid <= 1'b0;
+                if (go_p2) p2_active <= 1'b1;
+            end
+            if (take_chip) chip_pend <= 1'b1;      // after the case: the answer of the request before never meets a new one
+            // a queued prefetch goes out when the request machine does not use the command FIFO or the tag port in this clock and no chip request starts
+            // (it would wait for the prefetch if it misses)
+            if (((st == S_DONE) || ((st == S_IDLE) && !p2_new)) && !take_chip && !q_valid && !cf_stop && !fill_inflight && !tw_en && pq_n != 0) begin
                 if (!pq_out_dead) begin
                     cf_wr <= 1'b1;
                     cf_wdata <= {2'b01, pq_out, 3'd0, 16'd0, 2'b00};
@@ -396,10 +409,6 @@ module amiga_mem #(
                 pq_n <= pq_n - 3'd1;
             end
             if (pq_push) pq_n <= pq_n + 3'd1;   // only in S_LOOK, so never together with the pop above
-            if (p2_back) begin
-                st <= S_IDLE; p2_active <= 1'b0; p2_stepped <= 1'b1;
-                fill_pf <= 1'b1;                                   // nobody waits for the critical word any more
-            end
         end
     end
 

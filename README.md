@@ -15,6 +15,7 @@ Each core is a large core: its own bitstream, its own `.cor`, its own app. Each 
 - **For both FPGAs**: a release holds one file for a board with the XC7A50T (`amiga.cor`, `amiga1200.cor`) and one for a board with the XC7A100T (`amiga_100T.cor`, `amiga1200_100T.cor`), with the same version. F8 System of host 0.4.0 shows the board's FPGA. On the card the name is always `amiga.cor` or `amiga1200.cor`.
 - **`Reset` and `Restart Core`** are the first two rows of F1. `Reset` resets the machine and loads the Kickstart again when you chose another one. `Restart Core` starts the core completely new, as from the host's menu: the core, the ROMs and the settings. The files in the media slots stay in. This needs MultiCore 0.4.0; an older host loads the ROMs again and resets the machine. The rows `Reset Amiga`, `Reload Kickstart, Reset` and `Restart core` (F8) are gone.
 - **A new browser asks at the board**: the screen shows a question with a code, and RETURN allows it. One permission is good for the host and for all cores that have this change.
+- **Amiga 1200, faster with fast RAM**: the graphics and the sound wait far less for the processor when a program uses fast RAM. Before, a busy game could run a few percent slow, with gaps in the sound.
 
 ## What they are
 

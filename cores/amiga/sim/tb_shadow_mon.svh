@@ -58,7 +58,12 @@ function string sh_kname(input [7:0] k);
 endfunction
 
 // ---- writes accepted (same clock the cache command is queued) and reads answered
-wire sh_wr_acc = core.mem.st == 3'd1 && core.mem.r_we && !core.mem.cf_full && !core.mem.flush && !core.mem.sys_rst;
+`ifdef ENABLE_TG68K
+wire sh_wr_no = core.mem.cf_stop | core.mem.p2_back;      // the A1200's amiga_mem: a write of the CPU that steps back for the chip bus has done nothing (T381)
+`else
+wire sh_wr_no = core.mem.cf_full;
+`endif
+wire sh_wr_acc = core.mem.st == 3'd1 && core.mem.r_we && !sh_wr_no && !core.mem.flush && !core.mem.sys_rst;
 wire sh_rd_hit = core.mem.st == 3'd1 && !core.mem.r_we && core.mem.hit && !core.mem.flush && !core.mem.sys_rst;
 wire sh_rd_crit = core.mem.st == 3'd4 && core.mem.crit_valid && !core.mem.flush && !core.mem.sys_rst;
 reg [15:0] sh_exp, sh_got;
