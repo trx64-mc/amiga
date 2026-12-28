@@ -6,3 +6,5 @@ __pycache__/
 *.pyc
 .DS_Store
 /.ci/
+cores/amiga/sim/build/
+cores/amiga*/sim/*/build/
