@@ -2,7 +2,9 @@
 """T192 MVP: the core application as the Amiga 1200 in ue2emu (S44 phase A), driven over REST/WebSocket through the emulator's user-mode network while a
 control SCRIPT takes the PNGs and presses the board's keys. PNGs go to OUTDIR.
 
-  uimvp.py COREAPP.elf OUTDIR [--roms DIR] [--emu PATH]
+  uimvp.py COREAPP.elf OUTDIR [--roms DIR] [--emu PATH] [--flash IMAGE]
+
+--flash is a flash image of ue2emu (default ~/Development/u64-emulator/run/flash.bin); a copy of it gets a made-up access key (T360 D17), as the host stores it.
 
 Why a script and not the control port: with `--control` the emulator starts the application before its pixel layer is ready (the screen would be the
 console log, every PNG black); with `--script` it does not. So the script is written first, and python and the script go in lockstep: the script waits
@@ -17,9 +19,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 app, out = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 roms = os.path.expanduser('~/Development/u64-emulator/firmware/1541ultimate/roms')
 emu = os.environ.get('UE2EMU_BIN') or os.path.expanduser('~/Development/u64-emulator/target/release/ue2emu')
+flash0 = os.path.expanduser('~/Development/u64-emulator/run/flash.bin')
 for i, a in enumerate(sys.argv):
     if a == '--roms': roms = sys.argv[i + 1]
     if a == '--emu': emu = sys.argv[i + 1]
+    if a == '--flash': flash0 = os.path.abspath(sys.argv[i + 1])
 if not os.path.exists(emu) or not os.path.exists(os.path.join(roms, 'chars.bin')):
     print('uimvp SKIPPED out loud: no local ue2emu (%s) or no ROMs (%s)' % (emu, roms)); sys.exit(77)
 os.makedirs(out, exist_ok=True)
@@ -32,6 +36,10 @@ open(os.path.join(stick, 'cores', 'amiga1200', 'roms', 'kick31.rom'), 'wb').writ
 for n, b in (('x.adf', 1), ('y.adf', 2)):
     open(os.path.join(stick, 'games', n), 'wb').write(bytes([b]) * 901120)
 HTTP = 18080 + os.getpid() % 500
+KEY = 'trx_MadeUpKeyForTheTestsNotARealOne01234'
+flash = os.path.join(work, 'flash.bin'); shutil.copyfile(flash0, flash)
+open(os.path.join(work, 'key'), 'w').write(KEY + '\n')
+subprocess.run([sys.executable, '-I', os.path.join(HERE, 'fatwrite.py'), 'put', flash, 'trx/ui.token', os.path.join(work, 'key'), '--caps', '25E40202'], stdout=subprocess.DEVNULL, check=True)
 
 # ---- the script: (what to wait for, png name) in the order python performs the steps ----------------------------------------------------------------------------
 # kinds: ('m', marker, png)   wait for the console line, 400 ms, png
@@ -39,8 +47,6 @@ HTTP = 18080 + os.getpid() % 500
 #        ('w', ms, png)       wait, png
 #        ('c', command, png)  a control command, then png
 STEPS = [
-    ('m', '[ui] the board asks about web access', '10-board-asks'),      # the board takes no key in the first second: the wait after the line covers it
-    ('k', 'return', '11-allowed-at-the-board'),
     ('m', '[ui] open -> taken', '20-rest-open-menu'),
     ('m', '[ui] key f3 -> taken', '21-library-root'),
     ('m', '[ui] activate fs:usb0 -> taken', '22-library-usb0'),
@@ -132,17 +138,11 @@ try:
         if st == 200: ok = True; break
         time.sleep(0.5)
     check(ok, 'GET /v1/ui/hello answers over the emulated network (%s %s)' % (st, b[:60]))
-    h = j(b); check(h.get('ui') == 2 and h.get('app') == 'core' and h.get('grant') is True, 'hello: contract 2, core app, grant offered')
+    h = j(b); check(h.get('ui') == 2 and h.get('app') == 'core' and h.get('key') is True, 'hello: contract 2, core app, the key is known')
     # ---- S2 / S14 / S15 ----------------------------------------------------------------------------------------------------------------------------------
     check(rest('GET', '/v1/info', token=False)[0] == 401, 'S15 GET /v1/info without the token: 401')
     check(rest('GET', '/v1/ui/state', token=False)[0] == 401, 'S2 GET /v1/ui/state without the token: 401')
-    check(rest('POST', '/v1/ui/grant', token=False)[0] == 400, 'S14 control: a login without a secret is refused')
-    st, b = rest('POST', '/v1/ui/grant', {'secret': 'uimvp0001'}, token=False)
-    check(st == 202 and len(j(b).get('code', '')) == 4, 'S14 the board is asked: 202 with the code')
-    t0 = time.time()
-    while st == 202 and time.time() - t0 < 60:               # RETURN at the board allows it (STEPS), the same request picks the token up
-        time.sleep(0.5); st, b = rest('POST', '/v1/ui/grant', {'secret': 'uimvp0001'}, token=False)
-    tok = j(b).get('token'); check(st == 200 and tok and len(tok) == 32, 'S14 the token after RETURN at the board')
+    tok = KEY
     check(rest('GET', '/v1/info')[0] == 200, 'S16 token as URL parameter accepted')
     check(rest('GET', '/v1/info?t=' + tok[:-1] + ('0' if tok[-1] != '0' else '1'), token=False)[0] == 401, 'S16 control: one digit changed is refused')
     s = state(); check(s.get('menu_open') is False and s.get('keys_owner') == 'closed', 'state: the menu is closed, keys_owner closed')
