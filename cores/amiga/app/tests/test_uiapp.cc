@@ -17,6 +17,7 @@
 #include "rawkeys.h"
 #include "volume.h"
 #include "setloc.h"
+#include "romset.h"
 extern const CoreDesc amiga_desc;               // T239.5 D13: this file's cases are the Amiga 500's, built as its app (run.sh amigaapp, cores/amiga/app/lib)
 
 struct Host : MenuHost {
@@ -711,6 +712,28 @@ int main()
         delete M;
         M = keep;
         CTX = &c;
+    }
+    // T396 S9: after the scan the Kickstart row's list has Auto and the files, no "-"; a long name is in the page's list as it stands among the choices, though the row cuts it
+    {
+        const std::string lng = "Kickstart v1.3 rev 34.5 (1987)(Commodore)(A500-A1000-A2000-CDTV).rom";
+        fs.put("/usb0/roms/amiga/a.rom", std::vector<uint8_t>(262144, 1));
+        fs.put("/usb0/roms/amiga/b.rom", std::vector<uint8_t>(262144, 2));
+        fs.put("/usb0/roms/amiga/" + lng, std::vector<uint8_t>(262144, 3));
+        c.cor_path[0] = 0;                                              // the search over the roots: no core folder
+        char sum[200];
+        CHECK_EQ(romset_scan(&c, sum, sizeof(sum)), ROM_FOUND);
+        g_ui = true;
+        uiapp_init(&c, &env, &PLAT);
+        pump();
+        M->key(KEY_F5); M->key('1');
+        g_ui = false;
+        const std::string row = "\"choices\":[\"Auto (1.3 first)\",\"a.rom\",\"b.rom\",\"" + lng + "\"]";
+        CHECK(has(snap(), row));
+        const std::string key0 = c.desc->settings[0].key;
+        send("{\"do\":\"set\",\"key\":\"" + key0 + "\",\"value\":\"" + lng + "\"}");
+        CHECK_EQ(st.value(0), 3);
+        CHECK(has(snap(), "\"value\":\"" + lng + "\""));
+        uiapp_reset_for_test();
     }
     DONE("uiapp");
 }

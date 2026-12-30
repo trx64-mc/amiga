@@ -7,6 +7,8 @@
 #include "boot.h"
 #include "engines.h"
 #include "ops_glue.h"
+#include "romapi.h"
+#include "settings_ops.h"
 
 static std::vector<uint8_t> kick(uint32_t size, uint16_t ver, uint16_t rev, uint8_t fill)
 {
@@ -117,8 +119,8 @@ int main()
         CHECK(rs.m[1].c.ver == 34 && rs.m[1].c.rev == 5);
         m.r->st->set(0, 3);                                                         // the setting names a file
         CHECK_EQ(romset_choice(&m.r->c), 2);
-        m.r->st->set(0, 8);                                                         // a place the list does not fill: Auto
-        CHECK_EQ(romset_choice(&m.r->c), 1);
+        CHECK_EQ(ks.nvalues, 4);                                                    // T396 S9: Auto and the three files, no "-" to step through
+        CHECK(!m.r->st->set(0, 4));
     }
 
     // ---- refusals: no file at all; files, but none of an allowed size (the first directory with a .rom decides, as the reference's does)
@@ -131,10 +133,115 @@ int main()
         stock(m.fs);                                                                // good files on a stick, a bad one in the flash
         CHECK_EQ(romset_scan(&m.r->c, sum, sizeof(sum)), ROM_WRONG_SIZE);
         CHECK(strstr(sum, "odd.rom") && strstr(sum, "/flash/roms/amiga") && strstr(sum, "256K or 512K"));
-        Machine k;                                                                  // more than eight: eight
-        for (int i = 0; i < 10; i++) k.fs.put(std::string(DIR) + "/k" + std::to_string(i) + ".rom", kick(262144, 34, 5, (uint8_t)i));
-        CHECK_EQ(romset_scan(&k.r->c, sum, sizeof(sum)), ROM_FOUND);
-        CHECK_EQ(romset_state().count, 8);
+    }
+
+    // ---- T396 S1: 12 fitting files, the 1.3 last in the folder's order: all 12 are in the list by name and Auto starts the 1.3
+    {
+        Machine m;
+        m.fs.put(std::string(DIR) + "/a13.rom", kick(262144, 34, 5, 0x13));          // first by name: the last one RevFs lists
+        for (int i = 10; i < 21; i++) m.fs.put(std::string(DIR) + "/b" + std::to_string(i) + ".rom", kick(524288, 40, 68, (uint8_t)i));
+        Ui ui; ui.io = &m.r->io; ui.fs = &m.fs;
+        CHECK_EQ(boot_start(&m.r->c, &ui), BOOT_RUNNING);
+        CHECK_EQ(romset_state().count, 12);
+        CHECK_EQ(amiga_desc.settings[0].nvalues, 13);
+        CHECK_STR(amiga_desc.settings[0].values[1], "a13.rom");
+        CHECK_STR(amiga_desc.settings[0].values[12], "b20.rom");
+        CHECK_STR(romset_state().loaded, "a13.rom");
+    }
+
+    // ---- T396 S4: 40 fitting files: the first 32 by name are in the list, the foot of the row says how many are not, behind the file's name
+    {
+        Machine m;
+        for (int i = 10; i < 50; i++) m.fs.put(std::string(DIR) + "/k" + std::to_string(i) + ".rom", kick(262144, 34, 5, (uint8_t)i));
+        Ui ui; ui.io = &m.r->io; ui.fs = &m.fs;
+        CHECK_EQ(boot_start(&m.r->c, &ui), BOOT_RUNNING);
+        CHECK_EQ(romset_state().count, 32);
+        CHECK_EQ(amiga_desc.settings[0].nvalues, 33);
+        CHECK_STR(amiga_desc.settings[0].values[1], "k10.rom");
+        CHECK_STR(amiga_desc.settings[0].values[32], "k41.rom");
+        char right[64], sub[120];
+        CHECK(rx_set_row(&m.r->c, amiga_desc.settings[0], amiga_desc.settings[0].values[0], right, sizeof(right), sub, sizeof(sub)));
+        CHECK_STR(right, "Auto (1.3 first)");
+        CHECK_STR(sub, "In use: k10.rom (1.3). 8 not listed: the list holds 32");
+        CHECK(!rx_set_row(&m.r->c, amiga_desc.settings[1], "1M", right, sizeof(right), sub, sizeof(sub)));
+    }
+
+    // ---- T396 S3: the only 1.3 has a long name: Auto starts it; picked by hand it starts, the choice is there after a restart; the row cuts the name in the middle
+    {
+        const std::string lng = "Kickstart v1.3 rev 34.5 (1987)(Commodore)(A500-A1000-A2000-CDTV).rom";
+        CHECK_EQ((int)lng.size(), 68);
+        FakeFs fs;
+        fs.put(std::string(DIR) + "/" + lng, kick(262144, 34, 5, 0x13));
+        fs.put(std::string(DIR) + "/kick20.rom", kick(524288, 36, 143, 0x20));
+        const char *cfg = "/sd/cores/amiga.cfg", *key = "Kickstart file (at reload)";
+        AmigaRig r(&fs);
+        Video v(amiga_desc.video, &r.px, &r.io);
+        r.c.video = &v;
+        r.st = new Settings(amiga_desc.settings, amiga_desc.nsettings, amiga_desc.store, &fs, cfg, 0);
+        r.st->load();
+        r.c.settings = r.st;
+        Ui ui; ui.io = &r.io; ui.fs = &fs;
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        CHECK_STR(romset_state().loaded, lng.c_str());
+        OpResult res;
+        CHECK_EQ(settings_set(&r.c, key, lng.c_str(), &res), 0);
+        r.st = new Settings(amiga_desc.settings, amiga_desc.nsettings, amiga_desc.store, &fs, cfg, 0);       // a restart
+        r.st->load();
+        r.c.settings = r.st;
+        char sum[240];
+        CHECK_EQ(romset_scan(&r.c, sum, sizeof(sum)), ROM_FOUND);
+        const int k = r.st->find(key);
+        CHECK_STR(amiga_desc.settings[k].values[r.st->value(k)], lng.c_str());
+        CHECK_EQ(boot_reload(&r.c, sum, sizeof(sum)), 0);
+        CHECK_STR(romset_state().loaded, lng.c_str());
+        char right[64], sub[120];
+        CHECK(rx_set_row(&r.c, amiga_desc.settings[k], lng.c_str(), right, sizeof(right), sub, sizeof(sub)));
+        CHECK_STR(right, "Kickstart v1.3 rev 3...A1000-A2000-CDTV).rom");
+        CHECK_STR(sub, "In use: Kickstart v1.3 rev 3...A1000-A2000-CDTV).rom (1.3)");
+    }
+
+    // ---- T396 D3: a name over 127 characters is counted and said; alone in the folder it is the reason of the refusal
+    {
+        const std::string over = std::string(124, 'n') + ".rom";                      // 128 characters
+        Machine m;
+        m.fs.put(std::string(DIR) + "/" + over, kick(262144, 34, 5, 0x13));
+        char sum[240];
+        CHECK_EQ(romset_scan(&m.r->c, sum, sizeof(sum)), ROM_WRONG_SIZE);
+        CHECK(strstr(sum, "longer than 127 characters") != 0);
+        m.fs.put(std::string(DIR) + "/" + std::string(123, 'm') + ".rom", kick(262144, 34, 5, 0x14));      // 127: listed
+        Ui ui; ui.io = &m.r->io; ui.fs = &m.fs;
+        CHECK_EQ(boot_start(&m.r->c, &ui), BOOT_RUNNING);
+        CHECK_EQ(romset_state().count, 1);
+        CHECK_EQ((int)strlen(romset_state().loaded), 127);
+        char right[64], sub[120];
+        CHECK(rx_set_row(&m.r->c, amiga_desc.settings[0], amiga_desc.settings[0].values[0], right, sizeof(right), sub, sizeof(sub)));
+        CHECK(strstr(sub, "(1.3). 1 not listed: name over 127 characters") != 0);
+    }
+
+    // ---- T396 S5, S7: the file in use and the version read from inside it, with Auto and picked by name; one text for the row and for Status
+    {
+        struct Case { const char *name; uint16_t ver, rev; bool by_hand; const char *text; };
+        const Case cases[] = { { "kick204.rom", 37, 175, false, "kick204.rom (2.04)" },
+                               { "Kickstart1.3.rom", 36, 143, true, "Kickstart1.3.rom (2.0)" },
+                               { "blob.rom", 0, 0, false, "blob.rom (version unknown)" } };
+        for (const Case &t : cases) {
+            Machine m;
+            std::vector<uint8_t> img = kick(524288, t.ver, t.rev, 0x20);
+            if (!t.ver) img[0] = 0;                                                  // no header
+            m.fs.put(std::string(DIR) + "/" + t.name, img);
+            char sum[240];
+            if (t.by_hand) {
+                CHECK_EQ(romset_scan(&m.r->c, sum, sizeof(sum)), ROM_FOUND);
+                m.r->st->set(0, 1);                                                  // no .cfg in this rig: the value holds for the run
+            }
+            Ui ui; ui.io = &m.r->io; ui.fs = &m.fs;
+            CHECK_EQ(boot_start(&m.r->c, &ui), BOOT_RUNNING);
+            char right[64], sub[120], want[120];
+            CHECK(rx_set_row(&m.r->c, amiga_desc.settings[0], amiga_desc.settings[0].values[m.r->st->value(0)], right, sizeof(right), sub, sizeof(sub)));
+            snprintf(want, sizeof(want), "In use: %s", t.text);
+            CHECK_STR(sub, want);
+            CHECK_STR(roms_api()->loaded(&m.r->c), t.text);                          // the ROMs row of Status
+        }
     }
 
     // ---- the start: held, the Kickstart placed (256 KB twice), the RAM clean, settings in, released last

@@ -376,6 +376,9 @@ static int one_core(const std::string &dir, const std::string &id, const std::st
         }
         CHECK(d->has_core);
         CoreDesc got;
+        if (d->sec->has_romset) {
+            CHECK_EQ(d->sec->romset.max, ROMSET_REC_MAX);        // T396 S8: the record in the .cor is unchanged: a host up to 0.4.0 refuses more
+        }
         CHECK_EQ(descrec_core(d, &hooks, &got, why, sizeof(why)), 0);
         g_fields = 0;
         compare(*want, got);

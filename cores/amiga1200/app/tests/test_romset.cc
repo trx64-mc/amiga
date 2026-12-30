@@ -82,5 +82,18 @@ int main()
         CHECK(b.window_is(AM_W_ROM, kick(524288, 40, 68, 0x31)));
         CHECK_STR(romset_state().loaded, "AmigaVision.rom");
     }
+    // T396 S2: 12 fitting files, the 3.1 last in the folder's order: all 12 are in the list and Auto starts the 3.1
+    {
+        Machine m;
+        m.fs.put(std::string(DIR) + "/a31.rom", kick(524288, 40, 68, 0x31));          // first by name: the last one RevFs lists
+        for (int i = 10; i < 21; i++) m.fs.put(std::string(DIR) + "/b" + std::to_string(i) + ".rom", kick(262144, 34, 5, (uint8_t)i));
+        Ui ui; ui.io = &m.r->io; ui.fs = &m.fs;
+        CHECK_EQ(boot_start(&m.r->c, &ui), BOOT_RUNNING);
+        CHECK_EQ(romset_state().count, 12);
+        CHECK_EQ(amiga1200_desc.settings[0].nvalues, 13);
+        CHECK_STR(amiga1200_desc.settings[0].values[1], "a31.rom");
+        CHECK_STR(amiga1200_desc.settings[0].values[12], "b20.rom");
+        CHECK_STR(romset_state().loaded, "a31.rom");
+    }
     DONE("a12_romset");
 }

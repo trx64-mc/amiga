@@ -20,7 +20,7 @@ area F3 Library
       filetype .hdf: Mount HD0 | Mount HD1 | Mount HD2
 area F5 AMIGA
   tab 1 AMIGA
-    setting Kickstart file = Auto (1.3 first) | - | - | - | - | - | - | - | - (default Auto (1.3 first), at next reset)
+    setting Kickstart file = Auto (1.3 first) | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - (default Auto (1.3 first), at next reset)
     setting Chip RAM = 512K | 1M | 1.5M | 2M (default 512K, at next reset)
     setting Slow RAM = None | 512K | 1M | 1.5M (default 512K, at next reset)
     setting Fast RAM = None | 2M | 4M (default None, at next reset)

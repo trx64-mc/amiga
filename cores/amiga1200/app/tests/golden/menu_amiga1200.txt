@@ -20,7 +20,7 @@ area F3 Library
       filetype .hdf: Mount HD0 | Mount HD1 | Mount HD2
 area F5 A1200
   tab 1 A1200
-    setting Kickstart file = Auto (3.1 first) | - | - | - | - | - | - | - | - (default Auto (3.1 first), at next reset)
+    setting Kickstart file = Auto (3.1 first) | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - (default Auto (3.1 first), at next reset)
     setting Chip RAM = 512K | 1M | 1.5M | 2M (default 2M, at next reset)
     setting Slow RAM = None | 512K | 1M | 1.5M (default None, at next reset)
     setting Fast RAM = None | 2M | 4M | 5.5M | 32M (Zorro III) (default None, at next reset)
