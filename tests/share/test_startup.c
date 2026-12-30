@@ -210,6 +210,7 @@ int main(void)
         for (LONG p = 1; p <= 4; p += 3) {
             disk();
             make(0, STARTUP, w13, p, "");
+            CHECK(startup_protected(&env, THE_STARTUP, c), "protected %d, before the question", p);
             CHECK(startup_write(&env, THE_STARTUP, a, n, c) == (p == 1 ? 222 : 223) && is(file(STARTUP), (const UBYTE *)w13, sizeof(w13) - 1), "protected %d", p);
         }
     }

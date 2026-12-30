@@ -300,6 +300,10 @@ static void run_startup(struct Env *e, UBYTE *buf)                  // Workbench
         say(e, "The file\n%s\ncannot be read, or it is too long to be changed\nby a program.\n\nNothing was changed.", "OK", (ULONG)file_name(s), 0);
         return;
     }
+    if (to && startup_protected(e, s, plain)) {
+        say(e, "%s\nis protected against changes. If you want the shared\nfolder, take the protection away (Protect), then\nstart Install again.\n\nNothing was changed.", "OK", (ULONG)file_name(s), 0);
+        return;
+    }
     const int had = there(e, HANDLER);
     const LONG need = 28 + (to >> 8);                               // blocks of 512 bytes (or more): the driver, the new startup file while the old one is still there, and what a drawer may take
     if (known && room < need) {
@@ -320,8 +324,7 @@ static void run_startup(struct Env *e, UBYTE *buf)                  // Workbench
         const LONG err = startup_write(e, s, text, to, buf);
         if (err) {
             if (!had) DeleteFile(HANDLER);
-            say(e, err == 222 || err == 223 ? "%s\nis protected against changes (Protect).\nThe file is as it was, and the shared folder is not\ninstalled."
-                                            : "%s\ncould not be changed (error %ld).\nIs the system disk full or write protected?\nThe file is as it was, and the shared folder is not\ninstalled.", "OK", (ULONG)file_name(s), (ULONG)err);
+            say(e, "%s\ncould not be changed (error %ld).\nIs the system disk full or write protected?\nThe file is as it was, and the shared folder is not\ninstalled.", "OK", (ULONG)file_name(s), (ULONG)err);
             return;
         }
     }

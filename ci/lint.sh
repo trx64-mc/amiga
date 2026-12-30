@@ -68,6 +68,8 @@ PY
     python3 -I tests/tools/test_same_files.py || bad "tests/tools/test_same_files.py"
     step "the driver disk of the shared folder: its programs are made from their sources (T362)"
     python3 -I tools/share_disk.py check || bad "tools/share_disk.py check"
+    step "the driver's lines in a startup file: every step fails once, and the file stays whole (T388)"
+    if command -v cc > /dev/null; then sh tests/share/startup.sh || bad "tests/share/startup.sh"; else echo "(no cc here)"; fi
     step "the hard disk driver for a Kickstart without one is made from its sources (T370)"
     python3 -I tools/lide_rom.py check || bad "tools/lide_rom.py check"
     step "Frame follow's program in host/hdmi_timing.v is the one of tools/follow_rom.py (T370)"

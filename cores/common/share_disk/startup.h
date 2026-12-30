@@ -134,10 +134,18 @@ static void startup_heal(struct Env *e, struct Startup s)
         Rename(s.old, s.name);
     }
 }
+struct Fib { LONG key, type; char name[108]; LONG prot, entry, size, blocks, date[3]; char comment[80], rest[36]; };      // struct FileInfoBlock; at an address / 4
+static inline int startup_protected(struct Env *e, struct Startup s, UBYTE *room)      // the person protected it against deleting or writing
+{
+    const LONG l = Lock(s.name);
+    const int is = l && Examine(l, room) && ((struct Fib *)room)->prot & 5;
+    if (l) UnLock(l);
+    return is;
+}
 // `n` bytes become the startup file, with its protection bits and its comment; a User-Startup that would be empty goes. 0 or the error; an error: the file is as it was.
 static LONG startup_write(struct Env *e, struct Startup s, const UBYTE *b, LONG n, UBYTE *check)
 {
-    struct Fib { LONG key, type; char name[108]; LONG prot, entry, size, blocks, date[3]; char comment[80], rest[36]; } *fib = (struct Fib *)check;      // struct FileInfoBlock; at an address / 4
+    struct Fib *fib = (struct Fib *)check;
     char name[116], comment[80];
     LONG err = 0, had = 0, prot = 0;
     const LONG l = Lock(s.name);
@@ -147,7 +155,7 @@ static LONG startup_write(struct Env *e, struct Startup s, const UBYTE *b, LONG 
         UnLock(l);
         if (!had) return err;
         prot = fib->prot;
-        if (prot & 5) return prot & 1 ? 222 : 223;                  // the person protected it against deleting or writing: AmigaDOS's own numbers for it
+        if (prot & 5) return prot & 1 ? 222 : 223;                  // AmigaDOS's own numbers for it
         put((UBYTE *)comment, (UBYTE *)fib->comment, sizeof(comment));
         comment[sizeof(comment) - 1] = 0;
         put((UBYTE *)name, (const UBYTE *)"SYS:S/", 6);             // it keeps its own upper and lower case

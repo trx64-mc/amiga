@@ -54,15 +54,40 @@ first on the A1200. Both cores read the same files.
 ## Shared folder
 
 A folder of the SD card, a USB stick or a network drive is a disk on the Workbench, named `Shared`. The Amiga looks into the real folder at every access: a file you copy into it by
-FTP or from a PC is in the next listing, with no reset. Files go both ways. It needs Workbench 2.1 or later on a hard disk.
+FTP or from a PC is in the next listing, with no reset. Files go both ways. It needs Workbench 1.3 or later on a hard disk
+(for 1.3 and 2.0 see [below](#workbench-13-and-20)).
 
-1. **Make a copy of your hard disk image** (the `.hdf` file) and keep it. The next steps put three small files on that disk, and with a copy nothing can go wrong for good.
+1. **Make a copy of your hard disk image** (the `.hdf` file) and keep it. The next steps change that disk (three small files, or one file and five lines in a startup file), and with a copy nothing can go wrong for good.
 2. Start the Amiga and wait for the Workbench. In the menu, F5, pick the folder in the row `Shared folder` (`Create folder here` makes a new one).
 3. In the same menu, below it, choose `Insert driver disk`. The menu says which drive it is in. Close the menu: a disk `Shared folder` is on the Workbench.
 4. Open that disk and double-click `Install`. The disk `Shared` appears at once, and from now on at every start. (After an update of the core, `Install` once more brings the driver up to date.) Then eject the driver disk. (As after every write to a hard disk, wait a few seconds before you reset or switch off.)
 
-`Remove` on the driver disk takes the three files away again (`L/trxshare-handler`, `Devs/DOSDrivers/SHARE` and its icon). To stop sharing without removing anything, choose `No folder` in the menu:
+`Remove` on the driver disk takes away again what `Install` wrote: with Workbench 2.1 and later `L/trxshare-handler`, `Devs/DOSDrivers/SHARE` and its icon. To stop sharing without removing anything, choose `No folder` in the menu:
 the disk `Shared` goes, and it comes back with the next folder, both without a reset. On a real Amiga or in another emulator the driver does nothing and costs no time.
+
+### Workbench 1.3 and 2.0
+
+These systems have no drawer `Devs/DOSDrivers`. There `Install` writes the driver, `L/trxshare-handler`, and five lines at the top of a startup file: `S/User-Startup` when the startup sequence runs that
+file (Workbench 2.04), otherwise `S/Startup-Sequence` (Workbench 1.3).
+
+```
+;BEGIN TRX64 shared folder
+If EXISTS SYS:L/trxshare-handler
+  SYS:L/trxshare-handler
+EndIf
+;END TRX64 shared folder
+```
+
+- `Remove` takes out exactly these lines, and the file is byte for byte what it was. `Install` once more adds nothing. You may move the five lines to another place in the file; keep them together.
+- The startup file is not written in place: the new one is written beside it, read back and compared, and then the names change. If that fails, the old file is still there. If the power goes at the wrong
+  moment, the old file is complete as `S/Startup-Sequence.trx-old`, and the next `Install` or `Remove` puts it back.
+- The mountlist and `C:Mount` are not used. `Install` changes nothing, and says why, when the disk is full or write protected, when the startup file is protected, or when the Amiga was started from a floppy disk.
+- What is different with 1.3:
+  - The Workbench shows only files that have an icon. A file from a PC has none, so the window of `Shared` can look empty. Use the Shell or CLI: `Dir Shared:`, `Copy Shared:name TO SYS:`.
+  - Names: a longer name than 30 characters in the shared folder is listed (`Dir` then prints its columns without a gap) and can be read, but AmigaDOS keeps only 30 on its own disks: the copy has a shorter
+    name, and two names with the same first 30 characters become one file there. Give such files short names. (2.0 and later do the same with their own disks.)
+  - Programs of 1.3 cannot be told about a changed file; open the window again, or list the folder again.
+  - On a system disk without `C:If` and `C:EndIf` (they are on every Workbench disk) `Install` asks for them.
 
 `Mount folder as HD0` is something else and stays as it is: it reads a folder once and shows it as a finished hard disk, so files that come later are not in it.
 
@@ -80,7 +105,7 @@ the disk `Shared` goes, and it comes back with the next folder, both without a r
 
 The driver is ours, after MiSTer's file system ([cores/common/share_disk](cores/common/share_disk), [vendor/misterfs/NOTICE](vendor/misterfs/NOTICE)); it talks through 8 KB of memory at `$DD4000`.
 MiSTer's own driver works with these cores too. `tests/share/emu` runs the driver on a real Kickstart in an emulator; `safe.sh` there goes through
-the commands that could lose a file.
+the commands that could lose a file, and `old.sh` through Install, the files and Remove with Kickstart 1.3 and 2.04. `tests/share/startup.sh` lets every step of the change of a startup file fail.
 
 ## Hard disks: HD0, HD1, HD2
 

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # T362: ordinary commands of a real AmigaOS on the shared folder, by themselves in an emulator (the image share-emu, build.sh): safe.sh WORK
 #   WORK/kick.rom   a Kickstart 3.1 of the A1200, WORK/os.hdf a hard disk image with AmigaOS 3.1 in its first partition, named DH0 (a person's own files; the image is only read by the scripts)
+# With MODEL=A600 CTRL=uae and a Kickstart 2.04 as kick.rom: the way of a Workbench 2.1 on it (T388, #537), with the commands of 3.1; C:Mount finds Devs/DOSDrivers there.
 # The machine starts from a small disk made here (WORK/t.hdf) and uses the commands of DH0:. Three starts: Install over another driver's SHARE, the file commands, another folder, a file held open;
 # a warm reset with that file open; Remove that fails, and once more; a start without the driver. What the commands said is in WORK/o1, o2, o3; the requests are in WORK/ctl.log.
 set -e
@@ -48,9 +49,15 @@ Failat 30
 Copy S:other DEVS:DOSDrivers/SHARE
 Copy S:other DEVS:DOSDrivers/SHARE.info
 CD DF0:
+DH0:C/Assign C: RAM:T
+Install
+DH0:C/Assign C: DH0:C
+Echo >SYS:o1 "== without C:Mount"
+List >>SYS:o1 DEVS:DOSDrivers NOHEAD
+List >>SYS:o1 L: NOHEAD
 Install
 CD SYS:
-Echo >SYS:o1 "== installed"
+Echo >>SYS:o1 "== installed"
 List >>SYS:o1 DEVS:DOSDrivers NOHEAD
 List >>SYS:o1 L: NOHEAD
 Echo >>SYS:o1 "== copy"
@@ -125,7 +132,7 @@ in_image 'rdbtool t.hdf create size=30Mi + init + add size=100% name=TB dostype=
 answer() { local t=0; while [ ! -e "$1" ] && [ $t -lt "$2" ]; do E do "hold 102" "wait 3" "key 52" "wait 3" "free 102" > /dev/null; sleep 3; t=$((t + 4)); [ ! -e "$H/swap" ] || { rm -f "$H/swap"; echo /w/other > "$W/ctl"; }
     [ ! -e "$O/back" ] || { rm -f "$O/back"; echo /w/host > "$W/ctl"; }; done; [ -e "$1" ]; }
 trap 'E stop > /dev/null 2>&1 || true' EXIT
-E start --hard_drive_0=/w/os.hdf --hard_drive_0_type=rdb --hard_drive_0_controller=ide0 --hard_drive_1=/w/t.hdf --hard_drive_1_type=rdb --hard_drive_1_controller=ide1 --fast_memory=8192 --floppy_drive_0=/w/s.adf > /dev/null
+E start --hard_drive_0=/w/os.hdf --hard_drive_0_type=rdb --hard_drive_0_controller=${CTRL:-ide0} --hard_drive_1=/w/t.hdf --hard_drive_1_type=rdb --hard_drive_1_controller=${CTRL:-ide1} --fast_memory=8192 --floppy_drive_0=/w/s.adf > /dev/null
 sleep 20
 answer "$H/done1" 400 || { E shot stuck1; echo "FAIL the first start did not come to its end"; exit 1; }
 sleep 3; E shot first; cp "$H/o1" "$W/o1"
@@ -137,6 +144,7 @@ E stop; trap - EXIT
 in_image 'xdftool t.hdf open part=0 + read o3 o3' > /dev/null
 
 part() { sed -n "/^== $2\$/,/^== /p" "$W/$1"; }
+ok "Install without C:Mount changes nothing (T388)" 'part o1 "without C:Mount" | grep -q "^SHARE.info" && ! part o1 "without C:Mount" | grep -q "trxshare-handler\|SHARE.old"'
 ok "Install keeps another driver's SHARE" 'part o1 installed | grep -q "^SHARE.old" && part o1 installed | grep -q "^trxshare-handler"'
 ok "a file of the host is read, 1.5 MB go there and back" 'part o1 copy | grep -q "from the host" && cmp "$H/big.bin" "$H/back.bin"'
 ok "a file of the Amiga arrives" 'in_image "test \$(stat -c %s host/drawer2/Copy) -gt 1000"'
