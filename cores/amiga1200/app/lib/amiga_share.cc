@@ -1005,38 +1005,44 @@ bool share_media_pending(CoreCtx *c)
     return share_of(c).pending();
 }
 
-bool share_disk_make(CoreFs *fs, const char *packed, const char *adf)
+bool share_disk_part(const uint8_t *pk, uint32_t n, uint32_t off, uint8_t *buf, uint32_t len)
 {
-    enum { DISK = 901120, CHUNK = 32768, BLOCK = 512, REC = 2 + BLOCK };
-    CoreFile *in = fs->open(packed, false);
-    uint8_t head[8], rec[REC];
-    uint8_t *buf = (uint8_t *)malloc(CHUNK);
-    bool ok = in && buf && in->size() >= 10 && in->read(0, head, 8) && !memcmp(head, "TRXDISK1", 8);
-    ok = ok && fs->save(adf, "", 0);
-    CoreFile *out = ok ? fs->open(adf, true) : 0;
-    uint64_t at = 8;
-    int next = -1;                                       // the block `rec` holds; DISK / BLOCK: no more
-    for (uint32_t o = 0; (ok = ok && out) && o < DISK; o += CHUNK) {
-        const uint32_t n = DISK - o < CHUNK ? DISK - o : CHUNK;
-        memset(buf, 0, CHUNK);
-        for (;;) {
-            if (next < 0) {
-                ok = in->read(at, rec, 2);
-                next = ok ? rec[0] << 8 | rec[1] : 0;
-                if (next == 0xFFFF) next = DISK / BLOCK;
-                else ok = ok && next < DISK / BLOCK && (uint32_t)next >= o / BLOCK && in->read(at + 2, rec + 2, BLOCK);
-                at += REC;
-            }
-            if (!ok || (uint32_t)next >= (o + n) / BLOCK) break;
-            memcpy(buf + next * BLOCK - o, rec + 2, BLOCK);
-            next = -1;
-        }
-        ok = ok && out->write(o, buf, n);
+    enum { BLOCK = 512, REC = 2 + BLOCK };
+    memset(buf, 0, len);
+    if (n < 10 || memcmp(pk, "TRXDISK1", 8)) return false;
+    for (uint32_t at = 8; at + 2 <= n; at += REC) {
+        const uint32_t block = pk[at] << 8 | pk[at + 1], to = block * BLOCK;
+        if (block == 0xFFFF) return true;
+        if (at + REC > n || to >= SHARE_DISK_BYTES) return false;
+        if (to >= off && to < off + len) memcpy(buf + to - off, pk + at + 2, BLOCK);
     }
-    ok = ok && out->sync() && next == DISK / BLOCK;
-    if (out) fs->close(out);
-    if (in) fs->close(in);
-    free(buf);
-    if (!ok && out) fs->remove(adf);                     // no half a disk
+    return false;                                        // it breaks off
+}
+
+bool share_disk_make(CoreFs *fs, const uint8_t *pk, uint32_t n, const char *adf)
+{
+    enum { CHUNK = 16384 };
+    uint8_t *want = (uint8_t *)malloc(2 * CHUNK), *have = want + CHUNK;
+    bool ok = want && share_disk_part(pk, n, 0, want, CHUNK);
+    CoreFile *f = ok ? fs->open(adf, false) : 0;
+    bool same = f && f->size() == SHARE_DISK_BYTES;
+    for (uint32_t o = 0; same && o < SHARE_DISK_BYTES; o += CHUNK) {
+        share_disk_part(pk, n, o, want, CHUNK);
+        same = f->read(o, have, CHUNK) && !memcmp(want, have, CHUNK);
+    }
+    if (f) fs->close(f);
+    if (ok && !same) {
+        const bool made = fs->save(adf, "", 0);
+        f = made ? fs->open(adf, true) : 0;
+        ok = f != 0;
+        for (uint32_t o = 0; ok && o < SHARE_DISK_BYTES; o += CHUNK) {
+            share_disk_part(pk, n, o, want, CHUNK);
+            ok = f->write(o, want, CHUNK);
+        }
+        ok = ok && f->sync();
+        if (f) fs->close(f);
+        if (!ok && made) fs->remove(adf);                // no half a disk
+    }
+    free(want);
     return ok;
 }

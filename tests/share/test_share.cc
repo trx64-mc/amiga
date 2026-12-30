@@ -592,16 +592,21 @@ static void test_disk(const char *adf, const char *packed)
     FatFs fs;
     const Bytes want = host_file(adf), p = host_file(packed);
     CHECK(want.size() == 901120 && p.size() > 1000 && p.size() < 200000);
-    fs.files["/usb0/share/disk.bin"] = p;
-    CHECK(share_disk_make(&fs, "/usb0/share/disk.bin", "/usb0/share/d.adf") && fs.files["/usb0/share/d.adf"] == want && fs.opens == fs.closes);
-    CHECK(share_disk_make(&fs, "/usb0/share/disk.bin", "/usb0/share/d.adf") && fs.files["/usb0/share/d.adf"] == want);
-    CHECK(!share_disk_make(&fs, "/usb0/share/none.bin", "/usb0/share/e.adf") && !fs.files.count("/usb0/share/e.adf"));
-    fs.files["/usb0/share/cut.bin"] = Bytes(p.begin(), p.end() - 600);
-    CHECK(!share_disk_make(&fs, "/usb0/share/cut.bin", "/usb0/share/e.adf") && !fs.files.count("/usb0/share/e.adf"));
-    fs.files["/usb0/share/bad.bin"] = Bytes(1000, 7);
-    CHECK(!share_disk_make(&fs, "/usb0/share/bad.bin", "/usb0/share/e.adf") && fs.opens == fs.closes);
+    const char *const d = "/usb0/share/d.adf", *const e = "/usb0/share/e.adf";
+    auto make = [&](const Bytes &b, const char *to) { return share_disk_make(&fs, b.data(), (uint32_t)b.size(), to); };
+    CHECK(make(p, d) && fs.files[d] == want && fs.opens == fs.closes);
+    int saves = fs.saves;
+    CHECK(make(p, d) && fs.files[d] == want && fs.saves == saves);         // it is there: not written again
+    Bytes older = want;
+    older[900000] ^= 1;
+    fs.files[d] = older;
+    CHECK(make(p, d) && fs.files[d] == want);                              // of an earlier version: written new
+    CHECK(!make(Bytes(p.begin(), p.end() - 600), e) && !fs.files.count(e));
+    CHECK(!make(Bytes(1000, 7), e) && !make(Bytes(), e) && !fs.files.count(e) && fs.opens == fs.closes);
     fs.ro = true;
-    CHECK(!share_disk_make(&fs, "/usb0/share/disk.bin", "/usb0/share/d.adf") && fs.files["/usb0/share/d.adf"] == want);
+    CHECK(make(p, d) && fs.files[d] == want);                              // a medium that takes no file holds it already
+    fs.files[d] = older;
+    CHECK(!make(p, d) && fs.files[d] == older && fs.opens == fs.closes);
 }
 
 int main(int argc, char **argv)

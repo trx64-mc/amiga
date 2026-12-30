@@ -110,7 +110,10 @@ void share_reset(CoreCtx *c);               // the machine is held or reset: fil
 int share_media_flush(CoreCtx *c, char *msg, int msglen);        // CoreDesc::media_flush and media_pending: reset, "Return to host menu", Load config, power off
 bool share_media_pending(CoreCtx *c);
 // The driver disk as the .cor carries it (record 8 takes no file of 880 KB): "TRXDISK1", then for each block that is not empty its number (16 bit, big endian, ascending) and its 512 bytes, then
-// 0xFFFF (tools/share_disk.py pack). Writes the whole ADF. False when the packed file is not there or not one, or when the medium does not take the ADF.
-bool share_disk_make(CoreFs *fs, const char *packed, const char *adf);
+// 0xFFFF (tools/share_disk.py pack). share_disk_part: `len` bytes of the ADF from `off` (both whole blocks), false when `pk` is no such disk. share_disk_make: the ADF as a file; one that is there and
+// is this disk stays, any other is written new. False when `pk` is no such disk or the medium does not take the ADF.
+#define SHARE_DISK_BYTES 901120u
+bool share_disk_part(const uint8_t *pk, uint32_t n, uint32_t off, uint8_t *buf, uint32_t len);
+bool share_disk_make(CoreFs *fs, const uint8_t *pk, uint32_t n, const char *adf);
 
 #endif

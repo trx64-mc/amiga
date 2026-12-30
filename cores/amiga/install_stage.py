@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Record 8 of the .cor. Called by tools/pack_core.sh: core id, folder.
 
-share-disk/disk.bin    T362: the driver disk of the shared folder, packed (tools/share_disk.py; the application makes the ADF of it, amiga_share.cc share_disk_make)
+share-disk/disk.bin    T362: the driver disk of the shared folder, packed (tools/share_disk.py; the application reads it from the .cor and makes the ADF of it, amiga_share.cc share_disk_make)
 hd-driver/             T370: the hard disk driver for a Kickstart without one (tools/lide_rom.py; amiga_hdrom.cc writes it to the Amiga's $F00000), with its licence
 """
 import os

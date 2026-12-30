@@ -11,6 +11,7 @@
 #include "amiga_crop.h"
 #include "amiga_share.h"
 #include "winslot.h"
+#include "sha256.h"
 
 // ---- the generator's rules ------------------------------------------------------------------------------------------------------------------
 struct Mode { uint32_t key; bool ntsc, lace; };
@@ -62,6 +63,40 @@ static std::vector<uint8_t> make_vadjust(int scale, bool ntsc_corr)
         put(&out[16 * idx + 8], (uint32_t)((d[3] << 16) | (d[4] & 4095)));
         idx++;
     }
+    return out;
+}
+
+// ---- a .cor with one file in its record 8 (tools/cor_pack.py of the SDK) ------------------------------------------------------------------------
+static void le32(std::vector<uint8_t> &v, uint32_t x) { for (int i = 0; i < 4; i++) v.push_back((uint8_t)(x >> (8 * i))); }
+static std::string sha(const std::vector<uint8_t> &v)
+{
+    sha256_t s;
+    uint8_t d[32];
+    char h[65];
+    sha256_init(&s); sha256_update(&s, v.data(), (uint32_t)v.size()); sha256_final(&s, d);
+    for (int i = 0; i < 32; i++) snprintf(h + 2 * i, 3, "%02x", d[i]);
+    return h;
+}
+static std::vector<uint8_t> make_cor(const char *name, const char *file, const std::vector<uint8_t> &bytes)
+{
+    std::vector<uint8_t> one(4, 1), rec = { 'T', 'R', 'X', 'F' }, body, out = { 'T', 'R', 'X', 'C', 'O', 'R', '0', '1' };
+    le32(rec, 1); le32(rec, 1);
+    const uint32_t len = 8 + (uint32_t)strlen(file) + (uint32_t)bytes.size(), pad = (4 - len % 4) % 4;
+    le32(rec, len + pad);
+    rec.push_back((uint8_t)strlen(file)); rec.push_back(0); rec.push_back(0); rec.push_back(0);
+    le32(rec, (uint32_t)bytes.size());
+    rec.insert(rec.end(), file, file + strlen(file));
+    rec.insert(rec.end(), bytes.begin(), bytes.end());
+    rec.resize(rec.size() + pad);
+    char m[1000];
+    snprintf(m, sizeof(m), "{\"app_entry\":196608,\"app_load\":196608,\"app_sha256\":\"%s\",\"app_size\":4,\"bit_sha256\":\"%s\",\"bit_size\":4,\"files_count\":1,\"files_sha256\":\"%s\",\"files_size\":%u,"
+             "\"format\":2,\"fpga\":\"xc7a50t\",\"id\":\"amiga\",\"idcode\":\"0362c093\",\"kind\":\"large\",\"map\":\"identity\",\"name\":\"%s\",\"records\":1,\"version\":\"1\"}",
+             sha(one).c_str(), sha(one).c_str(), sha(rec).c_str(), (unsigned)rec.size(), name);
+    const std::vector<uint8_t> man(m, m + strlen(m));
+    const struct { uint32_t type; const std::vector<uint8_t> &v; } parts[] = { { 1, man }, { 3, one }, { 5, one }, { 8, rec } };
+    for (auto &p : parts) { le32(body, p.type); le32(body, (uint32_t)p.v.size()); body.insert(body.end(), p.v.begin(), p.v.end()); }
+    le32(out, (uint32_t)body.size());
+    out.insert(out.end(), body.begin(), body.end());
     return out;
 }
 
@@ -389,7 +424,7 @@ int main()
         for (auto &w : g.r.io.log) n += w.reg >= AM_FB_SKIP_X && w.reg <= AM_FB_LINES + 1;
         CHECK_EQ(n, 0);
     }
-    // ---- "Insert driver disk": the packed disk becomes the ADF and goes into the first empty drive that is switched on ----
+    // ---- "Insert driver disk": the packed disk of the running .cor becomes the ADF and goes into the first empty drive that is switched on ----
     {
         Rig g;
         OpResult pr;
@@ -397,11 +432,15 @@ int main()
         g.r.io.regs[AM_FLOPPY_CFG] = 1 << 2;                                                           // two drives
         CHECK(put_in() != 0 && pr.msg[0]);                                                             // no core folder
         snprintf(g.r.c.cor_path, sizeof(g.r.c.cor_path), "/usb0/cores/amiga.cor");
-        CHECK(put_in() != 0 && strstr(pr.msg, "disk.bin is missing"));
+        CHECK(put_in() != 0 && strstr(pr.msg, "/usb0/cores/amiga.cor"));                         // the .cor is not there
         std::vector<uint8_t> pk(8 + 514 + 2, 0x33);
         memcpy(&pk[0], "TRXDISK1", 8);
         pk[8] = 880 >> 8; pk[9] = 880 & 255; pk[522] = pk[523] = 0xFF;
-        g.fs.put("/usb0/cores/amiga/share-disk/disk.bin", pk);
+        std::vector<uint8_t> older(pk);
+        older[10] = 0x11;
+        g.fs.put("/usb0/cores/amiga/share-disk/disk.bin", older);                                      // what an earlier version of the core left on the card
+        g.fs.put("/usb0/cores/amiga.cor", make_cor(AM_REC.cor_name, "share-disk/disk.bin", pk));
+        g.fs.put("/usb0/cores/amiga/share-disk/shared folder.adf", std::vector<uint8_t>(901120, 0x11));
         g.fs.put_size("/usb0/x.adf", 901120);
         char msg[200];
         CHECK_EQ(win_mount(&g.r.c, 0, "/usb0/x.adf", msg, sizeof(msg)), 0);
@@ -411,6 +450,12 @@ int main()
         CHECK(a.size() == 901120 && a[880 * 512] == 0x33 && a[880 * 512 - 1] == 0 && a[881 * 512] == 0);
         CHECK_EQ(g.r.io.ddr[AM_W_ADF + AM_ADF_STRIDE + 880 * 512 + 5], 0x33);
         CHECK(put_in() == 0 && strstr(pr.msg, "DF1"));                                                 // it is in already
+        CHECK_EQ(win_eject(&g.r.c, 1, msg, sizeof(msg)), 0);
+        g.fs.put("/usb0/cores/amiga/share-disk/shared folder.adf", std::vector<uint8_t>(901120, 0x11));
+        CHECK_EQ(win_mount(&g.r.c, 1, "/usb0/cores/amiga/share-disk/Shared folder.adf", msg, sizeof(msg)), 0);
+        CHECK_EQ(g.r.io.ddr[AM_W_ADF + AM_ADF_STRIDE + 5], 0x11);
+        CHECK(put_in() == 0 && strstr(pr.msg, "DF1"));                                                 // an old one is in the drive: the new one takes its place
+        CHECK(g.r.io.ddr[AM_W_ADF + AM_ADF_STRIDE + 5] == 0 && g.r.io.ddr[AM_W_ADF + AM_ADF_STRIDE + 880 * 512 + 5] == 0x33);
         CHECK_EQ(win_eject(&g.r.c, 1, msg, sizeof(msg)), 0);
         CHECK_EQ(win_mount(&g.r.c, 1, "/usb0/x.adf", msg, sizeof(msg)), 0);
         CHECK(put_in() != 0 && strstr(pr.msg, "DF0 to DF1 are in use"));

@@ -13,6 +13,7 @@
 #include "newhdf.h"
 #include "amiga_hdrom.h"
 #include "amiga_share.h"
+#include "instfiles.h"
 #include "amiga_crop.h"
 #include "corefolder.h"
 #include "coredlg.h"
@@ -24,6 +25,7 @@
 #include "rawkeys.h"
 #include "pad.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // ---- the variant table: the record's identity and the fields that differ between Amiga models (one row since the A1200 left, T213.3) -----------------------
@@ -260,8 +262,9 @@ static int op_share_apply(CoreCtx *c, const OpArgs &, OpOut &)      // the row's
     return OPE_OK;
 }
 
-// T362: "Insert driver disk": share-disk/Shared folder.adf of the core's own folder, made anew from the packed disk beside it (record 8 of the .cor, tools/share_disk.py), goes into the first empty drive that is switched on; the machine
-// runs on, so a Workbench shows it as any disk put in. A dialog says which drive it is and what comes next (from a task of its own, coredlg.h: a notice waits for OK).
+// T362: "Insert driver disk": share-disk/Shared folder.adf in the core's own folder, made from the packed disk in the running .cor (record 8, tools/share_disk.py), goes into the first empty drive that is
+// switched on; the machine runs on, so a Workbench shows it as any disk put in. The copy of the packed disk that the start of the core puts on the card (share-disk/disk.bin) is not read: it is written only
+// when it is missing, so after an update it is the old one (T388). A dialog says which drive it is and what comes next (from a task of its own, coredlg.h: a notice waits for OK).
 static char g_disk_text[200];
 static CoreDialogs *g_disk_dlg;
 static void disk_notice(void *) { g_disk_dlg->notice("Shared folder", g_disk_text); }
@@ -275,7 +278,18 @@ static int disk_said(CoreCtx *c, int n, OpOut &o)
     }
     return OPE_OK;
 }
-static int op_share_disk(CoreCtx *c, const OpArgs &, OpOut &o)
+static bool disk_in_drive(CoreCtx *c, int i, const uint8_t *pk, uint32_t n)       // what the Amiga reads there is this disk
+{
+    uint8_t want[1024], have[1024];
+    for (uint32_t o = 0; o < SHARE_DISK_BYTES; o += sizeof(want)) {
+        c->io->ddr_read(AM_W_ADF + i * AM_ADF_STRIDE + o, have, sizeof(have));
+        if (!share_disk_part(pk, n, o, want, sizeof(want)) || memcmp(want, have, sizeof(want))) {
+            return false;
+        }
+    }
+    return true;
+}
+static int share_disk_insert(CoreCtx *c, const uint8_t *pk, uint32_t size, OpOut &o)
 {
     static const char disk[] = "Shared folder.adf";
     char path[FS_PATH_MAX], dir[FS_PATH_MAX];
@@ -286,26 +300,26 @@ static int op_share_disk(CoreCtx *c, const OpArgs &, OpOut &o)
     snprintf(path, sizeof(path), "%s/%s", dir, disk);
     const int drives = ((c->io->rd(AM_FLOPPY_CFG) >> 2) & 3) + 1;
     int n = 0;
-    for (int i = 0; i < drives; i++) {
-        const char *in = win_name(c, i);
-        if (in && !strncmp(in, disk, sizeof(disk) - 1)) {
-            return disk_said(c, i, o);
-        }
-    }
-    while (n < drives && win_name(c, n)) {
+    while (n < drives && (!win_name(c, n) || strncmp(win_name(c, n), disk, sizeof(disk) - 1))) {
         n++;
+    }
+    if (n < drives) {
+        if (disk_in_drive(c, n, pk, size)) {
+            return disk_said(c, n, o);
+        }
+        if (win_eject(c, n, o.msg, o.msglen)) {                       // of an older core, or written to: a new one takes its place
+            return OPE_FAILED;
+        }
+    } else {
+        for (n = 0; n < drives && win_name(c, n); n++) { }
     }
     if (n == drives) {
         snprintf(o.msg, o.msglen, drives == 1 ? "DF0 is in use: eject its disk first" : "DF0 to DF%d are in use: eject one of the disks first", drives - 1);
         return OPE_FAILED;
     }
-    char packed[FS_PATH_MAX];
-    snprintf(packed, sizeof(packed), "%s/disk.bin", dir);
-    uint64_t size = 0;
-    bool d = false;
-    if (!share_disk_make(c->fs, packed, path) && (!c->fs->stat(path, &size, &d) || size != 901120)) {      // a medium that takes no file can hold the disk already
-        const bool there = c->fs->stat(packed, &size, &d);
-        snprintf(o.msg, o.msglen, there ? "The driver disk cannot be written to %s: is the medium full or read only?" : "%s/disk.bin is missing: restart the core, it writes the file at its start", dir);
+    c->fs->mkdir(dir);
+    if (!share_disk_make(c->fs, pk, size, path)) {
+        snprintf(o.msg, o.msglen, "The driver disk cannot be written to %s: is the medium full or read only?", dir);
         return OPE_FAILED;
     }
 #ifdef WIN_MOUNT_RO                                                  // SDK 0.8.2: what the Amiga writes to it never reaches the file, and it is not in its drive again after a restart
@@ -313,10 +327,20 @@ static int op_share_disk(CoreCtx *c, const OpArgs &, OpOut &o)
 #else
     const int rc = win_mount(c, n, path, o.msg, o.msglen);
 #endif
-    if (rc) {
-        return OPE_FAILED;
+    return rc ? OPE_FAILED : disk_said(c, n, o);
+}
+static int op_share_disk(CoreCtx *c, const OpArgs &, OpOut &o)
+{
+    uint8_t *pk = (uint8_t *)malloc(INST_FILE_MAX);
+    const int n = pk ? core_file_from_cor(c, "share-disk/disk.bin", pk, INST_FILE_MAX) : -1;      // the .cor's SHA-256 is checked
+    int rc = OPE_FAILED;
+    if (n > 0) {
+        rc = share_disk_insert(c, pk, (uint32_t)n, o);
+    } else {
+        snprintf(o.msg, o.msglen, "The driver disk cannot be read from the core's file %s: is its stick or card there?", c->cor_path);
     }
-    return disk_said(c, n, o);
+    free(pk);
+    return rc;
 }
 
 // T364: MiSTer's crop (amiga_crop.cc): the window registers, the screen mode (STAT_SEL 12) and the bits it needs of STATUS
