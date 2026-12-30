@@ -14,7 +14,8 @@
 // Counters, as the pixel chain takes them (cx, cy): cx = 0 at the first clock after the active area, then front porch, sync, back porch
 // (blanking B = hfp + hsync + hbp), the active area is cx B .. B + hact - 1; cy = 0 at the first line after the active lines, vertical
 // front porch, sync, back porch (Bv), active lines Bv .. Bv + vact - 1. xact0 = B and yact0 = Bv go down to the layers as their origin
-// (they replaced the 768 / 45 of vic_scaler's fixed 1080p). hs/vs have the mode's polarity. rgb is black.
+// (they replaced the 768 / 45 of vic_scaler's fixed 1080p). hs/vs have the mode's polarity. vs changes only at the pixel where hs starts (T390 D1, CTA-861): from line vs0 to
+// line vs1, there. rgb is black.
 //
 // For the encoder: sx_e = g * B (first active TMDS clock of the line), fw_m1 = g * htot - 1, sy = Bv, ey = Bv + vact = vtot, and the
 // phase ph_e: clocks since the pixel registers last changed, so that g * cx + ph_e is the position in TMDS clocks.
@@ -251,8 +252,8 @@ module hdmi_timing #(
     9'd478: w <= 18'h22608; 9'd479: w <= 18'h00A00; 9'd480: w <= 18'h20465; 9'd481: w <= 18'h21898; 9'd482: w <= 18'h22844; 9'd483: w <= 18'h00A00;
     9'd484: w <= 18'h2028A; 9'd485: w <= 18'h2141C; 9'd486: w <= 18'h223F8; 9'd487: w <= 18'h00A00; 9'd488: w <= 18'h20326; 9'd489: w <= 18'h21540;
     9'd490: w <= 18'h2252C; 9'd491: w <= 18'h00A00; 9'd492: w <= 18'h2041C; 9'd493: w <= 18'h21698; 9'd494: w <= 18'h2266C; 9'd495: w <= 18'h00A00;
-    9'd496: w <= 18'h20271; 9'd497: w <= 18'h21363; 9'd498: w <= 18'h22358; 9'd499: w <= 18'h00A00; 9'd500: w <= 18'h202ED; 9'd501: w <= 18'h217BA;
-    9'd502: w <= 18'h22608; 9'd503: w <= 18'h00A00; 9'd504: w <= 18'h20465; 9'd505: w <= 18'h21A4E; 9'd506: w <= 18'h22844; 9'd507: w <= 18'h00A00;
+    9'd496: w <= 18'h20271; 9'd497: w <= 18'h21360; 9'd498: w <= 18'h22358; 9'd499: w <= 18'h00A00; 9'd500: w <= 18'h202EE; 9'd501: w <= 18'h217BC;
+    9'd502: w <= 18'h22608; 9'd503: w <= 18'h00A00; 9'd504: w <= 18'h20465; 9'd505: w <= 18'h21A50; 9'd506: w <= 18'h22844; 9'd507: w <= 18'h00A00;
     default: w <= 18'h00A00;
     endcase
     // ---- follow_rom end
@@ -297,6 +298,7 @@ module hdmi_timing #(
     reg  [11:0] hc = 12'd0;
     reg  [10:0] vc = 11'd0;
     reg         ha = 1'b0, hsy = 1'b0, va = 1'b0, vsy = 1'b0;    // hc is in the active pixels, in the sync pulse; vc in the active lines, in the sync lines
+    reg         vs_on = 1'b0;                // T390 D1: vsy, taken where the sync pulse starts and kept until the next one
     reg  [11:0] ex = 12'd0;                  // the pixels this line still stands at cx = 1
     reg         mr = 1'b0, e1 = 1'b0;        // the line is one of the first r; its one pixel more is still to come
     wire last_h = hc == htot_m1;
@@ -306,7 +308,7 @@ module hdmi_timing #(
         fs <= 1'b0; pad_done <= 1'b0; vlast <= last_v;
         if (rst) begin
             running <= 1'b0; aligned <= 1'b0; wait_n <= 4'd0; ph <= 3'd0; ce <= 1'b0; ph_e <= 3'd0; mr <= 1'b0; e1 <= 1'b0;
-            ha <= 1'b0; hsy <= 1'b0; va <= 1'b0; vsy <= 1'b0; bp1 <= 1'b0;
+            ha <= 1'b0; hsy <= 1'b0; va <= 1'b0; vsy <= 1'b0; vs_on <= 1'b0; bp1 <= 1'b0;
             hc <= 12'd0; vc <= 11'd0; de <= 1'b0; hs <= 1'b0; vs <= 1'b0; cx <= 12'd0; cy <= 11'd0; rgb <= 24'd0;
         end else if (!running) begin
             wait_n <= wait_n + 4'd1;
@@ -319,12 +321,12 @@ module hdmi_timing #(
             if (ce) begin
                 de <= ha && va;
                 hs <= hsy ~^ hpol;
-                vs <= vsy ~^ vpol;
+                vs <= vs_on ~^ vpol;
                 cx <= hc;
                 cy <= vc;
                 if (do_align) begin
                     hc <= xact0; vc <= yact0; aligned <= 1'b1;
-                    ha <= 1'b1; va <= 1'b1; hsy <= 1'b0; vsy <= 1'b0; bp1 <= 1'b0;
+                    ha <= 1'b1; va <= 1'b1; hsy <= 1'b0; vsy <= 1'b0; vs_on <= 1'b0; bp1 <= 1'b0;
                 end else if (last_h) begin
                     hc <= 12'd0; ha <= 1'b0; hsy <= 1'b0;
                     ex <= ext_f;
@@ -341,7 +343,7 @@ module hdmi_timing #(
                 end else begin
                     hc <= hc + 12'd1;
                     if (hc == xact0_m1) ha <= 1'b1;
-                    if (hc == hs0_m1) hsy <= 1'b1; else if (hc == hs1_m1) hsy <= 1'b0;
+                    if (hc == hs0_m1) begin hsy <= 1'b1; vs_on <= vsy; end else if (hc == hs1_m1) hsy <= 1'b0;
                 end
             end
         end
