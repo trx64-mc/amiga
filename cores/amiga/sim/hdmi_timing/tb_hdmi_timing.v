@@ -1,8 +1,8 @@
 // T316 P4 / S5 bench: the Amiga copies' hdmi_timing.v (host/ of each core's stage) on their table hdmi_modes_amiga.vh. The
 // checks are those of MultiCore's host bench; the rows are the Amiga table's: the host's rows 0..2 and 6..11, T316's row 5 (1280 x 1024 at 50 Hz),
-// and T188's Amiga rows 12..14 (rows 0..2 bent to the 313-line Amiga frame, 49.920 Hz, run while Frame follow is On). For one full frame of each row it
+// and the Amiga rows 12..14 (the raster of rows 0..2 at the clock of the 313-line Amiga frame, 49.920 Hz, run while Frame follow is On; T390 D2). For one full frame of each row it
 // counts, from the outputs only: clocks per frame (htot x vtot x gear), pixel enables (htot x vtot), active pixels (hact x vact), the position and width
-// of the hsync and vsync pulses and their polarity, the first active pixel and line, that every pixel value is held for gear clocks, the encoder's frame
+// of the hsync and vsync pulses and their polarity (vsync from line vfp to line vfp + vsync, at the pixel where hsync starts: T390 D1), the first active pixel and line, that every pixel value is held for gear clocks, the encoder's frame
 // constants, and the frame rate rate/clocks against the row's rate (0.1 %). The expected geometry is written out here, not read from the table. Then:
 // the rows that are not in the table (3, 4, 15) are refused (valid 0, running and ce stay 0); the align pulse re-phases the frame to the active origin on
 // the locked rows (2, 8, 14: the 1080p rows) only.
@@ -38,11 +38,11 @@ module tb;
         e[9][0]=0;  e[9][1]=3; e[9][2]=800;  e[9][3]=40;  e[9][4]=124; e[9][5]=88;  e[9][6]=1; e[9][7]=600;  e[9][8]=20; e[9][9]=5; e[9][10]=25; e[9][11]=1; e[9][12]=60035;
         e[10][0]=0; e[10][1]=2; e[10][2]=1024; e[10][3]=24;  e[10][4]=136; e[10][5]=160; e[10][6]=0; e[10][7]=768;  e[10][8]=3;  e[10][9]=6; e[10][10]=29; e[10][11]=0; e[10][12]=60000;
         e[11][0]=0; e[11][1]=1; e[11][2]=1280; e[11][3]=48;  e[11][4]=112; e[11][5]=248; e[11][6]=1; e[11][7]=1024; e[11][8]=1;  e[11][9]=3; e[11][10]=24; e[11][11]=1; e[11][12]=60001;
-        // T188 D4 / T234: rows 12..14 are rows 0..2 bent to the 313-line Amiga frame, 49.920 Hz
+        // T390 D2: rows 12..14 have the raster of rows 0..2, at the 313-line Amiga frame's rate, 49.920 Hz
         for (k = 0; k < 13; k = k + 1) begin e[12][k] = e[0][k]; e[13][k] = e[1][k]; e[14][k] = e[2][k]; end
-        e[12][3]=15;  e[12][12]=49920;
-        e[13][3]=438; e[13][8]=4; e[13][12]=49920;
-        e[14][3]=526; e[14][12]=49920;
+        e[12][12]=49920;
+        e[13][12]=49920;
+        e[14][12]=49920;
     end
 
     integer rstn;
@@ -53,7 +53,7 @@ module tb;
     reg ce_q, mon, seen, frame_done;
     wire e_de = (cx >= x_hf + x_hs + x_hb) && (cy >= x_vf + x_vs + x_vb);
     wire e_hs = (cx >= x_hf && cx < x_hf + x_hs) ? x_hp[0] : ~x_hp[0];
-    wire e_vs = (cy >= x_vf && cy < x_vf + x_vs) ? x_vp[0] : ~x_vp[0];
+    wire e_vs = ((cy == x_vf) ? cx >= x_hf : (cy == x_vf + x_vs) ? cx < x_hf : (cy > x_vf && cy < x_vf + x_vs)) ? x_vp[0] : ~x_vp[0];
     always @(posedge clk) begin
         ce_q <= ce;
         if (mon) begin
@@ -109,7 +109,7 @@ module tb;
                     if (cx != a_ecx || cy != a_ecy) a_bad = a_bad + 1;
                     if (de !== ((cx >= x_hf + x_hs + x_hb) && (cy >= x_vf + x_vs + x_vb))) a_bad = a_bad + 1;
                     if (hs !== ((cx >= x_hf && cx < x_hf + x_hs) ? x_hp[0] : ~x_hp[0])) a_bad = a_bad + 1;
-                    if (vs !== ((cy >= x_vf && cy < x_vf + x_vs) ? x_vp[0] : ~x_vp[0])) a_bad = a_bad + 1;
+                    if (vs !== (((cy == x_vf) ? cx >= x_hf : (cy == x_vf + x_vs) ? cx < x_hf : (cy > x_vf && cy < x_vf + x_vs)) ? x_vp[0] : ~x_vp[0])) a_bad = a_bad + 1;
                     if (cx == 0 && cy == 0) a_seen0 = a_seen0 + 1;
                     a_n = a_n + 1;
                     if (a_n == 1 && a_lock) begin a_ecx = x_hf + x_hs + x_hb; a_ecy = x_vf + x_vs + x_vb; end
