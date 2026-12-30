@@ -10,6 +10,14 @@ Two cores for TRX64U MultiCore on the C64 Ultimate and the Ultimate 64 Elite II 
 Each core is a large core: its own bitstream, its own `.cor`, its own app. Each folder holds its own copy of what it needs
 (the A1200's glue is a fork of the A500's); the driver of the shared folder, `cores/common/share_disk/`, is there once for both.
 
+## New in 0.10.1
+
+- **The shared folder works with Workbench 1.3 and 2.0** too, not only with 2.1 and later: see [Workbench 1.3 and 2.0](#workbench-13-and-20).
+- **Workbench 2.1 on Kickstart 2.04**: `Install` no longer says that the drawer `Devs/DOSDrivers` is missing ([#537](https://github.com/Jondalar/TRX64U-MultiCore/issues/537)). If your `Install` was refused with 0.10.0, choose
+  `Insert driver disk` in the menu again and start `Install` from the new disk.
+- `Insert driver disk` always makes the disk of the core that runs. Before, the disk of an older version could stay on the card.
+- If the shared folder already works for you, for example with Workbench 3.1, you have to do nothing.
+
 ## New in 0.10.0
 
 - **For both FPGAs**: a release holds one file for a board with the XC7A50T (`amiga.cor`, `amiga1200.cor`) and one for a board with the XC7A100T (`amiga_100T.cor`, `amiga1200_100T.cor`), with the same version. F8 System of host 0.4.0 shows the board's FPGA. On the card the name is always `amiga.cor` or `amiga1200.cor`.
@@ -60,7 +68,7 @@ FTP or from a PC is in the next listing, with no reset. Files go both ways. It n
 1. **Make a copy of your hard disk image** (the `.hdf` file) and keep it. The next steps change that disk (three small files, or one file and five lines in a startup file), and with a copy nothing can go wrong for good.
 2. Start the Amiga and wait for the Workbench. In the menu, F5, pick the folder in the row `Shared folder` (`Create folder here` makes a new one).
 3. In the same menu, below it, choose `Insert driver disk`. The menu says which drive it is in. Close the menu: a disk `Shared folder` is on the Workbench.
-4. Open that disk and double-click `Install`. The disk `Shared` appears at once, and from now on at every start. (After an update of the core, `Install` once more brings the driver up to date.) Then eject the driver disk. (As after every write to a hard disk, wait a few seconds before you reset or switch off.)
+4. Open that disk and double-click `Install`. The disk `Shared` appears at once, and from now on at every start. (To bring the driver up to date after an update of the core: `Insert driver disk` and `Install` once more.) Then eject the driver disk. (As after every write to a hard disk, wait a few seconds before you reset or switch off.)
 
 `Remove` on the driver disk takes away again what `Install` wrote: with Workbench 2.1 and later `L/trxshare-handler`, `Devs/DOSDrivers/SHARE` and its icon. To stop sharing without removing anything, choose `No folder` in the menu:
 the disk `Shared` goes, and it comes back with the next folder, both without a reset. On a real Amiga or in another emulator the driver does nothing and costs no time.
@@ -79,9 +87,13 @@ EndIf
 ```
 
 - `Remove` takes out exactly these lines, and the file is byte for byte what it was. `Install` once more adds nothing. You may move the five lines to another place in the file; keep them together.
-- The startup file is not written in place: the new one is written beside it, read back and compared, and then the names change. If that fails, the old file is still there. If the power goes at the wrong
-  moment, the old file is complete as `S/Startup-Sequence.trx-old`, and the next `Install` or `Remove` puts it back.
-- The mountlist and `C:Mount` are not used. `Install` changes nothing, and says why, when the disk is full or write protected, when the startup file is protected, or when the Amiga was started from a floppy disk.
+- The startup file is not written in place: the new one is written beside it, read back and compared, and then the names change. If that fails, the old file is still there.
+- **The power went away during `Install` or `Remove`, and now the Amiga starts into a bare CLI (a window with `1>`):** your startup file is complete, only its name is `Startup-Sequence.trx-old`. Type
+  `Rename S:Startup-Sequence.trx-old TO S:Startup-Sequence`, wait until the hard disk is quiet, and reset. Or choose `Insert driver disk` in the menu, type `CD DF0:` and then `Install`: it gives the file
+  its name back first. (`S/User-Startup` can have the same: the Amiga then starts, but without your own additions. `Install` or `Remove` repairs it.)
+- If you wrote a new startup file after that, `Install` and `Remove` find two different files. They change neither, and ask you to keep the right one under the first name and to delete the other.
+- The mountlist and `C:Mount` are not used. `Install` changes nothing, and says why, when the disk is full or write protected, when the startup file is protected or a link to another file, or when the Amiga was started from a floppy disk.
+- Workbench 2.04 with a drawer `Devs/DOSDrivers` you made yourself: `Install` takes the way of 2.1 there, and if your startup file mounts nothing from that drawer, `Shared` is gone after a reset. Rename the drawer, then `Install`.
 - What is different with 1.3:
   - The Workbench shows only files that have an icon. A file from a PC has none, so the window of `Shared` can look empty. Use the Shell or CLI: `Dir Shared:`, `Copy Shared:name TO SYS:`.
   - Names: a longer name than 30 characters in the shared folder is listed (`Dir` then prints its columns without a gap) and can be read, but AmigaDOS keeps only 30 on its own disks: the copy has a shorter
