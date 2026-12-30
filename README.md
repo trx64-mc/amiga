@@ -12,6 +12,7 @@ Each core is a large core: its own bitstream, its own `.cor`, its own app. Each 
 
 ## New in 0.10.1
 
+- **Every Kickstart in the folder is found** ([#570](https://github.com/Jondalar/TRX64U-MultiCore/issues/570)): up to 32 files instead of the first 8, with long names too, and the menu says which file and which version runs.
 - **The shared folder works with Workbench 1.3 and 2.0** too, not only with 2.1 and later: see [Workbench 1.3 and 2.0](#workbench-13-and-20).
 - **Workbench 2.1 on Kickstart 2.04**: `Install` no longer says that the drawer `Devs/DOSDrivers` is missing ([#537](https://github.com/Jondalar/TRX64U-MultiCore/issues/537)). If your `Install` was refused with 0.10.0, choose
   `Insert driver disk` in the menu again and start `Install` from the new disk.
@@ -40,6 +41,9 @@ SD/USB access. Keyboard, mouse and joysticks come from the C64U's USB and ports.
 Not in this repository, not in a `.cor`. Put the Kickstart files (`.rom`, 256 KB or 512 KB) in `roms/amiga/` on the stick, or in
 `cores/amiga/roms/` / `cores/amiga1200/roms/` on the SD card; the setting `Kickstart file` picks one, `Auto` takes 1.3 first on the A500 and 3.1
 first on the A1200. Both cores read the same files.
+
+The core reads the version from inside the file, not from its name. The line below the setting says what runs, for example `In use: Kickstart1.3.rom (2.0)`: a file with 1.3 in its name that holds a 2.0. The setting lists up to 32 files, with
+names of up to 127 characters; when some are not listed, the same line says how many. The ROM import of the host brings at most 8 Kickstarts into the folder of a core: copy more by hand.
 
 ## Settings and media
 
