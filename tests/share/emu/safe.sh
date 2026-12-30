@@ -13,7 +13,7 @@ in_image() { docker run --rm --user "$(id -u):$(id -g)" -v "$W:/w" -w /w share-e
 bad=0
 ok() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; bad=1; fi; }
 
-rm -rf "$H" "$O" "$W/s" "$W"/o[123] "$W"/ctl* "$W"/t.hdf "$W"/*.png; mkdir -p "$H/many/sub1" "$H/many/sub2/deep" "$H/drawer" "$O" "$W/s" "$W/home"
+rm -rf "$H" "$O" "$W/s" "$W"/o[123] "$W"/ctl* "$W"/t.hdf "$W"/user "$W"/*.png; mkdir -p "$H/many/sub1" "$H/many/sub2/deep" "$H/drawer" "$O" "$W/s" "$W/home"
 echo "from the host" > "$H/hello.txt"; echo "inside" > "$H/drawer/letter"; echo "the other folder" > "$O/where"
 head -c 1500000 /dev/urandom > "$H/big.bin"
 for i in $(seq 1 60); do echo $i > "$H/many/file$i"; done; for i in $(seq 1 12); do echo $i > "$H/many/sub1/a$i"; echo $i > "$H/many/sub2/b$i"; echo $i > "$H/many/sub2/deep/c$i"; done
@@ -125,8 +125,11 @@ Assign >>SYS:o3 EXISTS Shared:
 Assign >>SYS:o3 EXISTS MiSTer:
 Echo >>SYS:o3 "== end"
 A
+# the system was an older one when the driver came (T388): its lines are in a startup file, and Install takes them out when it writes the entry
+printf 'Echo "mine"\n' > "$W/s/user"
+{ printf ';BEGIN TRX64 shared folder\nIf EXISTS SYS:L/trxshare-handler\n  SYS:L/trxshare-handler\nEndIf\n;END TRX64 shared folder\n'; cat "$W/s/user"; } > "$W/s/user-lines"
 in_image 'rdbtool t.hdf create size=30Mi + init + add size=100% name=TB dostype=ffs bootable=true pri=5 && xdftool t.hdf open part=0 + format TestBoot ffs + makedir S + makedir L + makedir Devs + makedir Devs/DOSDrivers \
-    + write s/startup-sequence S/startup-sequence + write s/boot1 S/boot1 + write s/boot2 S/boot2 + write s/boot3 S/boot3 + write s/other S/other' > "$W/mk.log" 2>&1 || { cat "$W/mk.log"; exit 1; }
+    + write s/startup-sequence S/startup-sequence + write s/boot1 S/boot1 + write s/boot2 S/boot2 + write s/boot3 S/boot3 + write s/other S/other + write s/user-lines S/User-Startup' > "$W/mk.log" 2>&1 || { cat "$W/mk.log"; exit 1; }
 
 # the dialogs of Install and Remove: left Amiga and V is their left button. Until the host sees FILE; at most SECONDS
 answer() { local t=0; while [ ! -e "$1" ] && [ $t -lt "$2" ]; do E do "hold 102" "wait 3" "key 52" "wait 3" "free 102" > /dev/null; sleep 3; t=$((t + 4)); [ ! -e "$H/swap" ] || { rm -f "$H/swap"; echo /w/other > "$W/ctl"; }
@@ -141,10 +144,11 @@ answer "$H/done2" 300 || { E shot stuck2; echo "FAIL the second start did not co
 sleep 3; E shot second; cp "$H/o2" "$W/o2"
 E do reset > /dev/null; sleep 45; E shot third
 E stop; trap - EXIT
-in_image 'xdftool t.hdf open part=0 + read o3 o3' > /dev/null
+in_image 'xdftool t.hdf open part=0 + read o3 o3 + read S/User-Startup user' > /dev/null
 
 part() { sed -n "/^== $2\$/,/^== /p" "$W/$1"; }
 ok "Install without C:Mount changes nothing (T388)" 'part o1 "without C:Mount" | grep -q "^SHARE.info" && ! part o1 "without C:Mount" | grep -q "trxshare-handler\|SHARE.old"'
+ok "Install takes the lines of an older system out of the startup file (T388)" 'cmp "$W/user" "$W/s/user"'
 ok "Install keeps another driver's SHARE" 'part o1 installed | grep -q "^SHARE.old" && part o1 installed | grep -q "^trxshare-handler"'
 ok "a file of the host is read, 1.5 MB go there and back" 'part o1 copy | grep -q "from the host" && cmp "$H/big.bin" "$H/back.bin"'
 ok "a file of the Amiga arrives" 'in_image "test \$(stat -c %s host/drawer2/Copy) -gt 1000"'
