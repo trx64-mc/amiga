@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // T388: the lines of the shared folder's driver in a startup file, for the systems without Devs/DOSDrivers: put in, found, taken out. The file belongs to the person. It is never written in place:
 // the new text goes into a file of its own, is read back and compared, and only then the two change names. Whatever fails before leaves the file as it was; the machine switched off between the
-// two renames leaves it whole under its name with ".trx-old", and the next Install or Remove gives it its name back (startup_heal).
+// two renames leaves it whole under its name with ".trx-old", and the next Install or Remove gives it its name back (startup_heal). A startup file the person made meanwhile is never taken for ours.
 // Compiled by tests/share/test_startup.c too, on a file system in memory whose calls fail one after the other; so nothing here holds a pointer in a LONG.
 #ifndef SHARE_STARTUP_H
 #define SHARE_STARTUP_H
@@ -22,6 +22,8 @@ static const char user_name[] = USER;
 #define THE_STARTUP ((struct Startup){ STARTUP, STARTUP ".trx-old" })
 #define THE_USER    ((struct Startup){ user_name, USER ".trx-old" })
 enum { NO_BLOCK = -1, BROKEN_BLOCK = -2 };
+enum { IS_LINK = -2, AT_OLD = -3 };                                  // startup_write, beside AmigaDOS's numbers: the name leads to another file; the file has its .trx-old name now
+enum { HEALED, TWO_FILES, NOT_BACK };                               // startup_heal
 
 static int is_letter(UBYTE c) { return (c | 0x20) >= 'a' && (c | 0x20) <= 'z'; }
 static int word_at(const UBYTE *b, LONG at, LONG n, const char *w)  // in either case
@@ -124,25 +126,39 @@ static LONG save(struct Env *e, const char *name, const UBYTE *b, LONG n, UBYTE 
     return err;
 }
 
-static void startup_heal(struct Env *e, struct Startup s)
+static LONG load_plain(struct Env *e, const char *name, UBYTE *buf)      // the text without the driver's lines, if it has them whole
+{
+    const LONG n = load(e, name, buf), m = n > 0 ? without_block(buf, buf, n) : NO_BLOCK;
+    return m < 0 || n >= FILE_MAX ? n : m;
+}
+// What a change that broke off left behind. `two`: 2 * FILE_MAX bytes. TWO_FILES: both names are there with different texts, and both stay: the person has to say which one it is.
+static int startup_heal(struct Env *e, struct Startup s, UBYTE *two)
 {
     if (there(e, NEW_FILE)) DeleteFile(NEW_FILE);
-    if (!there(e, s.old)) return;
-    if (there(e, s.name)) {
-        DeleteFile(s.old);                                          // the new file was whole before it got the name
-    } else {
-        Rename(s.old, s.name);
-    }
+    if (!there(e, s.old)) return HEALED;
+    if (!there(e, s.name)) return Rename(s.old, s.name) ? HEALED : NOT_BACK;
+    const LONG n = load_plain(e, s.name, two), old = load_plain(e, s.old, two + FILE_MAX);
+    if (n < 0 || n >= FILE_MAX || n != old || !same(two, two + FILE_MAX, n)) return TWO_FILES;
+    DeleteFile(s.old);
+    return HEALED;
 }
 struct Fib { LONG key, type; char name[108]; LONG prot, entry, size, blocks, date[3]; char comment[80], rest[36]; };      // struct FileInfoBlock; at an address / 4
-static inline int startup_protected(struct Env *e, struct Startup s, UBYTE *room)      // the person protected it against deleting or writing
+static LONG refused(const struct Fib *fib, struct Startup s)        // a file that is not changed: IS_LINK, or AmigaDOS's number for one that is protected against deleting or writing; else 0
 {
-    const LONG l = Lock(s.name);
-    const int is = l && Examine(l, room) && ((struct Fib *)room)->prot & 5;
-    if (l) UnLock(l);
-    return is;
+    const char *want = s.name + 6;                                  // behind SYS:S/
+    LONG n = 0;
+    while (want[n]) n++;
+    if (fib->name[n] || !word_at((const UBYTE *)fib->name, 0, n, want)) return IS_LINK;
+    return fib->prot & 1 ? 222 : fib->prot & 4 ? 223 : 0;
 }
-// `n` bytes become the startup file, with its protection bits and its comment; a User-Startup that would be empty goes. 0 or the error; an error: the file is as it was.
+static inline LONG startup_refused(struct Env *e, struct Startup s, UBYTE *room)       // the same before the person is asked
+{
+    const LONG l = Lock(s.name), why = l && Examine(l, room) ? refused((struct Fib *)room, s) : 0;
+    if (l) UnLock(l);
+    return why;
+}
+// `n` bytes become the startup file, with its protection bits and its comment; a User-Startup that would be empty goes. 0 or the error; an error: the file is as it was, but with
+// AT_OLD, where it is whole under s.old.
 static LONG startup_write(struct Env *e, struct Startup s, const UBYTE *b, LONG n, UBYTE *check)
 {
     struct Fib *fib = (struct Fib *)check;
@@ -154,8 +170,9 @@ static LONG startup_write(struct Env *e, struct Startup s, const UBYTE *b, LONG 
         if (!had) err = IoErr() ? IoErr() : -1;
         UnLock(l);
         if (!had) return err;
+        err = refused(fib, s);
+        if (err) return err;
         prot = fib->prot;
-        if (prot & 5) return prot & 1 ? 222 : 223;                  // AmigaDOS's own numbers for it
         put((UBYTE *)comment, (UBYTE *)fib->comment, sizeof(comment));
         comment[sizeof(comment) - 1] = 0;
         put((UBYTE *)name, (const UBYTE *)"SYS:S/", 6);             // it keeps its own upper and lower case
@@ -171,7 +188,7 @@ static LONG startup_write(struct Env *e, struct Startup s, const UBYTE *b, LONG 
         if (!err && had && !Rename(s.name, s.old)) err = IoErr() ? IoErr() : -1;
         if (!err && !Rename(NEW_FILE, had ? name : s.name)) {
             err = IoErr() ? IoErr() : -1;
-            if (had) Rename(s.old, name);
+            if (had && !Rename(s.old, name)) err = AT_OLD;
         }
         if (err) {
             DeleteFile(NEW_FILE);

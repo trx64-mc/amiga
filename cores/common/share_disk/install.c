@@ -103,13 +103,39 @@ static void say_broken(struct Env *e, struct Startup s)
     say(e, "The driver's lines in\n%s\nare not whole: the line \";BEGIN TRX64 shared folder\"\nor \";END TRX64 shared folder\" is missing. Please take\nthem out with an editor (Ed), then start this again.\n\n"
            "Nothing was changed.", "OK", (ULONG)file_name(s), 0);
 }
+static int said(struct Env *e, struct Startup s, LONG err, const char *unchanged)      // the two errors of startup.h that are not AmigaDOS's
+{
+    if (err == IS_LINK) {
+        say(e, "%s\nis a link to another file, and this program does not\nchange such a file. Please put the file itself in its\nplace, then start this again.%s", "OK", (ULONG)file_name(s), (ULONG)unchanged);
+    } else if (err == AT_OLD) {
+        say(e, "The change of\n%s\nbroke off, and the file could not get its name back.\nIt is whole, with another name:\n%s\n\n"
+               "Please start this again, or rename it by hand,\nbefore you reset the Amiga.", "OK", (ULONG)file_name(s), (ULONG)s.old);
+    }
+    return err == IS_LINK || err == AT_OLD;
+}
+static int healed_one(struct Env *e, struct Startup s, UBYTE *buf)
+{
+    const int how = startup_heal(e, s, buf);
+    const LONG err = IoErr();
+    if (how == TWO_FILES) {
+        say(e, "There are two startup files, and they differ:\n%s\n%s\nThe second is your file from before a change that\nbroke off. Please look at both, give the right one the\n"
+               "first name and delete the other. Then start this again.\n\nNothing was changed.", "OK", (ULONG)file_name(s), (ULONG)s.old);
+    } else if (how == NOT_BACK) {
+        say(e, "Your startup file has the name\n%s\nsince a change that broke off, and could not get its\nown name back (error %ld). Please rename it by hand,\nwithout \".trx-old\", then start this again.", "OK", (ULONG)s.old, (ULONG)err);
+    }
+    return how == HEALED;
+}
+static int healed(struct Env *e, UBYTE *buf)                        // before anything else is written. 0: said why not
+{
+    return healed_one(e, THE_STARTUP, buf) && healed_one(e, THE_USER, buf);
+}
 // The driver's lines out of a startup file. 1: they are not there (any more), 0: said why not
 static int take_out(struct Env *e, struct Startup s, UBYTE *buf)
 {
     const LONG n = load(e, s.name, buf), m = without_block(buf + FILE_MAX, buf, n);
     if (m == NO_BLOCK) return 1;
     LONG err = m < 0 || n >= FILE_MAX ? -1 : startup_write(e, s, buf + FILE_MAX, m, buf + 2 * FILE_MAX);
-    if (err) {
+    if (err && !said(e, s, err, "")) {
         say(e, "The driver's lines could not be taken out of\n%s (error %ld).\nThe file is as it was.", "OK", (ULONG)file_name(s), (ULONG)err);
     }
     return !err;
@@ -200,6 +226,7 @@ static void run_drawer(struct Env *e, UBYTE *buf)                   // Workbench
         say(e, "Devs/DOSDrivers/SHARE belongs to another driver, and\nL/SHARE.old is there already. Please move one of\nthem away first.\n\nNothing was changed.", "OK", 0, 0);
         return;
     }
+    if (!healed(e, buf)) return;                                    // lines of an older system may have to go below
     if (!say(e, "This installs the driver of the shared folder.\nThree files are written on the system disk:\n\n"
                 "    " HANDLER "\n    " ENTRY "\n    " ICON "\n\n%s"
                 "The program Remove on this disk deletes them again.\n"
@@ -265,8 +292,7 @@ static void run_startup(struct Env *e, UBYTE *buf)                  // Workbench
         say(e, "Another driver has the name SHARE: in this system.\nPlease take it out of your startup file and reset the\nAmiga, then start Install again.\n\nNothing was changed.", "OK", 0, 0);
         return;
     }
-    startup_heal(e, THE_STARTUP);
-    startup_heal(e, THE_USER);
+    if (!healed(e, buf)) return;
     struct Startup s = THE_STARTUP;
     LONG n = load(e, STARTUP, buf), to;
     if (n < 0) {
@@ -300,7 +326,9 @@ static void run_startup(struct Env *e, UBYTE *buf)                  // Workbench
         say(e, "The file\n%s\ncannot be read, or it is too long to be changed\nby a program.\n\nNothing was changed.", "OK", (ULONG)file_name(s), 0);
         return;
     }
-    if (to && startup_protected(e, s, plain)) {
+    const LONG no = to ? startup_refused(e, s, plain) : 0;
+    if (said(e, s, no, "\n\nNothing was changed.")) return;
+    if (no) {
         say(e, "%s\nis protected against changes. If you want the shared\nfolder, take the protection away (Protect), then\nstart Install again.\n\nNothing was changed.", "OK", (ULONG)file_name(s), 0);
         return;
     }
@@ -324,6 +352,7 @@ static void run_startup(struct Env *e, UBYTE *buf)                  // Workbench
         const LONG err = startup_write(e, s, text, to, buf);
         if (err) {
             if (!had) DeleteFile(HANDLER);
+            if (said(e, s, err, "")) return;
             say(e, "%s\ncould not be changed (error %ld).\nIs the system disk full or write protected?\nThe file is as it was, and the shared folder is not\ninstalled.", "OK", (ULONG)file_name(s), (ULONG)err);
             return;
         }
@@ -366,8 +395,7 @@ static int back(struct Env *e, const char *from, const char *to)
 }
 static void run(struct Env *e, UBYTE *buf)
 {
-    startup_heal(e, THE_STARTUP);
-    startup_heal(e, THE_USER);
+    if (!healed(e, buf)) return;
     const int drawer = there(e, DRAWER), entry = drawer && ours(e, buf);
     const LONG in_startup = block_in(e, THE_STARTUP, buf), in_user = block_in(e, THE_USER, buf);
     if (in_startup == BROKEN_BLOCK || in_user == BROKEN_BLOCK) {

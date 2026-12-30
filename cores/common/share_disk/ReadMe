@@ -22,6 +22,14 @@ What Install writes on the system disk, and nothing else:
                            it, else of S/Startup-Sequence
 Remove takes all of it out again.
 
+If the power goes away during Install or Remove on Workbench 1.3
+or 2.0 and the Amiga then starts into a bare CLI ("1>"), your
+startup file is whole and has another name. Type
+   Rename S:Startup-Sequence.trx-old TO S:Startup-Sequence
+wait until the hard disk is quiet, and reset. Or put this disk in:
+   CD DF0:
+   Install
+
 The Workbench 1.3 shows only files with an icon. A file from a PC
 has none: use the CLI, Dir Shared: and Copy. A file copied to a
 disk of 1.3 keeps the first 30 characters of its name.

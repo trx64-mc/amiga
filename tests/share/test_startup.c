@@ -11,7 +11,7 @@ typedef unsigned char UBYTE; typedef unsigned short UWORD; typedef unsigned int 
 struct Env { int none; };
 enum { MODE_OLD = 1005, MODE_NEW = 1006 };
 
-struct File { int used, locked; char name[80], comment[80]; LONG prot, n; UBYTE b[40000]; };
+struct File { int used, locked; char name[80], comment[80], leads_to[80]; LONG prot, n; UBYTE b[40000]; };
 static struct File fs[8];
 static struct { int f, at; } hand[8];
 static int old_dos, op, bad_op, checks, failed;
@@ -86,7 +86,7 @@ static LONG f_examine(LONG l, void *fib)
 {
     if (hit()) return no(103);
     char *p = fib;
-    strcpy(p + 8, strchr(fs[l - 1].name, '/') + 1);
+    strcpy(p + 8, fs[l - 1].leads_to[0] ? fs[l - 1].leads_to : strchr(fs[l - 1].name, '/') + 1);
     memcpy(p + 116, &fs[l - 1].prot, 4);
     strcpy(p + 144, fs[l - 1].comment);
     return -1;
@@ -109,7 +109,7 @@ static LONG f_comment(const char *n, const char *c) { int i = look(n); if (hit()
 #include "startup.h"
 
 static struct Env env;
-static UBYTE a[FILE_MAX + 200], b[FILE_MAX + 200] __attribute__((aligned(8))), c[FILE_MAX + 200] __attribute__((aligned(8)));
+static UBYTE two[2 * FILE_MAX], a[FILE_MAX + 200], b[FILE_MAX + 200] __attribute__((aligned(8))), c[FILE_MAX + 200] __attribute__((aligned(8)));
 #define CHECK(x, ...) do { checks++; if (!(x)) { if (failed++ < 12) { printf("FAIL %s:%d %s: ", __FILE__, __LINE__, #x); printf(__VA_ARGS__); printf("\n"); } } } while (0)
 
 static void disk(void)
@@ -175,9 +175,10 @@ static void change(struct Startup s, const char *name, const char *from, const U
             struct File *f = file(name);
 #define IS_OLD (from ? is(f, (const UBYTE *)from, (LONG)strlen(from)) && f->prot == 0x40 && !strcmp(f->comment, "mine") : !f)
 #define IS_NEW (gone ? !f : is(f, to, n) && f->prot == (from ? 0x40 : 0) && !strcmp(f->comment, from ? "mine" : "") && !strcmp(f->name, name))
+            if (!dark) CHECK((err == AT_OLD) == (from && !gone && !f && file(s.old)), "mode %d call %d: error %d, and the old name is there or not", m, k, err);
             if (!dark && err) {
                 if (m == ON) {                                     // the disk takes nothing any more, the way back neither: heal it as after the power went
-                    startup_heal(&env, s);
+                    CHECK(startup_heal(&env, s, two) == HEALED, "mode %d call %d", m, k);
                     f = file(name);
                 }
                 CHECK(IS_OLD, "mode %d call %d: error %d and the file is another", m, k, err);
@@ -185,7 +186,7 @@ static void change(struct Startup s, const char *name, const char *from, const U
             } else if (!dark) {
                 CHECK(IS_NEW, "mode %d call %d: no error and not the new file", m, k);
             }
-            startup_heal(&env, s);
+            CHECK(startup_heal(&env, s, two) == HEALED, "mode %d call %d", m, k);
             f = file(name);
             CHECK(IS_OLD || IS_NEW, "mode %d call %d: neither the old file nor the new one", m, k);
             CHECK(others(name) == 1 && file("SYS:S/another"), "mode %d call %d: something is left after the next start", m, k);
@@ -194,9 +195,60 @@ static void change(struct Startup s, const char *name, const char *from, const U
     }
 }
 
+// the power went between the two renames, the person wrote a startup file of their own, and then started Install or Remove
+static void two_files(void)
+{
+    static const char own[] = "LoadWB\nEndCLI >NIL:\n", lost_end[] = "echo a\n" BLOCK_BEGIN "\necho b\n";
+    static const struct { const char *now, *old; int block_now, block_old, how; } t[] = {
+        { own, w13, 0, 0, TWO_FILES }, { own, w13, 0, 1, TWO_FILES }, { own, w13, 1, 0, TWO_FILES }, { "", w13, 0, 0, TWO_FILES }, { own, "", 0, 0, TWO_FILES }, { lost_end, "echo a\n", 0, 0, TWO_FILES },
+        { w13, w13, 0, 0, HEALED }, { w13, w13, 1, 0, HEALED }, { w13, w13, 0, 1, HEALED }, { w13, w13, 1, 1, HEALED },
+    };
+    for (unsigned i = 0; i < sizeof(t) / sizeof(*t); i++) {
+        for (int user = 0; user < 2; user++) {
+            const struct Startup s = user ? THE_USER : THE_STARTUP;
+            disk();
+            make(0, s.name, t[i].now, 0x40, "new");
+            make(1, s.old, t[i].old, 0x10, "old");
+            for (int k = 0; k < 2; k++) {
+                if (!(k ? t[i].block_old : t[i].block_now)) continue;
+                const LONG n = with_block(b, fs[k].b, fs[k].n);
+                memcpy(fs[k].b, b, (size_t)n);
+                fs[k].n = n;
+            }
+            static struct File was[2];
+            memcpy(was, fs, sizeof(was));
+            CHECK(startup_heal(&env, s, two) == t[i].how, "two files %u", i);
+            CHECK(!memcmp(&fs[0], &was[0], sizeof(was[0])), "two files %u: the file the system runs is another", i);
+            CHECK(t[i].how == HEALED ? !file(s.old) : !memcmp(&fs[1], &was[1], sizeof(was[1])), "two files %u: the old one", i);
+        }
+    }
+    disk();                                                         // too long to be compared: both stay
+    make(0, STARTUP, "", 0, ""); make(1, STARTUP ".trx-old", "", 0, "");
+    fs[0].n = fs[1].n = FILE_MAX + 10;
+    CHECK(startup_heal(&env, THE_STARTUP, two) == TWO_FILES && file(STARTUP ".trx-old"), "two long files");
+    disk();                                                         // the old name cannot be given back
+    make(1, STARTUP ".trx-old", w13, 0, "");
+    mode = ONCE; bad_op = 4;                                        // Lock of the new file, of the old one, of the startup file, Rename
+    CHECK(startup_heal(&env, THE_STARTUP, two) == NOT_BACK && file(STARTUP ".trx-old"), "a rename that fails");
+}
+static void a_link(void)
+{
+    disk();
+    make(0, STARTUP, w13, 0, "");
+    strcpy(fs[0].leads_to, "MyStartup");
+    CHECK(startup_refused(&env, THE_STARTUP, c) == IS_LINK, "a link, before the question");
+    CHECK(startup_write(&env, THE_STARTUP, (const UBYTE *)"x", 1, c) == IS_LINK && is(file(STARTUP), (const UBYTE *)w13, sizeof(w13) - 1) && others(STARTUP) == 0, "a link");
+    strcpy(fs[0].leads_to, "Startup-Sequence2");
+    CHECK(startup_refused(&env, THE_STARTUP, c) == IS_LINK, "a longer name");
+    strcpy(fs[0].leads_to, "STARTUP-sequence");
+    CHECK(startup_refused(&env, THE_STARTUP, c) == 0, "the same name in another case");
+}
+
 int main(void)
 {
     text();
+    two_files();
+    a_link();
     for (old_dos = 0; old_dos < 2; old_dos++) {
         LONG n = with_block(b, (const UBYTE *)w13, sizeof(w13) - 1);
         memcpy(a, b, (size_t)n);
@@ -210,7 +262,7 @@ int main(void)
         for (LONG p = 1; p <= 4; p += 3) {
             disk();
             make(0, STARTUP, w13, p, "");
-            CHECK(startup_protected(&env, THE_STARTUP, c), "protected %d, before the question", p);
+            CHECK(startup_refused(&env, THE_STARTUP, c) == (p == 1 ? 222 : 223), "protected %d, before the question", p);
             CHECK(startup_write(&env, THE_STARTUP, a, n, c) == (p == 1 ? 222 : 223) && is(file(STARTUP), (const UBYTE *)w13, sizeof(w13) - 1), "protected %d", p);
         }
     }
