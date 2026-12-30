@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "cores/common/share_disk")
 BIN = os.path.join(SRC, "bin")
 PROGRAMS = (("handler", "handler.c", ()), ("Install", "install.c", ()), ("Remove", "install.c", ("-DREMOVE",)))
-SOURCES = ("amiga.h", "handler.c", "install.c", "link.ld")
+SOURCES = ("amiga.h", "doslist.h", "handler.c", "install.c", "link.ld", "startup.h")
 FLAGS = "-m68000 -mpcrel -Os -std=gnu11 -ffreestanding -nostdlib -fomit-frame-pointer -fno-common -fno-builtin -fno-tree-loop-distribute-patterns -fno-stack-protector -fno-pie -no-pie -fno-asynchronous-unwind-tables --param=min-pagesize=0 -Wall -Werror".split()
 PREFIX = os.environ.get("M68K", "m68k-linux-gnu-")
 DATE = (17890, 0, 0)                                    # 2026-12-25, so that the same sources make the same disk

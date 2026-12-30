@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// T362: the little of AmigaOS (exec, dos, intuition, 2.04 and later) that the programs of the driver disk use: the structures as offsets are defined by the published includes, the calls
+// T362, T388: the little of AmigaOS (exec, dos, intuition; Kickstart 1.3 and later, what is newer is marked) that the programs of the driver disk use: the structures as offsets are defined by the published includes, the calls
 // by register. For m68k-linux-gnu-gcc -m68000 -mpcrel -ffreestanding: one position independent section, no data that is written, no startup code of a library.
 #ifndef SHARE_AMIGA_H
 #define SHARE_AMIGA_H
@@ -33,6 +33,8 @@ struct InfoData { LONG errors, unit, state, blocks, used, bpb, type, volume, inu
 // exec
 #define Forbid()              LVO(SysBase, 132, 0, 0, 0, 0, 0, 0, 0, 0)
 #define Permit()              LVO(SysBase, 138, 0, 0, 0, 0, 0, 0, 0, 0)
+#define AllocSignal()         ((signed char)LVO(SysBase, 330, -1, 0, 0, 0, 0, 0, 0, 0))
+#define RawDoFmt(f, a, p, b)  LVO(SysBase, 522, 0, 0, 0, 0, f, a, p, b)
 #define AllocMem(n)           ((void *)LVO(SysBase, 198, n, MEMF, 0, 0, 0, 0, 0, 0))
 #define FreeMem(p, n)         LVO(SysBase, 210, n, 0, 0, 0, 0, p, 0, 0)
 #define FindTask()            ((void *)LVO(SysBase, 294, 0, 0, 0, 0, 0, 0, 0, 0))
@@ -49,10 +51,31 @@ struct InfoData { LONG errors, unit, state, blocks, used, bpb, type, volume, inu
 #define WaitIO(r)             LVO(SysBase, 474, 0, 0, 0, 0, 0, r, 0, 0)
 #define AbortIO(r)            LVO(SysBase, 480, 0, 0, 0, 0, 0, r, 0, 0)
 #define OpenLibrary(n, v)     ((void *)LVO(SysBase, 552, v, 0, 0, 0, 0, n, 0, 0))
-#define CreateIORequest(p, n) ((void *)LVO(SysBase, 654, n, 0, 0, 0, p, 0, 0, 0))
-#define CreateMsgPort()       ((struct MsgPort *)LVO(SysBase, 666, 0, 0, 0, 0, 0, 0, 0, 0))
+// CreateMsgPort and CreateIORequest are not in Kickstart 1.3
+static inline struct MsgPort *make_port(void)
+{
+    struct MsgPort *p = AllocMem(sizeof(*p));
+    const signed char s = p ? AllocSignal() : -1;
+    if (s < 0) return 0;                       // only at the start of a handler that then ends: the few bytes are not worth a line
+    p->node.type = 4;                          // NT_MSGPORT
+    p->sigbit = (UBYTE)s;
+    p->task = FindTask();
+    p->list.head = (struct Node *)&p->list.tail;
+    p->list.tailpred = (struct Node *)&p->list.head;
+    return p;
+}
+static inline struct IORequest *make_request(struct MsgPort *reply)
+{
+    struct IORequest *r = AllocMem(sizeof(*r));
+    if (!r) return 0;
+    r->msg.node.type = 7;                      // NT_REPLYMSG: not in use
+    r->msg.reply = reply;
+    r->msg.len = sizeof(*r);
+    return r;
+}
 // dos and intuition, through the program's Env
 struct Env { void *dos, *intui; };
+#define OLD_DOS (LIB_VERSION(e->dos) < 36)      // Kickstart 1.3 (34)
 #define MODE_OLD 1005
 #define MODE_NEW 1006
 #define Open(n, m)      LVO(e->dos, 30, 0, n, m, 0, 0, 0, 0, 0)
@@ -63,9 +86,16 @@ struct Env { void *dos, *intui; };
 #define Rename(a, b)    LVO(e->dos, 78, 0, a, b, 0, 0, 0, 0, 0)
 #define Lock(n)         LVO(e->dos, 84, 0, n, -2, 0, 0, 0, 0, 0)
 #define UnLock(l)       LVO(e->dos, 90, 0, l, 0, 0, 0, 0, 0, 0)
+#define Examine(l, f)   LVO(e->dos, 102, 0, l, f, 0, 0, 0, 0, 0)
+#define Info(l, i)      LVO(e->dos, 114, 0, l, i, 0, 0, 0, 0, 0)
 #define CurrentDir(l)   LVO(e->dos, 126, 0, l, 0, 0, 0, 0, 0, 0)
 #define IoErr()         ((LONG)LVO(e->dos, 132, 0, 0, 0, 0, 0, 0, 0, 0))
+#define DateStamp(p)    LVO(e->dos, 192, 0, p, 0, 0, 0, 0, 0, 0)
+#define DeviceProc(n)   LVO(e->dos, 174, 0, n, 0, 0, 0, 0, 0, 0)
+#define SetComment(n, c) LVO(e->dos, 180, 0, n, c, 0, 0, 0, 0, 0)
+#define SetProtection(n, m) LVO(e->dos, 186, 0, n, m, 0, 0, 0, 0, 0)
 #define Delay(t)        LVO(e->dos, 198, 0, t, 0, 0, 0, 0, 0, 0)
+// from here on Kickstart 2.0 and later; in 1.3 these places lie behind the end of the library's table
 #define System(c)       LVO(e->dos, 606, 0, c, 0, 0, 0, 0, 0, 0)
 #define LockDosList(f)  LVO(e->dos, 654, 0, f, 0, 0, 0, 0, 0, 0)
 #define UnLockDosList(f) LVO(e->dos, 660, 0, f, 0, 0, 0, 0, 0, 0)
@@ -74,8 +104,8 @@ struct Env { void *dos, *intui; };
 #define RemDosEntry(n)  LVO(e->dos, 672, 0, n, 0, 0, 0, 0, 0, 0)
 #define AddDosEntry(n)  LVO(e->dos, 678, 0, n, 0, 0, 0, 0, 0, 0)
 #define MakeDosEntry(n, t) ((struct Volume *)LVO(e->dos, 696, 0, n, t, 0, 0, 0, 0, 0))
-#define DateStamp(p)    LVO(e->dos, 192, 0, p, 0, 0, 0, 0, 0, 0)
-enum { LDF_READ = 1, LDF_WRITE = 2, LDF_DEVICES = 4, LDF_VOLUMES = 8, LDF_ASSIGNS = 16, DLT_DIRECTORY = 1, DLT_VOLUME = 2 };
+#define FreeDosEntry(n) LVO(e->dos, 702, 0, n, 0, 0, 0, 0, 0, 0)
+enum { LDF_READ = 1, LDF_WRITE = 2, LDF_DEVICES = 4, LDF_VOLUMES = 8, LDF_ASSIGNS = 16, DLT_DEVICE = 0, DLT_DIRECTORY = 1, DLT_VOLUME = 2 };
 
 // The shared folder's window (cores/*/rtl amiga_share.v): the flag words, a request and its answer, 4 KB of data. And what the application writes into the part no request reaches
 // (amiga_share.cc, share_mark): a name, a version, and a number that is 0 while no folder is chosen and changes with every other folder.
@@ -84,4 +114,5 @@ enum { LDF_READ = 1, LDF_WRITE = 2, LDF_DEVICES = 4, LDF_VOLUMES = 8, LDF_ASSIGN
 #define WINDOW_DATA ((UBYTE *)0xDD5000)
 #define WINDOW ((volatile const UBYTE *)0xDD4400)
 #define WINDOW_NAME "TRXSHARE"
+#define HANDLER "SYS:L/trxshare-handler"      // our driver, on the system disk
 #endif

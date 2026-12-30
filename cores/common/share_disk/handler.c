@@ -5,7 +5,10 @@
 //   no folder chosen   SHARE: is an empty drive, there is no volume and no icon; MiSTer: exists, and the application answers for it from its own memory (AmigaVision writes the crop table there)
 //   a folder chosen    the volume Shared: is in the list of the system, and the Workbench hears of a disk that was put in; without a folder again it hears of a disk that was taken out
 // MiSTer: is an assign to the root of SHARE:, made when nothing has that name yet; a program written for MiSTer finds it with and without a folder.
-#include "amiga.h"
+// Kickstart 1.3 and later. Where the calls of 2.0 are missing, amiga.h and doslist.h have the way of 1.3.
+// The same file is a command too (T388): started from a shell or a startup file it puts SHARE: into the system's list and starts itself as its handler. That is how the systems without
+// Devs/DOSDrivers get it (install.c). It always ends with return code 0: a startup file must not stop because of it.
+#include "doslist.h"
 
 enum { ACTION_CURRENT_VOLUME = 7, ACTION_LOCATE_OBJECT = 8, ACTION_FREE_LOCK = 15, ACTION_DELETE_OBJECT = 16, ACTION_RENAME_OBJECT = 17, ACTION_COPY_DIR = 19, ACTION_SET_PROTECT = 21,
        ACTION_CREATE_DIR = 22, ACTION_EXAMINE_OBJECT = 23, ACTION_EXAMINE_NEXT = 24, ACTION_DISK_INFO = 25, ACTION_INFO = 26, ACTION_FLUSH = 27, ACTION_SET_COMMENT = 28, ACTION_PARENT = 29, ACTION_INHIBIT = 31,
@@ -13,14 +16,15 @@ enum { ACTION_CURRENT_VOLUME = 7, ACTION_LOCATE_OBJECT = 8, ACTION_FREE_LOCK = 1
        ACTION_SEEK = 1008, ACTION_IS_FILESYSTEM = 1027, ACTION_EXAMINE_FH = 1034,
        ACTION_TRX_STARTED = 0x54525831 };                       // no packet of AmigaDOS: tells the application that nobody holds a file or a lock of the time before; one that does not know it answers with an error
 enum { ERROR_NO_FREE_STORE = 103, ERROR_OBJECT_NOT_FOUND = 205, ERROR_ACTION_NOT_KNOWN = 209, ERROR_NO_DISK = 226 };
-enum { SHARED_LOCK = -2, ID_NO_DISK_PRESENT = -1, ID_WRITE_PROTECTED = 80, ID_VALIDATED = 82, ID_FFS_DISK = 0x444F5301 };
+enum { SHARED_LOCK = -2, ID_NO_DISK_PRESENT = -1, ID_WRITE_PROTECTED = 80, ID_VALIDATED = 82, ID_FFS_DISK = 0x444F5301, ID_OFS_DISK = 0x444F5300 };
 enum { TR_ADDREQUEST = 9, UNIT_MICROHZ = 0, IND_WRITEEVENT = 11, IECLASS_DISKREMOVED = 0x0F, IECLASS_DISKINSERTED = 0x10 };
 #define BLOCK 4096                                             // the data part of the window
 #define LOOK_US 500000                                         // how often the folder's number is read,
 #define RETRY_US 20000                                         // and how soon again when somebody else holds the list of the volumes
 
 struct Handler {
-    void *dos;                                                 // first: the calls of dos.library go through it (amiga.h)
+    struct Env env;                                            // dos.library, for doslist.h
+    int old;                                                   // Kickstart 1.3
     struct MsgPort *mine;
     struct IORequest *tick, *nap, *input;                      // the next look; the wait for an answer; the messages to the Workbench
     struct Volume *volume;
@@ -191,7 +195,7 @@ static void packet(struct Handler *e, struct DosPacket *p)
                 id->used = REQ(16);
                 if (REQ(24)) id->state = ID_WRITE_PROTECTED;    // an application that does not say it leaves the 0
             }
-            id->type = ID_FFS_DISK;
+            id->type = e->old ? ID_OFS_DISK : ID_FFS_DISK;      // the Workbench of 1.x knows the one, and what looks at it later wants the other
             id->volume = BPTR(e->volume);
             id->inuse = -1;
         }
@@ -310,67 +314,88 @@ static void tell_workbench(struct Handler *e, UBYTE cls)        // as trackdisk'
     e->told = 1;
 }
 
+static void date_now(struct Env *e, struct Volume *v)
+{
+    DateStamp(&v->days);
+}
+
 // The list of the system follows the folder. False when somebody else has the list: a file system must not wait for it, because who has it may be waiting for the file system.
 static int follow(struct Handler *e)
 {
+    const ULONG all = LDF_WRITE | LDF_DEVICES | LDF_VOLUMES | LDF_ASSIGNS;
     int want = folder();
     if (want < 0) want = 0;
     if (want == e->shown && e->alias) return 1;
-    const ULONG l = AttemptLockDosList(LDF_WRITE | LDF_DEVICES | LDF_VOLUMES | LDF_ASSIGNS);
-    if (l <= 1) return 0;                                       // 0 or, before V39, 1
+    const ULONG l = list_lock(&e->env, all, 0);
+    if (!l) return 0;
     UBYTE cls = 0;
     if (!e->alias) {
         e->alias = 1;
-        if (!FindDosEntry(l, "MiSTer", LDF_DEVICES | LDF_VOLUMES | LDF_ASSIGNS)) {
+        if (!list_find(&e->env, l, "MiSTer", LDF_DEVICES | LDF_VOLUMES | LDF_ASSIGNS)) {
             struct FileLock *root = new_lock(e, 0, SHARED_LOCK);
-            struct Volume *n = root ? MakeDosEntry("MiSTer", DLT_DIRECTORY) : 0;
+            struct Volume *n = root ? list_make(&e->env, "MiSTer", DLT_DIRECTORY) : 0;
             if (n) {
                 n->task = e->mine;
                 n->lock = BPTR(root);
-                AddDosEntry(n);
+                list_add(&e->env, n, "MiSTer");
             }
         }
     }
     if (e->shown && want != e->shown) {                         // another folder: the disk goes now and comes with the next look
-        RemDosEntry(e->volume);
+        list_rem(&e->env, e->volume);
         e->shown = 0;
         cls = IECLASS_DISKREMOVED;
     } else if (want && !e->shown) {
-        DateStamp(&e->volume->days);
-        if (AddDosEntry(e->volume)) {                           // refused while an assign or a device has the name: asked again with every look
+        date_now(&e->env, e->volume);
+        if (list_add(&e->env, e->volume, "Shared")) {           // refused while an assign or a device has the name: asked again with every look
             e->shown = want;
             cls = IECLASS_DISKINSERTED;
         }
     }
-    UnLockDosList(LDF_WRITE | LDF_DEVICES | LDF_VOLUMES | LDF_ASSIGNS);
+    list_unlock(&e->env, all);
     if (cls) tell_workbench(e, cls);
     return 1;
 }
+static LONG command(void)                                        // started from a shell or a startup file
+{
+    struct Env env, *e = &env;
+    if (folder() < 0) return 0;                                  // another machine: nothing is loaded, nothing is in the list
+    e->dos = OpenLibrary("dos.library", 34);
+    if (e->dos) {
+        mount_share(e);
+        CloseLibrary(e->dos);
+    }
+    return 0;
+}
 
-__attribute__((section(".entry"))) void entry(void)
+__attribute__((section(".entry"))) LONG entry(void)
 {
     struct { UBYTE x[92]; struct MsgPort port; } __attribute__((packed)) *me = FindTask();     // struct Process: pr_MsgPort behind the task
+    if (*(LONG *)((char *)me + 172)) return command();          // pr_CLI: AmigaDOS starts a handler without one
     struct Handler h, *e = &h;
     for (unsigned i = 0; i < sizeof(h); i++) ((UBYTE *)e)[i] = 0;
     WaitPort(&me->port);
     struct DosPacket *start = (struct DosPacket *)GetMsg(&me->port)->node.name;
     struct DeviceNode *node = BADDR(start->arg[2]);
-    struct MsgPort *tport = CreateMsgPort(), *nport = CreateMsgPort(), *iport = CreateMsgPort();
-    e->mine = CreateMsgPort();
-    e->dos = OpenLibrary("dos.library", 37);
+    struct MsgPort *tport = make_port(), *nport = make_port(), *iport = make_port();
+    e->mine = make_port();
+    e->env.dos = OpenLibrary("dos.library", 34);
     if (tport && nport && iport) {
-        e->tick = CreateIORequest(tport, sizeof(struct IORequest));
-        e->nap = CreateIORequest(nport, sizeof(struct IORequest));
-        e->input = CreateIORequest(iport, sizeof(struct IORequest));
+        e->tick = make_request(tport);
+        e->nap = make_request(nport);
+        e->input = make_request(iport);
     }
-    if (e->dos) e->volume = MakeDosEntry("Shared", DLT_VOLUME);
+    if (e->env.dos) {
+        e->old = LIB_VERSION(e->env.dos) < 36;
+        e->volume = list_make(&e->env, "Shared", DLT_VOLUME);
+    }
     if (!e->mine || !e->tick || !e->nap || !e->input || !e->volume) {
         e->mine = &me->port;
         answer(e, start, 0, ERROR_NO_FREE_STORE);
-        return;
+        return 0;
     }
     e->volume->task = e->mine;
-    e->volume->disk_type = ID_FFS_DISK;
+    e->volume->disk_type = e->old ? ID_OFS_DISK : ID_FFS_DISK;
     node->task = e->mine;                                       // one process for all, now and later
     const int here = folder() >= 0 && !OpenDevice("timer.device", UNIT_MICROHZ, e->tick) && !OpenDevice("timer.device", UNIT_MICROHZ, e->nap);
     if (here && OpenDevice("input.device", 0, e->input)) e->input = 0;
