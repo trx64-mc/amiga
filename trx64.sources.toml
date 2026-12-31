@@ -879,18 +879,6 @@ commit = "082106aa073d8b38099ebea94d0d2959673d7310"
 archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
 
 [[source.file]]
-from = "blocks/host-platform/large-core-host/contract/VERSION"
-to = "contract/VERSION"
-sha256 = "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3"
-mode = "100644"
-
-[[source.file]]
-from = "blocks/host-platform/large-core-host/contract/layer2_ports.txt"
-to = "contract/layer2_ports.txt"
-sha256 = "aaf4073dbc784db4acd7e6cbf27fcf23f184121aff66c6d2c8eac4001d4083db"
-mode = "100644"
-
-[[source.file]]
 from = "blocks/host-platform/large-core-host/app_i2c.v"
 to = "host/app_i2c.v"
 sha256 = "505afb25cf9d0824d61dce57192dd38a3b24cbb1a1df09eb97749b20144ffb7e"
