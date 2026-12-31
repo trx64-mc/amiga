@@ -303,10 +303,10 @@ mode = "100644"
 
 [[source]]
 id = "host-platform/gideon-io-misc"
-release = "kit-0.1.0"
+release = "kit-0.3.0"
 repository = "trx64-mc/sdk-foundation"
-commit = "082106aa073d8b38099ebea94d0d2959673d7310"
-archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+commit = "1d023ea6b5ddbeea1caef5dc7848417640cc5408"
+archive_sha256 = "4d0b46a81964ec16662542052baccdb208833535a6d7381b4d705bb99bcf07f5"
 
 [[source.file]]
 from = "blocks/host-platform/gideon-io-misc/itu.vhd"
@@ -359,7 +359,7 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/gideon-io-misc/slip_encoder.vhd"
 to = "vendor/gideon/fpga/io/uart_lite/vhdl_source/slip_encoder.vhd"
-sha256 = "b2bcbf0f5d6772410ec92d6e72437676ac4eea2edb5ecf639060794035ed4558"
+sha256 = "18046f7517ccbda3493424c7121caa2e9e85283cfc5a6e9c4346e25f289e7354"
 mode = "100644"
 
 [[source.file]]
@@ -873,10 +873,22 @@ mode = "100644"
 
 [[source]]
 id = "host-platform/large-core-host"
-release = "kit-0.1.0"
+release = "kit-0.3.0"
 repository = "trx64-mc/sdk-foundation"
-commit = "082106aa073d8b38099ebea94d0d2959673d7310"
-archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+commit = "1d023ea6b5ddbeea1caef5dc7848417640cc5408"
+archive_sha256 = "4d0b46a81964ec16662542052baccdb208833535a6d7381b4d705bb99bcf07f5"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/contract/VERSION"
+to = "contract/VERSION"
+sha256 = "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/contract/layer2_ports.txt"
+to = "contract/layer2_ports.txt"
+sha256 = "aaf4073dbc784db4acd7e6cbf27fcf23f184121aff66c6d2c8eac4001d4083db"
+mode = "100644"
 
 [[source.file]]
 from = "blocks/host-platform/large-core-host/app_i2c.v"
@@ -947,7 +959,7 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/large-core-host/case_leds.v"
 to = "host/case_leds.v"
-sha256 = "22b0d1a93de85f2e23c0b3e5617790cb25cb42dea46575e161fecc7cbcebccba"
+sha256 = "0b0425d1bc0562eacde81e8eb9735107d1248367fc6bb1c08b8b20ba3a3e55fd"
 mode = "100644"
 
 [[source.file]]
@@ -1007,7 +1019,7 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/large-core-host/variants/core-example/gideon_vhdl.tcl"
 to = "host/gideon_vhdl.tcl"
-sha256 = "e1d37b8859406196e7bd40346ecf839075610d718a3361a78298e0c1880371f8"
+sha256 = "94d68d26f5bf98cb46c49620b20eba0d1a9ccc8ee209b7153e22ce93346adae3"
 mode = "100644"
 
 [[source.file]]
@@ -1067,7 +1079,7 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/large-core-host/variants/amiga/hdmi_timing.v"
 to = "host/hdmi_timing.v"
-sha256 = "b15218f894cd6cecf01ab3fe2d600c2a5621813642a0220804287007713a41b8"
+sha256 = "4a7108cbf38e9d02a80a4ad303473fda25ef980e92ea6846c6639482a0bc0b53"
 mode = "100644"
 
 [[source.file]]
@@ -1121,7 +1133,7 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/large-core-host/pins.xdc"
 to = "host/pins.xdc"
-sha256 = "4285a41fb9db6ab860be263191ba739110a3cf20e22a16496595c2aa7957632f"
+sha256 = "b34680f478ae435e68957f747a94840ef4f567172cd5bf3943511a6bf2736a2f"
 mode = "100644"
 
 [[source.file]]
@@ -1230,6 +1242,12 @@ mode = "100644"
 from = "blocks/host-platform/large-core-host/vic_scaler.v"
 to = "host/vic_scaler.v"
 sha256 = "256ffaa8d4cd613d603e058316ab82eb42959f03ff75958f09a402f026e28e6e"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/spdif_out.v"
+to = "host/spdif_out.v"
+sha256 = "7d5ccc5606918a7523be9db16a9683c6d4851e7f91ad6ae071f60463d85fb50d"
 mode = "100644"
 
 [[source]]
@@ -1625,27 +1643,33 @@ mode = "100644"
 
 [[source]]
 id = "repo/stage"
-release = "stage-0.0.0"
+release = "stage-1.2.0"
 repository = "trx64-mc/sdk-foundation"
-commit = "4dd31ce28e40d8aa57f7cad945b35f0060382070"
-archive_sha256 = "5065b0d4137fcee8792e42dbea682943c4eb95861def48fe578fc2e1a7076ec5"
+commit = "68dae77f794a6ead3744856b98307e12728b29f4"
+archive_sha256 = "ce1497f634e5a31a18b56cac1ce9b4a9fe0318a41426478da0b82dc21d903190"
 
 [[source.file]]
-from = "blocks/repo/stage/history/330b2fcdc358/tools/build_core.sh"
+from = "blocks/repo/stage/tools/build_core.sh"
 to = "tools/build_core.sh"
 sha256 = "330b2fcdc35817e48d09981a44d116c0a8750d169e1439992486917a67f6fd85"
 mode = "100755"
 
 [[source.file]]
-from = "blocks/repo/stage/history/c75d851026f2/tools/build_core.tcl"
+from = "blocks/repo/stage/tools/build_core.tcl"
 to = "tools/build_core.tcl"
-sha256 = "c75d851026f23c1a9e18d4beef449ec965c30988c04f2d053929f1ffc4cca69e"
+sha256 = "add2a5c19f030384b63b4803819c67ad89d4fe3e01415197670fb9b71a40d240"
 mode = "100644"
 
 [[source.file]]
-from = "blocks/repo/stage/history/adf2524034a0/tools/stage_core.py"
+from = "blocks/repo/stage/tools/stage_core.py"
 to = "tools/stage_core.py"
 sha256 = "adf2524034a018a3f2c0b4162b1eb71df09583f653ff84e17a59664f8f049018"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/repo/stage/tools/LICENSE-stage.txt"
+to = "tools/LICENSE-stage.txt"
+sha256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
 mode = "100644"
 
 [[source]]

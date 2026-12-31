@@ -371,10 +371,10 @@ mode = "100644"
 
 [[source]]
 id = "host-platform/large-core-host"
-release = "kit-0.1.0"
+release = "kit-0.3.0"
 repository = "trx64-mc/sdk-foundation"
-commit = "082106aa073d8b38099ebea94d0d2959673d7310"
-archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+commit = "1d023ea6b5ddbeea1caef5dc7848417640cc5408"
+archive_sha256 = "4d0b46a81964ec16662542052baccdb208833535a6d7381b4d705bb99bcf07f5"
 
 [[source.file]]
 from = "blocks/host-platform/large-core-host/variants/amiga/hdmi_out.v"
@@ -385,11 +385,17 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/large-core-host/variants/amiga/top.v"
 to = "cores/amiga/host/top.v"
-sha256 = "ed5982f134eebf64daf7101406df5ee8dde78bbbf163490cd695c5e320bac4e8"
+sha256 = "f1415ee65c79db1a848ab88d6884cb4dfb0ffdf97094f75e2243b1777eb670a3"
 mode = "100644"
 
 [[source.file]]
 from = "blocks/host-platform/large-core-host/ultimate_sys.vhd"
 to = "cores/amiga/host/ultimate_sys.vhd"
-sha256 = "677c80f22174fa511322cb6657d806756ef0dd869930b0fef79963c00bd35a57"
+sha256 = "159a543b3f880d6a9dfd8da955e8804a45b7795d31305b61f01d572726742609"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/spdif_out.v"
+to = "cores/amiga/host/spdif_out.v"
+sha256 = "7d5ccc5606918a7523be9db16a9683c6d4851e7f91ad6ae071f60463d85fb50d"
 mode = "100644"
