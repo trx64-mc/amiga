@@ -62,7 +62,7 @@ RARGS="$T/bundles/desc_own.bin" amigaapp run amiga_desc test_desc.cc $AMD
 amigaapp run amiga_hotkeys test_hotkeys.cc $AMD
 # every key of its menu against its golden (amiga_keywalk: golden/keywalk_amiga.txt, ids_amiga.txt) and every row, setting value and operation of its declaration over the API (amiga_uicover)
 amigaapp run amiga_keywalk test_keywalk.cc libfiles.cc instfiles.cc instcore.cc $AMD
-amigaapp run amiga_uicover test_uicover.cc uiapp.cc libfiles.cc $SVC $AMD
+amigaapp run amiga_uicover test_uicover.cc uiapp.cc appdlg.cc libfiles.cc $SVC $AMD
 amigaapp run amiga_volume test_volume.cc $AMA
 amigaapp run amiga_tone test_tone.cc $AMA
 amigaapp run amiga_baseset test_baseset.cc amiga.cc newhdf.cc amiga_hdrom.cc amiga_share.cc amiga_crop.cc $BASEL
@@ -78,7 +78,7 @@ amigaapp run amiga_home test_home.cc menuctl.cc picklist.cc filemgr.cc menukeyta
 amigaapp control home_not_stored libfiles.cc 's/    ops_call(c, "settings.set", in, 2, &r);/    (void)r;/' test_home.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc newhdf.cc amiga_hdrom.cc amiga_share.cc amiga_crop.cc libfiles.cc $BASEL
 # T192.3 D30: the menu opens where it was left ("Menu opens at" = Last screen): area, tab, row, Library folder and file, scroll; Home (F1) as before; what is gone falls back
 amigaapp run amiga_reopen test_reopen.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc newhdf.cc amiga_hdrom.cc amiga_share.cc amiga_crop.cc libfiles.cc $BASEL
-amigaapp run amiga_uiapp test_uiapp.cc uiapp.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc newhdf.cc amiga_hdrom.cc amiga_share.cc amiga_crop.cc libfiles.cc $SVC $BASEL
+amigaapp run amiga_uiapp test_uiapp.cc uiapp.cc appdlg.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc newhdf.cc amiga_hdrom.cc amiga_share.cc amiga_crop.cc libfiles.cc $SVC $BASEL
 amigaapp run amiga_winslot test_winslot.cc $AM
 amigaapp control win_overflow winslot.cc 's/if (c->io->rd(w->dlog_status) \& 2) {/if (false) {/' test_winslot.cc $AM
 amigaapp control win_idle winslot.cc 's/now - f.last_ms >= w->idle_flush_ms || //' test_winslot.cc $AM

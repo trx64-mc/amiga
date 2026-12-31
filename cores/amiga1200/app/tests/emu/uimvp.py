@@ -64,7 +64,7 @@ STEPS = [
     ('m', '[ui] key right -> taken', '33b-picture-question-open'),
     ('k', 'space', '33c-picture-kept-by-a-board-key'),
     ('m', '[ui] answer no -> taken', '33d-picture-reverted-by-answer'),
-    ('m', '[ui] op settings.reset_defaults -> asked', '34-rest-question-on-screen'),
+    ('m', '[ui] op settings.reset_to_host -> asked', '34-rest-question-on-screen'),
     ('x', 'wait 40000', None),                 # python reads the question from the state meanwhile
     ('k', 'larrow', '35-answered-no-on-screen'),
     ('m', '[ui] answer yes -> gone', '36-late-remote-answer-gone'),
@@ -225,8 +225,8 @@ try:
         check(s.get('dialog') is None and s.get('keys_owner') == 'menu', 'Q7 the question is gone and the menu has the keys again')
         check(next((it for it in s['items'] if it['id'] == pic['id']), {}).get('value') == kept, 'Q7 the previous Picture is back (%s)' % kept)
     # ---- REST asks (D18, D19a) --------------------------------------------------------------------------------------------------------------------------
-    st, b = rest('POST', '/v1/ops/settings.reset_defaults', {})
-    check(st == 202 and j(b).get('r') == 'asked', 'D19a POST /v1/ops/settings.reset_defaults answers asked (202)')
+    st, b = rest('POST', '/v1/ops/settings.reset_to_host', {})
+    check(st == 202 and j(b).get('r') == 'asked', 'D19a POST /v1/ops/settings.reset_to_host answers asked (202)')
     s = state(); q = (s.get('dialog') or {}).get('q'); check(q is not None, 'the REST question is in the state')
     shot('34-rest-question-on-screen')
     shot('35-answered-no-on-screen')                                   # the script presses the left arrow: <- on the screen answers no

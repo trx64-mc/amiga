@@ -426,7 +426,7 @@ int main()
         CHECK(!fyr.empty());
         CHECK_STR(send("{\"do\":\"select\",\"item\":\"" + fyr + "\"}").c_str(), "taken");
         int st_r = 0;
-        std::string br = http("POST", "/v1/ops/files.delete_job?t=" + tok, "", "", &st_r);
+        std::string br = http("POST", "/v1/ops/files.delete?t=" + tok, "{\"path\":\"/usb0/games/y.adf\"}", "", &st_r);
         CHECK_EQ(st_r, 202);
         CHECK(has(br, "asked"));
         pump();
@@ -524,7 +524,7 @@ int main()
         pump();
         std::string sp = snap();
         CHECK(has(sp, "\"keys_owner\":\"picture\""));
-        CHECK(has(sp, "Keep this picture?") && has(sp, "\"default\":\"no\"") && has(sp, "\"timeout_ms\":8000"));
+        CHECK(has(sp, "Keep this picture?") && has(sp, "\"default\":\"no\"") && has(sp, "\"timeout_ms\":12000"));
         CHECK_STR(send("{\"do\":\"activate\",\"item\":\"x\"}").c_str(), "blocked");        // nothing beneath it can be activated
         g_ui = true; uiapp_local_key(KEY_DOWN); g_ui = false;                         // the board's key: the answer yes, not a menu key
         CHECK_EQ(M->selected(), sel0);
@@ -585,13 +585,13 @@ int main()
     int other_v = (before + 1) % s0set.nvalues;
     send("{\"do\":\"set\",\"key\":\"" + key + "\",\"value\":\"" + s0set.values[other_v] + "\"}");
     CHECK_EQ(st.value(0), other_v);
-    b = http("POST", "/v1/ops/settings.reset_defaults?t=" + tok, "", "", &st_);
+    b = http("POST", "/v1/ops/settings.reset_to_host?t=" + tok, "", "", &st_);
     CHECK_EQ(st_, 202); CHECK(has(b, "\"r\":\"asked\""));
     pump();
     CHECK_EQ(st.value(0), other_v);                                                // nothing ran
     sl = snap();
     CHECK(has(sl, "\"dialog\":{\"q\":") && has(sl, "\"destructive\":true"));
-    b = http("POST", "/v1/ops/settings.reset_defaults?t=" + tok, "", "", &st_);   // a second one while the first is open
+    b = http("POST", "/v1/ops/settings.reset_to_host?t=" + tok, "", "", &st_);   // a second one while the first is open
     CHECK_EQ(st_, 409);
     qid = qid_of(sl);
     b = http("POST", "/v1/ui/intent?t=" + tok, "{\"do\":\"answer\",\"q\":\"" + qid + "\",\"choice\":\"yes\"}", "", &st_);
@@ -600,7 +600,7 @@ int main()
     CHECK_EQ(st.value(0), c.desc->settings[0].def);                                // the answer ran it
     // the screen can answer a REST question too
     send("{\"do\":\"set\",\"key\":\"" + key + "\",\"value\":\"" + s0set.values[other_v] + "\"}");
-    b = http("POST", "/v1/ops/settings.reset_defaults?t=" + tok, "", "", &st_);
+    b = http("POST", "/v1/ops/settings.reset_to_host?t=" + tok, "", "", &st_);
     CHECK_EQ(st_, 202);
     pump();
     g_ui = true; M->key(KEY_RETURN); g_ui = false;                                  // RETURN on the screen
@@ -608,7 +608,7 @@ int main()
     CHECK_EQ(st.value(0), c.desc->settings[0].def);
     // a key that leaves the screen cancels a REST question too, and says so like <- does
     send("{\"do\":\"set\",\"key\":\"" + key + "\",\"value\":\"" + s0set.values[other_v] + "\"}");
-    http("POST", "/v1/ops/settings.reset_defaults?t=" + tok, "", "", &st_);
+    http("POST", "/v1/ops/settings.reset_to_host?t=" + tok, "", "", &st_);
     CHECK_EQ(st_, 202);
     pump();
     CHECK(M->remote_asking());
@@ -626,12 +626,12 @@ int main()
     CHECK(g_open);
     g_appdlg = true;
     for (int i = 0; i < 3; i++) {
-        b = http("POST", "/v1/ops/settings.reset_defaults?t=" + tok, "", "", &st_);
+        b = http("POST", "/v1/ops/settings.reset_to_host?t=" + tok, "", "", &st_);
         CHECK_EQ(st_, 409);
         CHECK(has(b, "\"r\":\"busy\"") && has(b, "the keys belong to"));              // the intent's own busy, not the record shortage
     }
     g_appdlg = false;
-    b = http("POST", "/v1/ops/settings.reset_defaults?t=" + tok, "", "", &st_);       // the clock did not move: no stale reclaim helped
+    b = http("POST", "/v1/ops/settings.reset_to_host?t=" + tok, "", "", &st_);       // the clock did not move: no stale reclaim helped
     CHECK_EQ(st_, 202);
     pump();
     g_ui = true; M->key(KEY_F3); g_ui = false;
