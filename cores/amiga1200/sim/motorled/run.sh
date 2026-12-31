@@ -9,7 +9,7 @@ m=$root/cores/amiga1200/rtl/minimig.v
 sed -n '/^module trx_motor_led/,/^endmodule/p' "$m" > "$out/trx_motor_led.v"
 test -s "$out/trx_motor_led.v"
 l2=$here/../../../amiga/layer2_amiga.v
-for pat in '.drv_led(a_drv_led), .drv_hd(a_drv_hd), .frame_done_o(a_frame_done));' "assign drive_leds_n = {1'b1, ~a_drv_hd, ~a_drv_led};" 'a_drv_led, a_drv_hd, a_frame_done;'; do
+for pat in '.drv_led(a_drv_led), .drv_hd(a_drv_hd), .frame_done_o(a_frame_done));' "assign drive_leds_n = {~a_lamp, ~a_drv_hd, ~a_drv_led};" 'a_drv_led, a_drv_hd, a_frame_done;'; do
   [ "$(grep -cF "$pat" "$l2")" = 1 ] || { echo "FAIL: layer2_amiga.v no longer has '$pat' exactly once (the A1200 and the A500 share it)"; exit 1; }
 done
 iverilog -g2012 -Wall -o "$out/tb_motorled" "$here/tb_motorled.v" "$out/trx_motor_led.v"

@@ -84,6 +84,7 @@ module amiga_core #(
     input  wire [63:0]  ddr_cal,
     output wire         drv_led,                    // T159 D2: a drive motor runs, or the hard disk is accessed (sys_clk)
     output wire         drv_hd,                     // T159 D4: the hard disk access alone (sys_clk)
+    output wire         drv_lamp,                   // T385 D3: the audio filter is on (the Amiga's bright power LED, CIA-A PA1 low; sys_clk)
     output wire         frame_done_o,               // T188 D3: a toggle (sys_clk) when a field is complete in the DDR2 (amiga_fb field_tgl, the machine's field rate also in interlace, where frame_done_tgl is half of it); the host's HDMI timing follows it
     // the chipset's raw line and vertical sync (sys_clk, high = active): top.v counts the lines between two vertical syncs for the machine's rate (50 / 60 Hz)
     output wire         av_hs,
@@ -344,6 +345,7 @@ module amiga_core #(
     assign running = ~hold;
     assign drv_led = motor_led;
     assign drv_hd = motor_hd;
+    assign drv_lamp = pwr_led;
     assign frame_done_o = fld_tgl;
 
     // ---------------------------------------------------------------- the machine's rate for the A/V port

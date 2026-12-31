@@ -6,7 +6,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 out=$here/build; mkdir -p "$out"
 l2=$here/run_l2.sh
-grep -qF "assign drive_leds_n = {1'b1, ~a_drv_hd, ~a_drv_led};" "$here/../layer2_amiga.v"
+grep -qF "assign drive_leds_n = {~a_lamp, ~a_drv_hd, ~a_drv_led};" "$here/../layer2_amiga.v"
 FRAMES=18 DISK=1 MODE=disk MOTORCHK=1 OUT_SUFFIX=a5motor sh "$l2" > "$out/a5motor.log" 2>&1 || { tail -20 "$out/a5motor.log"; echo "FAIL build/run"; exit 1; }
 grep -E 'drv_led|FAIL|PASS' "$out/a5motor.log"
 grep -q 'PASS tb_l2 errors=0' "$out/a5motor.log"
