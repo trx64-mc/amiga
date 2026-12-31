@@ -6,7 +6,7 @@ Where the files of [trx64-mc/amiga](https://github.com/trx64-mc/amiga) come from
 |---|---|
 | `cores/amiga/`, `cores/amiga1200/` | [Jondalar/TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore) at commit `e533da14072614975b01322ec6ce07dbc3b478c9` (T336 D7: a plain copy; the history stays in MultiCore). Details below |
 | everything `ci/upstream.toml` gives to upstream | [trx64-mc/core-example](https://github.com/trx64-mc/core-example); a folder with a `FROM` names its own source, commit and edits |
-| `host/`, `cores/common/`, `vendor/`, `contract/`, `tools/vivado_lib.tcl`, `cores/<id>/host/`, `cores/<id>/rtl/src/` and the other files `trx64.sources.toml` and `cores/<id>/trx64.sources.toml` list | copies from [trx64-mc/sdk-foundation](https://github.com/trx64-mc/sdk-foundation) (kit-0.1.0, commit `082106aa`). Those two files record block, original path and SHA-256 of every file; the files are this repository's and may be changed. The blocks are listed below |
+| `host/`, `cores/common/`, `vendor/`, `contract/`, `tools/vivado_lib.tcl`, `cores/<id>/host/`, `cores/<id>/rtl/src/` and the other files `trx64.sources.toml` and `cores/<id>/trx64.sources.toml` list | copies from [trx64-mc/sdk-foundation](https://github.com/trx64-mc/sdk-foundation) (kit-0.1.0, commit `082106aa`; the files of the LEDs, the S/PDIF output and the SD port from kit-0.3.0). Those two files record block, original path and SHA-256 of every file; the files are this repository's and may be changed. The blocks are listed below |
 | the SDK | not in git: `sdk.pin` names the release of TRX64U MultiCore and its SHA-256 |
 | the build, simulation and emulator images | not in git: `ci/images.env` names them by digest |
 
@@ -46,6 +46,7 @@ The blocks the cores were copied from (`trx64.sources.toml`, `cores/<id>/trx64.s
 | `cpus/cpu-68000-fx68k` | `amiga` | FX68K, Jorge Cwik, GPL v3 |
 | `cpus/cpu-68020-tg68k` | `amiga1200` | TG68K kernel, Tobias Gubener (opencores), patches by MikeJ, Till Harbaum, Rok Krajnc and others, LGPL v3 or later; `tg68k_020.v` is ours |
 | `host-platform/large-core-host`, `av-port`, `hdmi-hdl-util`, `vivado-build-lib`, `gideon-*` | both | the host files a large core is built with (Gideon Zweijtzer's [1541ultimate](https://github.com/GideonZ/1541ultimate), hdl-util/hdmi) |
+| `host-platform/sd-slow` | `amiga` | the SD card port of the host files (`sd_port.vhd`); the A1200 keeps its own `sd_spi` |
 | `trx-services/*`, `drives-and-buses/*`, `cpus/cpu-6502n-gideon`, `chipsets/chipset-c64`, `io-chips/io-via6522` | both | the TRX modules and the IEC / 1541 files the host's top reads |
 
 No ROM, Kickstart, disk image or firmware image is in this repository or in a `.cor` it publishes.

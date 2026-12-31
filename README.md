@@ -10,14 +10,22 @@ Two cores for TRX64U MultiCore on the C64 Ultimate and the Ultimate 64 Elite II 
 Each core is a large core: its own bitstream, its own `.cor`, its own app. Each folder holds its own copy of what it needs
 (the A1200's glue is a fork of the A500's); the driver of the shared folder, `cores/common/share_disk/`, is there once for both.
 
-## New in 0.10.1
+## New in 0.11.0
 
+- **Capture devices**: the HDMI vertical sync now starts together with the horizontal one. A tester's Elgato HD60+, which stayed black, shows both Amiga cores with it.
+- **`Frame follow`**: the followed picture now has the standard line and frame length (a few lines outside the visible picture are one pixel longer). This is for capture cards that stayed black with `Frame follow` on ([#524](https://github.com/Jondalar/TRX64U-MultiCore/issues/524)); if yours still does, please write it there. After you switch it on, wait about 30 seconds before you judge the picture.
+- **Sound on the optical S/PDIF output**, beside HDMI and the analogue output.
+- **Case LEDs**: they show what you choose in F8 of the host (`LED 1`, `LED 2`, `LED 3`). These cores drive a drive lamp (a floppy motor runs or the hard disk is accessed), a hard disk lamp and the machine lamp, which is the Amiga's audio filter.
+- **`Sync pause` and `Confirm time`** of the host are used by the core too, when you change the picture mode. The LED rows, `Sync pause` and `Confirm time` are set in MultiCore 0.4.1.
+- **Kickstart versions**: the `Kickstart file` list names a known dump, and the host's ROM import (F8 System > `Cores and ROMs`, key **I**) finds a known dump under any file name. No file is refused for its checksum.
+- **For scripts on the network**: the core describes status panels (floppy drives, hard disks, machine) and its own operations (mount and reset, create a blank HDF, insert the driver disk) to clients of its web interface.
 - **Every Kickstart in the folder is found** ([#570](https://github.com/Jondalar/TRX64U-MultiCore/issues/570)): up to 32 files instead of the first 8, with long names too, and the menu says which file and which version runs.
 - **The shared folder works with Workbench 1.3 and 2.0** too, not only with 2.1 and later: see [Workbench 1.3 and 2.0](#workbench-13-and-20).
 - **Workbench 2.1 on Kickstart 2.04**: `Install` no longer says that the drawer `Devs/DOSDrivers` is missing ([#537](https://github.com/Jondalar/TRX64U-MultiCore/issues/537)). If your `Install` was refused with 0.10.0, choose
   `Insert driver disk` in the menu again and start `Install` from the new disk.
 - `Insert driver disk` always makes the disk of the core that runs. Before, the disk of an older version could stay on the card.
 - If the shared folder already works for you, for example with Workbench 3.1, you have to do nothing.
+- Built with the TRX64 SDK 0.11.0.
 
 ## New in 0.10.0
 
