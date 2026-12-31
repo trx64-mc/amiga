@@ -597,3 +597,51 @@ regs = [0x1D0, 0]
 per_pad = true
 buttons = ["Up", "Down", "Left", "Right", "Fire (Red)", "Button 2 (Blue)", "Green", "Yellow", "Play", "Reverse (L)", "Forward (R)"]
 default = ["up", "down", "left", "right", "face_bottom", "face_right", "face_left", "face_top", "start", "l", "r"]
+
+# ---- T389: what a client (web page, terminal) shows of the running machine, and the words of the core's own operations (record 12)
+[[panel]]
+title = "FLOPPIES"
+rows = [
+  { label = "DF0", state = "amiga.df0.image" },
+  { label = "DF1", state = "amiga.df1.image" },
+  { label = "DF2", state = "amiga.df2.image" },
+  { label = "DF3", state = "amiga.df3.image" },
+]
+
+[[panel]]
+title = "HARD DISKS"
+rows = [
+  { label = "HD0", state = "amiga.hd0.image" },
+  { label = "HD1", state = "amiga.hd1.image" },
+  { label = "HD2", state = "amiga.hd2.image" },
+  { label = "Shared folder", setting = "Shared folder" },
+]
+
+[[panel]]
+title = "MACHINE"
+rows = [
+  { label = "Kickstart", setting = "Kickstart file (at reload)" },
+  { label = "Chipset", setting = "Chipset (at next reset)" },
+  { label = "Chip RAM", setting = "Chip RAM (at next reset)" },
+  { label = "Slow RAM", setting = "Slow RAM (at next reset)" },
+  { label = "Fast RAM", setting = "Fast RAM (at next reset)" },
+  { label = "System", setting = "System Mode" },
+]
+
+[[command]]
+op = "amiga.mount_reset"
+title = "Mount DF0 and reset"
+help = "Puts an ADF into DF0 and resets the Amiga, so it starts from that disk."
+word = "/bootdisk"
+
+[[command]]
+op = "amiga.create_hdf"
+title = "Create blank HDF"
+help = "Makes an empty hard disk image; give folder, name and size, for example work 250MB."
+word = "/newhdf"
+
+[[command]]
+op = "amiga.share_disk"
+title = "Insert driver disk"
+help = "Puts the disk with the shared-folder driver into the first empty floppy drive."
+word = "/driverdisk"
