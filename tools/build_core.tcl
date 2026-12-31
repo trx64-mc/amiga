@@ -70,6 +70,8 @@ read_verilog [list top.v vic_scaler.v pal_ram.v hdmi_out.v hdmi_timing.v mode_re
   con_ring.v pktport_host.v app_i2c.v overlay.v usb_phy.v $common/iec_bus.v \
   cart_fill.v $common/trx_io.v $common/trx_sys.v $common/dma_win.v pix_layer.v av_rgb.v c64_text.v $common/trx_engine.v \
   $common/drv_dbg.v app_input.v rv_dbg.v bling_io.v case_leds.v reu_ddr_map.v dfx_decouple.v]
+# the S/PDIF encoder (T385): a host copy from before it has no such file, and its top.v does not name the module
+if {[file exists spdif_out.v]} { read_verilog spdif_out.v }
 read_vhdl -library work $gvhdl
 # the A/V port's encoder, which av_rgb.v instantiates
 read_verilog [list $common/av_port.v]
@@ -86,7 +88,7 @@ if {[info exists ::env(TRX_VHDL2008)] && [string tolower $::env(TRX_VHDL2008)] e
 set sv {}
 if {[info exists ::env(TRX_SV)] && [string tolower $::env(TRX_SV)] eq "true"} { set sv -sv }
 foreach f $rtl {
-  if {[string match *.vhd $f]} { read_vhdl {*}$v2008 -library work $f } elseif {[string match *.sv $f]} { read_verilog -sv $f } else { read_verilog {*}$sv $f }
+  if {[string match *.vhd $f] || [string match *.vhdl $f]} { read_vhdl {*}$v2008 -library work $f } elseif {[string match *.sv $f]} { read_verilog -sv $f } else { read_verilog {*}$sv $f }
 }
 read_verilog {*}$sv $bdir/layer2_mono.v
 
@@ -97,6 +99,8 @@ read_xdc ddr2_pins.xdc
 read_xdc pins.xdc
 read_xdc gtp_pins.xdc
 read_xdc usb_pins.xdc
+# the block sd-fast brings the timing of the SD card pins; sd-slow has no such file and needs none
+if {[file exists sd_pins.xdc]} { read_xdc sd_pins.xdc }
 foreach x [lsort [glob -nocomplain $cdir/*.xdc]] { read_xdc $x }
 
 synth_design -top top -part $part -generic FPGA_TYPE=$fpga_type -include_dirs $inc {*}$synth_defs
