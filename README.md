@@ -25,6 +25,7 @@ Each core is a large core: its own bitstream, its own `.cor`, its own app. Each 
   `Insert driver disk` in the menu again and start `Install` from the new disk.
 - `Insert driver disk` always makes the disk of the core that runs. Before, the disk of an older version could stay on the card.
 - If the shared folder already works for you, for example with Workbench 3.1, you have to do nothing.
+- **Bug report** in the core's F8 writes the report now. Before, it did nothing ([#563](https://github.com/Jondalar/TRX64U-MultiCore/issues/563)).
 - Built with the TRX64 SDK 0.11.0.
 
 ## New in 0.10.0
