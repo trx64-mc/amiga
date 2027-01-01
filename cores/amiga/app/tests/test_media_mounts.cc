@@ -298,7 +298,7 @@ int main()
         R a(fs);
         a.boot();
         a.open_menu();
-        a.m->key(KEY_F7);                                                // T212 D1: Storage is a block of the app's settings (F7, APP)
+        a.m->key(KEY_F7);                                                // T212 D1: Storage is a block of the app's settings (F7, Menu)
         CHECK(a.find_row("Persist medium mounts") > 0 && a.find_row("Chip RAM") < 0);
         CHECK(a.find_row("Storage") >= 0 && a.find_row("Storage") < a.find_row("Persist medium mounts"));   // under its heading
         CHECK_STR(a.right(a.find_row("Persist medium mounts")).c_str(), "No");
@@ -611,9 +611,9 @@ int main()
         if (rr != MenuCtl::R_CLOSE) { a.m->dialog(buf, sizeof(buf)); rr = a.m->key(KEY_RETURN); }       // a confirmation first
         CHECK_EQ(rr, MenuCtl::R_CLOSE);
         a.m->open();
-        // S7: F7 is APP: the generic app's settings; the Quick list is gone
+        // S7: F7 is Menu: the generic app's settings; the Quick list is gone
         a.m->key(KEY_F7);
-        CHECK_STR(a.m->tree().a[a.m->area()].name, "APP");
+        CHECK_STR(a.m->tree().a[a.m->area()].name, "Menu");
         const char *app[] = { "Storage", "Persist medium mounts" };       // this rig extends the persist item only (home_extend and hk_extend: test_home, test_hotkeys)
         for (const char *g : app) CHECK(a.find_row(g) >= 0);
         CHECK(a.find_row("Chip RAM") < 0 && a.find_row("Eject DF0") < 0 && a.find_row("Restart Core") < 0);

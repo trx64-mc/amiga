@@ -109,7 +109,7 @@ int main()
         n.m->key(KEY_F3);
         CHECK_STR(n.m->title(), "/");
     }
-    {   // T187 D7, T212 D1: both items are Storage on F7 (APP), not in the machine's F5, and F8 does not list them
+    {   // T187 D7, T212 D1: both items are Storage on F7 (Menu), not in the machine's F5, and F8 does not list them
         Rig f(&gd, &world);
         f.menu();
         f.m->key(KEY_F5);

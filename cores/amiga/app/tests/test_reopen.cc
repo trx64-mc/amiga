@@ -50,7 +50,7 @@ int main()
         Rig f(&gd);
         CHECK(!home_reopen_last(&f.c));
         f.menu();
-        f.m->key(KEY_F7);                                           // T212 D1: the app's settings (APP)
+        f.m->key(KEY_F7);                                           // T212 D1: the app's settings (Menu)
         CHECK(f.find_row("Menu opens at") > 0);
         f.set("Last screen");
         CHECK(home_reopen_last(&f.c));
