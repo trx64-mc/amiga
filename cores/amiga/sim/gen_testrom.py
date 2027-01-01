@@ -386,11 +386,11 @@ w(0x30FC); w(0xF0F0)                   # move.w #$F0F0,(a0)+
 w(0x51C8); w((loop - len(code)) & 0xFFFF)   # dbra d0,loop
 # copper list at $1800 (words written by the CPU)
 cop = [
-    (0x0100, 0x4200 if MODE in ('stress', 'pause', 'load') else 0x1200),      # BPLCON0: 1 bitplane (stress: 4), colour on
+    (0x0100, 0x4200 if MODE in ('stress', 'pause', 'load', 'f586', 's3r4') else 0x1200),      # BPLCON0: 1 bitplane (stress: 4), colour on
     (0x0102, 0x0000), (0x0104, 0x0000),
     (0x0108, 0x0000), (0x010A, 0x0000),
     (0x00E0, 0x0000), (0x00E2, 0x2000),   # BPL1PT
-] + ([(0x00E4, 0x0000), (0x00E6, 0x4000), (0x00E8, 0x0000), (0x00EA, 0x6000), (0x00EC, 0x0000), (0x00EE, 0x8000)] if MODE in ('stress', 'pause', 'load') else []) + [
+] + ([(0x00E4, 0x0000), (0x00E6, 0x4000), (0x00E8, 0x0000), (0x00EA, 0x6000), (0x00EC, 0x0000), (0x00EE, 0x8000)] if MODE in ('stress', 'pause', 'load', 'f586', 's3r4') else []) + [
     (0x008E, 0x2C81), (0x0090, 0xF4C1 if os.environ.get('LOWDIW') else 0x2CC1),   # DIWSTRT / DIWSTOP (LOWDIW: a screen of 200 lines, T346)
     (0x0092, 0x0038), (0x0094, 0x00D0),   # DDFSTRT / DDFSTOP
     (0x0180, 0x0004), (0x0182, 0x0FF0),   # COLOR00, COLOR01
@@ -495,6 +495,64 @@ if MODE == 'dskchg':
     w(0x5279); l(0x102)                # addq.w #1,$102
     w(0x323C); w(1500); w(0x51C9); w(0xFFFE)         # wait
     w(0x6000); w((top - len(code)) & 0xFFFF)         # bra.w top
+# T409: the programs of run_cpuport.sh (tb_cpuport.sv reads their results in chip RAM)
+if MODE == 'share':
+    # S1: 12 requests as MiSTer's file system driver makes them: build the flag word from the one in the window, write it to $DD4000 (the bell),
+    # wait for the word at $DD4002 to equal it (300 polls). $102 requests sent, $104 answered, $106 timed out, $120 = $D07E when done.
+    for a in (0x102, 0x104, 0x106, 0x120): move_w_abs(0, a)
+    w(0x7C0B)                                   # moveq #11,d6
+    top = len(code)
+    move_w_abs(0xA55A, 0xDD4002)
+    w(0x207C); l(0xDD4000)
+    for x in (0x3810, 0x3004, 0x5240, 0x0240, 0x00FF, 0x0644, 0x004E, 0xE14C, 0x8840, 0x3084): w(x)      # the driver's own instructions
+    w(0x5279); l(0x102)
+    w(0x3A3C); w(300)
+    lp = len(code)
+    w(0x3039); l(0xDD4002); w(0xB840); w(0x670C)          # move.w $DD4002,d0 ; cmp.w d0,d4 ; beq.s answered
+    w(0x51CD); w((lp - len(code)) & 0xFFFF)
+    w(0x5279); l(0x106); w(0x6006)                        # timed out ; bra.s next
+    w(0x5279); l(0x104)                                   # answered
+    w(0x51CE); w((top - len(code)) & 0xFFFF)
+    move_w_abs(0xD07E, 0x120)
+if MODE == 'onereq':
+    # S2: 256 places in the fast RAM: word write, long write, two byte writes, TAS, each read back. $104 = wrong values (long), $120 = $D07E when done.
+    for a in (0x104, 0x106, 0x120): move_w_abs(0, a)
+    move_w_abs(0x2000, 0xE80048)                          # AutoConfig: the fast RAM is on
+    w(0x7E00)                                             # moveq #0,d7
+    w(0x207C); l(0x200000); w(0x303C); w(255); w(0x223C); l(0x5A5A1234)
+    top = len(code)
+    def same(): w(0x6702); w(0x5287)                      # beq.s +2 ; addq.l #1,d7
+    w(0x3081); w(0xB250); same()                          # move.w d1,(a0) ; cmp.w (a0),d1
+    w(0x2081); w(0xB290); same()                          # move.l d1,(a0) ; cmp.l (a0),d1
+    w(0x10BC); w(0x0035); w(0x117C); w(0x00C7); w(0x0001) # move.b #$35,(a0) ; move.b #$C7,1(a0)
+    w(0x4AD0)                                             # tas (a0)
+    w(0x0C50); w(0xB5C7); same()                          # cmpi.w #$B5C7,(a0)
+    w(0x0681); l(0x01234567); w(0x5048)                   # addi.l #..,d1 ; addq.w #8,a0
+    w(0x51C8); w((top - len(code)) & 0xFFFF)
+    w(0x23C7); l(0x104)
+    move_w_abs(0xD07E, 0x120)
+if MODE == 'f586':
+    # S3: pseudo-random word reads of the fast RAM by a program that itself runs from the fast RAM (as Workbench does), beside 4 planes of DMA
+    move_w_abs(0x2000, 0xE80048)
+    body = [0x227C, 0x0020, 0x0000, 0x267C, 0x0024, 0x0000, 0x7205]
+    L = [0x3801, 0xE54C, 0xD244, 0x0641, 13849, 0x7400, 0x3401, 0xE78A, 0x3631, 0x2800, 0x3833, 0x2800, 0x3631, 0x2802, 0x3833, 0x2804] * 6
+    body += L; body += [0x6000, (-(2 * len(L) + 2)) & 0xFFFF]
+    w(0x207C); l(0x2F0000)
+    for x in body: w(0x30FC); w(x)
+    w(0x4EF9); l(0x2F0000)
+if MODE == 's3r4':
+    # S3: program in fast RAM: random word reads, word / long / byte writes, with a blitter copy always running (modulo -40) and 4 planes
+    move_w_abs(0x09F0, reg(0x040)); move_w_abs(0, reg(0x042)); move_l_abs(0xFFFFFFFF, reg(0x044))
+    move_l_abs(0x20000, reg(0x050)); move_l_abs(0x30000, reg(0x054)); move_w_abs(0xFFD8, reg(0x064)); move_w_abs(0xFFD8, reg(0x066)); move_w_abs(0x8240, reg(0x096))
+    move_w_abs(0x2000, 0xE80048)
+    body = [0x227C, 0x0020, 0x0000, 0x267C, 0x0050, 0x0000, 0x7205]
+    L = [0x3801, 0xE54C, 0xD244, 0x0641, 13849, 0x7400, 0x3401, 0xE78A, 0x3631, 0x2800, 0x3833, 0x2800,
+         0x3383, 0x2802, 0x1781, 0x2805, 0x1781, 0x2806, 0x3633, 0x2804, 0x3631, 0x2802, 0x2781, 0x2808, 0x3833, 0x280A]
+    L = (L * 3 + [0x33FC, 0x0014, 0x00DF, 0xF058]) * 2       # ... and the next blit (BLTSIZE)
+    body += L; body += [0x6000, (-(2 * len(L) + 2)) & 0xFFFF]
+    w(0x207C); l(0x2F0000)
+    for x in body: w(0x30FC); w(x)
+    w(0x4EF9); l(0x2F0000)
 # a counter in chip RAM that proves the CPU runs: $0100 += 1 forever (addq.w #1,abs.l)
 w(0x33FC); w(0); l(0x0100)             # clr via move.w #0,$100
 loop2 = len(code)

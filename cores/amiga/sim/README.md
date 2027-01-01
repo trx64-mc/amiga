@@ -4,7 +4,7 @@ MultiCore's benches, rewritten to read this repository. One bench is one script;
 
     sh cores/amiga/sim/run_fb.sh
 
-- Tools: iverilog (most benches), Verilator (`run_mem`, `run_fuzz`, `run_l2`, `run_aga`, `run_ideal`, `run_wide`, `run_audio`, `run_pause`, `stall/run.sh`), GHDL (A1200 `sd_spi`).
+- Tools: iverilog (most benches), Verilator (`run_cpuport`, `run_mem`, `run_fuzz`, `run_l2`, `run_aga`, `run_ideal`, `run_wide`, `run_audio`, `run_pause`, `stall/run.sh`), GHDL (A1200 `sd_spi`).
   The CI images of `ci/images.env` have them (`SIM_IMAGE`); on a machine without them nothing here runs.
 - The RTL a bench reads is the core's **stage**: `tools/build_core.sh amiga --stage-only` writes `build/amiga/stage` in MultiCore's tree shape
   (`cores/amiga/rtl/src/...` `host/X` for the host files, `vendor/gideon/`). `stage.sh <id>` prints it and stages it when
@@ -17,5 +17,8 @@ MultiCore's benches, rewritten to read this repository. One bench is one script;
 - `stall/run.sh amiga1200|amiga` (T381) measures how long the DDR2 holds the machine and why, with the whole core, the real arbiter and controller logic and the
   picture's reads and writes, under a program that works like a scrolling game (`stall/gen_game.py`, a model, not a title). It fails above 8 % and on any wrong read.
   `MEM=<file>` runs another `amiga_mem.v` under the same load.
+- `run_cpuport.sh [s1|s2|s3]` (T409) checks the 68000's memory port of the A500 with a made-up program, no ROM image: 12 bells of the shared folder give 12 toggles and
+  12 answers (s1); one memory request per bus cycle for reads, writes and TAS (s2); no wrong word in 2 and 4 MB fast RAM beside 4 bitplanes (s3).
+  `CPU_WRAPPER=<file>` benches another `cpu_wrapper.v`; the one of v0.11.0 fails all three. The A1200 has a wrapper of its own and is not in this bench.
 - `run_cfg.sh` reads the A1200's register bytes from `cores/amiga1200/sim/app_regs.txt`; nothing checks that file against the app's code.
 - `run_l2.sh` with `BOOT=1 KICK=<rom> ADF=<adf>` boots a real Kickstart: you bring the files. From hard disk images, with the driver ROM: `tests/hd/run.sh`.
