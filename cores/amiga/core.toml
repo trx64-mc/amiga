@@ -4,7 +4,7 @@
 id           = "amiga"
 name         = "Amiga (OCS/ECS, 68000)"                 # the .cor manifest's name; app/desc.toml [core] name is the same text
 short        = "AMIG"
-version      = "0.11.0"
+version      = "0.12.0"
 parts        = ["t50", "t100"]
 experimental = false
 # the host files the gateware reads are the rows of stage.toml, not a key of this file.

@@ -10,6 +10,14 @@ Two cores for TRX64U MultiCore on the C64 Ultimate and the Ultimate 64 Elite II 
 Each core is a large core: its own bitstream, its own `.cor`, its own app. Each folder holds its own copy of what it needs
 (the A1200's glue is a fork of the A500's); the driver of the shared folder, `cores/common/share_disk/`, is there once for both.
 
+## New in 0.12.0
+
+- **Apps on F6**: the core's menu has the page `Apps` as soon as an application with a page of its own is installed, for example the terminal (`terminal.u2a`). You add one in the File Browser of the host with **A** (MultiCore 0.4.1).
+- **A USB stick comes back** after a failed transfer. Before, one failed read or write gave the stick up until a restart ([#575](https://github.com/Jondalar/TRX64U-MultiCore/issues/575)).
+- **`SD` is on the screen only while an SD card is in.**
+- **Amiga 500: shared folders and Fast RAM**: the processor made some accesses to the memory twice. A shared folder could hang ([#537](https://github.com/Jondalar/TRX64U-MultiCore/issues/537)) and programs in Fast RAM could crash ([#584](https://github.com/Jondalar/TRX64U-MultiCore/issues/584)).
+- Built with SDK 0.13.0. New bitstreams for the Amiga 500; the Amiga 1200 has the bitstreams of 0.11.0.
+
 ## New in 0.11.0
 
 - **Capture devices**: the HDMI vertical sync now starts together with the horizontal one. A tester's Elgato HD60+, which stayed black, shows both Amiga cores with it.
