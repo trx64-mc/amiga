@@ -165,7 +165,10 @@ wire sel_nmi_vector;
 
 reg    ram_dtack = 1'b1;
 wire   ramsel    = cpu_req & ~sel_nmi_vector & (sel_zram | sel_chipram | sel_kickram | sel_slowram | sel_dd | sel_rtg);
-assign ramreq    = ramsel & ram_dtack;
+// T409: one access per bus cycle. It starts when a data strobe is low (a read: with /AS; a write: one 7 MHz clock later, when the byte enables are
+// valid) and not again until both strobes have been high. TAS keeps /AS low between its read and its write, but not the strobes.
+wire   ram_strobe = ~uds_in | ~lds_in;
+assign ramreq    = ramsel & ram_strobe & ram_dtack;
 assign ramshared = sel_dd;
 
 // NMI
@@ -328,8 +331,8 @@ end
 
 // ramready pulses at ph1, but
 // fx68k latches DTACKn at ph2;
-// so we need to keep DTACKn value
-// until it can be ready by fx68k
+// so DTACKn stays low from there
+// until the strobes go up (T409)
 always @(posedge clk) if (ce28) begin
 	if (~reset | ~reset_out)
 		ram_dtack <= 1'b1;
@@ -338,9 +341,9 @@ always @(posedge clk) if (ce28) begin
 		if( !cpucfg[1] ) begin
 `endif
 `ifdef ENABLE_FX68K
-			if (ph2)
-				ram_dtack <= ramsel;
-			if (ramready)
+			if (~ram_strobe)
+				ram_dtack <= 1'b1;
+			else if (ramready)
 				ram_dtack <= 1'b0;
 `endif
 `ifdef CPU_SWITCHABLE
