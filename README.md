@@ -152,6 +152,8 @@ Mount the images (`HD0` to `HD2`), then reset. There is nothing to install: no d
   (2.04 and later), start it as `HDToolBox lide.device`.
 - **`Create blank HDF` with a Kickstart 1.x running** makes an image that 1.x can read: the old file system, 10 MB to 197 MB, in partitions of at most 50 MB (`DH0` to `DH3`; the old file system cannot hold more in one).
   `DH0` boots. Every later Kickstart reads such an image too. With 2.04 and later it is one partition with the fast file system, as before.
+  The image is already formatted: mount it, reset, and it is on the Workbench. `Initialize` is not needed. It asks for one cylinder of the disk as chip RAM: 63 KB in an image of version 0.12.0 or later,
+  504 KB in an older one, so with 512 KB chip RAM an older image answers `not enough memory`; such an image works as it is.
 - **The image must be a whole hard disk, not a single partition.** A whole hard disk begins with a partition table (the RDB). A file with only one partition in it, as some emulators use, does not appear. Then make
   an image with `Create blank HDF` and copy the files into it, or make one with a tool that writes an RDB (HDToolBox, HDInstTools, or `rdbtool` of amitools on a PC).
 - **An image made elsewhere** works with 1.x when its partitions use the old file system or when the image itself carries the fast one (HDToolBox and HDInstTools can put it there). Otherwise the partition

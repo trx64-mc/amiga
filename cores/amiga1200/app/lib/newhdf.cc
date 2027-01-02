@@ -184,13 +184,19 @@ uint32_t nh_meta(const NhLayout &l, const char *vol, const uint8_t wall[6], uint
         ffs_build_part(b, l.cylinders, dev);
         ffs_wr(b, 4, k + 1 < l.nparts ? k + 2 : 0xFFFFFFFFu);
         ffs_wr(b, 5, k == 0);                                          // DH0 boots
-        ffs_wr(b, 41, p.first);
-        ffs_wr(b, 42, p.first + p.cylinders - 1);
+        const uint32_t n = l.old ? NH_OLD_SPLIT : 1;
+        ffs_wr(b, 35, FFS_HEADS / n);
+        ffs_wr(b, 41, p.first * n);
+        ffs_wr(b, 42, (p.first + p.cylinders) * n - 1);
         if (l.old) ffs_wr(b, 48, FFS_DOSTYPE & ~0xFFu);
         ffs_seal(b, 2, 64);
         return 1 + k;
     }
-    ffs_build_rdb(b, l.cylinders);
+    const uint32_t n = l.old ? NH_OLD_SPLIT : 1, cyls = l.cylinders * n;
+    ffs_build_rdb(b, cyls);                                            // its block range of the RDB (33) stays: the first n cylinders
+    ffs_wr(b, 18, FFS_HEADS / n);
+    ffs_wr(b, 34, n);
+    ffs_wr(b, 36, FFS_CYL_BLOCKS / n);
     memcpy(b + 42 * 4, "Blank disk      ", 16);                       // the product name; ffs_build_rdb names the folder disk
     ffs_wr(b, 2, 0);
     ffs_seal(b, 2, 64);

@@ -17,6 +17,9 @@
 
 // The old file system's volume ends where the root block's 25 bitmap pointers end (2 + 25 * 4064 = 101602 blocks, 52 MB; the bitmap extension block came with the fast one): 100 cylinders of 1008 blocks
 #define NH_OLD_CYLS ((FFS_RESERVED + FFS_BM_PER_ROOT * FFS_BM_BLOCKS) / FFS_CYL_BLOCKS)
+// Workbench 1.3 takes one cylinder of memory in one piece to initialize a disk (#525): the old file system's image says 2 heads and 8 times the cylinders (63 KB each), the blocks are where
+// they were. NhLayout counts in cylinders of 1008 blocks for both.
+#define NH_OLD_SPLIT 8u
 #define NH_PARTS 4u
 #define NH_OLD_MAX_MB 197u             // (1 + NH_PARTS * NH_OLD_CYLS) cylinders
 #define NH_OLD_DEF_MB 50u              // one full partition

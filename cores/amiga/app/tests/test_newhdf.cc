@@ -81,7 +81,10 @@ static void check_image(const SparseFile &f, const char *volname, int parts = 1,
     uint64_t cyl = be(r, 16), sec = be(r, 17), heads = be(r, 18);
     CHECK_EQ(cyl * sec * heads * 512, f.size);
     CHECK(cyl <= 65535);
-    uint64_t next = be(r, 7), end = 1;                                 // the partition list: one behind the other, without a gap
+    const bool old = dostype == 0x444F5300u;                           // #525: a cylinder of at most 64 KB, Workbench 1.3 takes one in memory to initialize a disk
+    CHECK_EQ(heads, old ? 2u : 16u); CHECK(!old || heads * sec * 512 <= 65536);
+    CHECK_EQ(be(r, 36), heads * sec); CHECK_EQ(be(r, 33) + 1, be(r, 34) * heads * sec); CHECK_EQ(be(r, 35), cyl - 1);
+    uint64_t next = be(r, 7), end = be(r, 34);                                 // the partition list: one behind the other, without a gap
     for (int pi = 0; pi < parts; pi++) {
     const std::string vs = pi ? std::string(volname) + "-" + (char)('1' + pi) : volname;
     const char *vol = vs.c_str();
